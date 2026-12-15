@@ -1,9 +1,9 @@
-from importlib.util import find_spec
-from pathlib import Path
 import shutil
 import sqlite3
 import tempfile
 import unittest
+from importlib.util import find_spec
+from pathlib import Path
 from unittest.mock import patch
 
 from syndesmos import store
@@ -32,15 +32,20 @@ class StataTests(unittest.TestCase):
         result = store.run(self.db, self.root)
         calls = store.run(self.db, name="price_check")["callers"]
         self.assertEqual([(c["caller"], c["line"]) for c in calls], [("price_report", 2)])
-        self.assertEqual(store.run(self.db, name="price_report")["callers"][0]["caller"], "driver.do")
+        self.assertEqual(
+            store.run(self.db, name="price_report")["callers"][0]["caller"], "driver.do"
+        )
         self.assertIn(("dynamic.do", 2), [(d["file"], d["line"]) for d in result["diagnostics"]])
         db = sqlite3.connect(self.db)
         self.addCleanup(db.close)
         edges = store.run(self.db, name="driver.do", direction="callees")["callees"]
         self.assertEqual([s["kind"] for s in edges], ["EXECUTES_FILE", "EXECUTES_FILE", "CALLS"])
-        self.assertEqual(db.execute(
-            "SELECT spelling FROM sites WHERE kind='EXECUTES_FILE' AND target IS NOT NULL ORDER BY line"
-        ).fetchall(), [("clean.do",), ("deflate.do",)])
+        self.assertEqual(
+            db.execute(
+                "SELECT spelling FROM sites WHERE kind='EXECUTES_FILE' AND target IS NOT NULL ORDER BY line"
+            ).fetchall(),
+            [("clean.do",), ("deflate.do",)],
+        )
         (self.root / "clean.do").unlink()
         self.assertEqual(store.run(self.db)["status"], "stale")
 
@@ -49,14 +54,20 @@ class StataTests(unittest.TestCase):
         store.run(self.db, self.root)
         result = store.run(self.db, trace="real_welfare")
         self.assertEqual(result["external"], ["cpi", "labor", "transfers"])
-        self.assertEqual({(r["file"], r["variable"]) for r in result["lineage"]},
-                         {("clean.do", "welfare"), ("deflate.do", "real_welfare")})
-        (self.root / "clean.do").write_bytes(b"gen welfare = labor\nreplace welfare = welfare + extra\n")
+        self.assertEqual(
+            {(r["file"], r["variable"]) for r in result["lineage"]},
+            {("clean.do", "welfare"), ("deflate.do", "real_welfare")},
+        )
+        (self.root / "clean.do").write_bytes(
+            b"gen welfare = labor\nreplace welfare = welfare + extra\n"
+        )
         store.run(self.db, self.root)
         result = store.run(self.db, trace="real_welfare")
         self.assertEqual(result["external"], ["cpi", "extra", "labor"])
         self.assertEqual(len(result["lineage"]), 5)
-        (self.root / "deflate.do").write_bytes(b"use other, clear\ngen real_welfare = welfare / cpi\n")
+        (self.root / "deflate.do").write_bytes(
+            b"use other, clear\ngen real_welfare = welfare / cpi\n"
+        )
         store.run(self.db, self.root)
         result = store.run(self.db, trace="real_welfare")
         self.assertEqual(result["external"], ["cpi", "welfare"])
@@ -73,4 +84,13 @@ class StataTests(unittest.TestCase):
         store.run(self.db, self.root)
         trace = store.run(self.db, trace="z")
         self.assertEqual(trace["external"], ["a", "b"])
-        self.assertEqual([r["input_version"] for r in trace["lineage"] if r["input"] == "x"], [1, 2, 3])
+        self.assertEqual(
+            [r["input_version"] for r in trace["lineage"] if r["input"] == "x"], [1, 2, 3]
+        )
+
+    @unittest.skipUnless(REGISTRY and TRACER, "needs do2screen and registry")
+    def test_ignore_comment_body(self):
+        (self.root / "clean.do").write_bytes(b"/*\ngen welfare = hidden\n*/\ngen welfare = labor\n")
+        store.run(self.db, self.root)
+        self.assertNotIn(b"hidden", self.db.read_bytes())
+        self.assertEqual(store.run(self.db, trace="real_welfare")["external"], ["cpi", "labor"])

@@ -1,9 +1,9 @@
 """Analyzer output and deterministic scoped resolution. No filesystem access."""
 
+import json
 from collections import defaultdict
 from dataclasses import dataclass, field
 from hashlib import sha256
-import json
 
 
 def identity(*parts):
@@ -62,9 +62,11 @@ def resolve(graph):
             reason = ref.reason
             destination = member
             if ref.scope == "imports" and not reason:
-                available = [package for package in sorted(facts.imports)
-                             if any(ref.target in graph[pid].packages[package]
-                                    for pid in packages[package])]
+                available = [
+                    package
+                    for package in sorted(facts.imports)
+                    if any(ref.target in graph[pid].packages[package] for pid in packages[package])
+                ]
                 if len(available) != 1 or len(packages[available[0]]) != 1:
                     reason = "ambiguous import" if available else "unresolved import"
                 else:

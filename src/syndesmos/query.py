@@ -1,4 +1,5 @@
 """The public read-only query contract used by CLI, MCP and hooks."""
+
 import sqlite3
 
 from .sources import Failure
@@ -23,9 +24,12 @@ def schema(command):
             keys.append("language")
     if command == "impact":
         keys.append("depth")
-    return dict(type="object", additionalProperties=False,
-                properties={k: FIELDS[k] for k in keys},
-                required=[] if command == "status" else ["name"])
+    return dict(
+        type="object",
+        additionalProperties=False,
+        properties={k: FIELDS[k] for k in keys},
+        required=[] if command == "status" else ["name"],
+    )
 
 
 def query(db, command, **arguments):
@@ -54,8 +58,16 @@ def query(db, command, **arguments):
         result.update(status=exc.status, diagnostics=[exc.detail])
     except (OSError, sqlite3.Error, RuntimeError, UnicodeError):
         result.update(status="error", diagnostics=[{"reason": "Cannot read workspace"}])
-    for key in ("matches", "callers", "callees", "impact", "lineage", "external",
-                "diagnostics", "projects"):
+    for key in (
+        "matches",
+        "callers",
+        "callees",
+        "impact",
+        "lineage",
+        "external",
+        "diagnostics",
+        "projects",
+    ):
         if key not in result:
             continue
         values = result[key]
@@ -64,6 +76,8 @@ def query(db, command, **arguments):
             if start == offset and (key not in ("diagnostics", "projects") or command == "status"):
                 result["next_offset"] = offset + limit
             else:
-                result["more_context"] = "Use status with --offset to page through diagnostics and projects"
-        result[key] = values[start:start + limit]
+                result["more_context"] = (
+                    "Use status with --offset to page through diagnostics and projects"
+                )
+        result[key] = values[start : start + limit]
     return result

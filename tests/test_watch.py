@@ -19,9 +19,19 @@ class WatchTests(unittest.TestCase):
             store.run(db, a, projects=[b])
             target = b / "target.py"
             target.write_bytes(b"def f(): pass")
-            command = [sys.executable, "-m", "syndesmos", "watch", "--db", db,
-                       "--interval", "0.1", "--json"]
+            command = [
+                sys.executable,
+                "-m",
+                "syndesmos",
+                "watch",
+                "--db",
+                db,
+                "--interval",
+                "0.1",
+                "--json",
+            ]
             with subprocess.Popen(command, cwd=base, stdout=subprocess.DEVNULL) as proc:
+
                 def wait_for(status):
                     end = time.monotonic() + 15
                     while time.monotonic() < end:
@@ -30,6 +40,7 @@ class WatchTests(unittest.TestCase):
                             return
                         time.sleep(0.1)
                     self.fail(status)
+
                 try:
                     wait_for("ok")
                     target.write_bytes(b"break")

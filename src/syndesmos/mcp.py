@@ -1,4 +1,5 @@
 """Read-only MCP tools over newline-delimited JSON-RPC on stdio."""
+
 import json
 import sys
 
@@ -10,22 +11,34 @@ PROTOCOLS = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
 def dispatch(db, method, params):
     if method == "initialize":
         requested = params.get("protocolVersion")
-        return dict(protocolVersion=requested if requested in PROTOCOLS else PROTOCOLS[0],
-                    capabilities={"tools": {}}, serverInfo=dict(name="syndesmos", version="0.1.0"))
+        return dict(
+            protocolVersion=requested if requested in PROTOCOLS else PROTOCOLS[0],
+            capabilities={"tools": {}},
+            serverInfo=dict(name="syndesmos", version="0.1.0"),
+        )
     if method == "ping":
         return {}
     if method == "tools/list":
-        return {"tools": [dict(name=cmd, inputSchema=schema(cmd),
-                               description=f"Read workspace {cmd} with snapshot and coverage",
-                               annotations={"readOnlyHint": True, "openWorldHint": False})
-                          for cmd in COMMANDS]}
+        return {
+            "tools": [
+                dict(
+                    name=cmd,
+                    inputSchema=schema(cmd),
+                    description=f"Read workspace {cmd} with snapshot and coverage",
+                    annotations={"readOnlyHint": True, "openWorldHint": False},
+                )
+                for cmd in COMMANDS
+            ]
+        }
     if method == "tools/call":
         args = params.get("arguments", {})
         if not isinstance(args, dict):
             raise ValueError
         result = query(db, params["name"], **args)
-        return {"content": [{"type": "text", "text": json.dumps(result, sort_keys=True)}],
-                "isError": result["status"] != "ok"}
+        return {
+            "content": [{"type": "text", "text": json.dumps(result, sort_keys=True)}],
+            "isError": result["status"] != "ok",
+        }
     raise LookupError
 
 

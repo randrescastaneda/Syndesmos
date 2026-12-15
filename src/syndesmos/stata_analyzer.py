@@ -1,8 +1,8 @@
 """Conservative, line-oriented Stata program and source-driver extraction."""
 
+import re
 from importlib.metadata import PackageNotFoundError, version
 from pathlib import PurePosixPath
-import re
 
 from .model import Definition, Reference
 
@@ -12,6 +12,27 @@ def registry_version():
         return version("stata-registry")
     except PackageNotFoundError:
         return None
+
+
+def statements(data):
+    """Keep physical lines aligned for both the driver and lineage analyzers."""
+    block = continued = False
+    for number, raw in enumerate(data.decode("utf8", "replace").splitlines(), 1):
+        line = raw.strip()
+        if block:
+            block = "*/" not in line
+            yield number, ""
+        elif line.startswith("/*"):
+            block = "*/" not in line
+            yield number, ""
+        elif not line or line.startswith(("*", "//")):
+            yield number, ""
+        elif continued or "///" in line or "/*" in line or line.startswith("#"):
+            continued = "///" in line
+            block = "/*" in line and "*/" not in line
+            yield number, None
+        else:
+            yield number, line
 
 
 def collect(files, result):
@@ -28,19 +49,11 @@ def collect(files, result):
         script = Definition("stata", path, path, 1, "file")
         result.definitions.append(script)
         owner = script
-        block = False
-        for number, raw in enumerate(data.decode("utf8", "replace").splitlines(), 1):
-            line = raw.strip()
-            if block:
-                block = "*/" not in line
-                continue
-            if line.startswith("/*"):
-                block = "*/" not in line
-                continue
-            if not line or line.startswith(("*", "//")):
-                continue
-            if "///" in line or "/*" in line or line.startswith("#"):
+        for number, line in statements(data):
+            if line is None:
                 result.warn(path, number, "unsupported Stata continuation or directive")
+                continue
+            if not line:
                 continue
             words = line.split()
             while words and registry.is_prefix(words[0].rstrip(":")):
@@ -52,8 +65,9 @@ def collect(files, result):
                 result.warn(path, number, "dynamic or unsupported command", owner.name)
                 continue
             if not registry.is_command(first):
-                result.references.append(Reference(owner, first, number, scope="project",
-                                                   target_kind="program"))
+                result.references.append(
+                    Reference(owner, first, number, scope="project", target_kind="program")
+                )
                 continue
             command = registry.canonical_command(first)
             if command == "program" and words:
@@ -72,7 +86,13 @@ def collect(files, result):
                 match = re.match(r'(?:"([^"]+)"|([^\s,]+))', " ".join(words))
                 literal = (match[1] or match[2]).replace("\\", "/") if match else ""
                 target = PurePosixPath(literal)
-                if not literal or re.search(r"[$\x60:]", literal) or target.is_absolute() or ".." in target.parts:
+                if (
+                    not target.name
+                    or not literal
+                    or re.search(r"[$\x60:]", literal)
+                    or target.is_absolute()
+                    or ".." in target.parts
+                ):
                     result.warn(path, number, "dynamic or external source driver", owner.name)
                     continue
                 if not target.suffix:
@@ -80,7 +100,15 @@ def collect(files, result):
                 local = PurePosixPath(path).parent / target
                 if str(target) not in sources and str(local) in sources:
                     target = local
-                result.references.append(Reference(owner, str(target), number, "EXECUTES_FILE",
-                                                   scope="project", target_kind="file"))
+                result.references.append(
+                    Reference(
+                        owner,
+                        str(target),
+                        number,
+                        "EXECUTES_FILE",
+                        scope="project",
+                        target_kind="file",
+                    )
+                )
         if owner != script:
             result.warn(path, owner.line, "unterminated program")

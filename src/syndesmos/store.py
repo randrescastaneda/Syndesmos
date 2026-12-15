@@ -1,13 +1,13 @@
 """A committed workspace snapshot is shared by the CLI, watchers and tools."""
 
-from contextlib import closing
-from dataclasses import astuple
 import json
 import os
-from pathlib import Path
 import sqlite3
+from contextlib import closing
+from dataclasses import astuple
+from pathlib import Path
 
-from . import adapters, python_analyzer
+from . import adapters
 from .model import identity, resolve
 from .sources import Failure, fingerprint, validate
 
@@ -53,6 +53,7 @@ def refresh(db, roots):
         def add(path, data, digest):
             files[pid][path] = data
             db.execute("INSERT INTO files VALUES (?, ?, ?)", (pid, path, digest))
+
         return add
 
     digest = inventory(roots, ingest)
@@ -64,26 +65,47 @@ def refresh(db, roots):
     for root in roots:
         pid = member_id(root)
         facts = graph[pid]
-        db.execute("INSERT INTO members VALUES (?, ?, ?)",
-                   (pid, str(root), json.dumps(sorted(facts.missing))))
+        db.execute(
+            "INSERT INTO members VALUES (?, ?, ?)",
+            (pid, str(root), json.dumps(sorted(facts.missing))),
+        )
         for symbol in facts.definitions:
             key = identity(snapshot, pid, astuple(symbol))
             ids[pid, symbol] = key
-            db.execute("INSERT INTO definitions VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-                       (key, pid, *astuple(symbol)))
+            db.execute(
+                "INSERT INTO definitions VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                (key, pid, *astuple(symbol)),
+            )
         for item in facts.diagnostics:
-            db.execute("INSERT INTO unresolved VALUES (?, ?, ?, ?, ?)",
-                       (pid, item["file"], item["caller"], item["line"], item["reason"]))
+            db.execute(
+                "INSERT INTO unresolved VALUES (?, ?, ?, ?, ?)",
+                (pid, item["file"], item["caller"], item["line"], item["reason"]),
+            )
 
     for ordinal, (pid, ref, target, reason) in enumerate(resolve(graph)):
-        db.execute("INSERT INTO sites VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                   (ids[pid, ref.owner], ids.get(target), ref.target, ref.line, ref.kind,
-                    ref.origin, reason, ref.package, ordinal))
+        db.execute(
+            "INSERT INTO sites VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (
+                ids[pid, ref.owner],
+                ids.get(target),
+                ref.target,
+                ref.line,
+                ref.kind,
+                ref.origin,
+                reason,
+                ref.package,
+                ordinal,
+            ),
+        )
         if reason:
-            db.execute("INSERT INTO unresolved VALUES (?, ?, ?, ?, ?)",
-                       (pid, ref.owner.file, ref.owner.name, ref.line, reason))
-    db.execute("INSERT INTO snapshot VALUES (?, ?, ?, ?, ?)",
-               (str(roots[0]), digest, json.dumps(config), snapshot, workspace))
+            db.execute(
+                "INSERT INTO unresolved VALUES (?, ?, ?, ?, ?)",
+                (pid, ref.owner.file, ref.owner.name, ref.line, reason),
+            )
+    db.execute(
+        "INSERT INTO snapshot VALUES (?, ?, ?, ?, ?)",
+        (str(roots[0]), digest, json.dumps(config), snapshot, workspace),
+    )
     if digest != inventory(roots) or versions(db) != config:
         raise Failure("stale", "Sources or analyzers changed during indexing. Retry index")
 
@@ -100,10 +122,17 @@ def lookup(db, name, members, project_id, language, direction, depth):
     missing = set().union(*(v for k, v in members.items() if not project_id or k == project_id))
     if language in missing:
         return {"status": "unavailable"}
-    matches = rows(db, """SELECT id, member AS project_id, language, file, line FROM definitions
+    matches = rows(
+        db,
+        """SELECT id, member AS project_id, language, file, line FROM definitions
         WHERE name=? AND kind IN ('function','program','file') AND (? IS NULL OR member=?)
         AND (? IS NULL OR language=?) ORDER BY file, line, member, id""",
-        name, project_id, project_id, language, language)
+        name,
+        project_id,
+        project_id,
+        language,
+        language,
+    )
     if not matches:
         return {"status": "unavailable" if missing and not language else "unknown"}
     if len(matches) > 1:
@@ -111,19 +140,29 @@ def lookup(db, name, members, project_id, language, direction, depth):
     if direction == "impact":
         return impact(db, matches[0]["id"], depth)
     if direction == "callees":
-        return {"callees": rows(db, """
+        return {
+            "callees": rows(
+                db,
+                """
             SELECT d.name AS caller, s.spelling AS target, d.file, s.line, s.origin,
                    t.member AS project_id, t.file AS target_file, t.line AS target_line,
                    s.reason, s.package, s.kind
             FROM sites s JOIN definitions d ON d.id=s.owner
             LEFT JOIN definitions t ON t.id=s.target
             WHERE s.owner=? AND s.kind IN ('CALLS','EXECUTES_FILE') ORDER BY s.line, s.spelling, s.occurrence
-        """, matches[0]["id"])}
-    sites = rows(db, """
+        """,
+                matches[0]["id"],
+            )
+        }
+    sites = rows(
+        db,
+        """
         SELECT d.name AS caller, s.spelling AS target, d.file, s.line, s.origin,
                d.member AS project_id, d.language FROM sites s JOIN definitions d ON s.owner=d.id
         WHERE s.target=? AND s.kind='CALLS'
-        ORDER BY d.file, s.line, d.name, d.member, s.occurrence""", matches[0]["id"])
+        ORDER BY d.file, s.line, d.name, d.member, s.occurrence""",
+        matches[0]["id"],
+    )
     if len(members) == 1 and matches[0]["language"] == "python":
         for site in sites:
             del site["project_id"], site["language"]
@@ -148,16 +187,29 @@ def open_snapshot(db, building):
         raise Failure("incompatible", "Unsupported database. Choose a new database")
 
     snapshots = db.execute("SELECT * FROM snapshot LIMIT 2").fetchall()
-    if (len(snapshots) != 1 or not all(isinstance(value, str) and value for value in snapshots[0])
-            or not Path(snapshots[0]["root"]).is_absolute()
-            or "\0" in snapshots[0]["root"]):
+    if (
+        len(snapshots) != 1
+        or not all(isinstance(value, str) and value for value in snapshots[0])
+        or not Path(snapshots[0]["root"]).is_absolute()
+        or "\0" in snapshots[0]["root"]
+    ):
         raise Failure("incompatible", "Invalid snapshot metadata. Choose a new database")
     return snapshots[0]
 
 
-def run(database: Path, root: Path | None = None, name: str | None = None, *,
-        projects=(), project_id=None, language=None, trace=None, reconcile=False,
-        direction="callers", depth=3):
+def run(
+    database: Path,
+    root: Path | None = None,
+    name: str | None = None,
+    *,
+    projects=(),
+    project_id=None,
+    language=None,
+    trace=None,
+    reconcile=False,
+    direction="callers",
+    depth=3,
+):
     database = database.expanduser().resolve()
     if database.exists() and (not database.is_file() or database.stat().st_nlink > 1):
         raise Failure("invalid_path", "Use a regular database file without hard links")
@@ -201,22 +253,37 @@ def run(database: Path, root: Path | None = None, name: str | None = None, *,
                 if not path.is_dir() or path.resolve() != path:
                     return stale(snapshot)
                 validate(path, database)
-            if json.loads(snapshot["analyzer"]) != versions(db) or inventory(stored) != snapshot["digest"]:
+            if (
+                json.loads(snapshot["analyzer"]) != versions(db)
+                or inventory(stored) != snapshot["digest"]
+            ):
                 return stale(snapshot)
 
         members = {r["id"]: json.loads(r["missing"]) for r in db.execute("SELECT * FROM members")}
-        diagnostics = rows(db, """SELECT member AS project_id, file, line, caller, reason
-            FROM unresolved ORDER BY file, line, caller, reason, member""")
-        counts = {table: db.execute(f"SELECT count(*) FROM {table}").fetchone()[0]
-                  for table in ("files", "definitions", "unresolved")}
+        diagnostics = rows(
+            db,
+            """SELECT member AS project_id, file, line, caller, reason
+            FROM unresolved ORDER BY file, line, caller, reason, member""",
+        )
+        counts = {
+            table: db.execute(f"SELECT count(*) FROM {table}").fetchone()[0]
+            for table in ("files", "definitions", "unresolved")
+        }
         counts["calls"] = db.execute(
-            "SELECT count(*) FROM sites WHERE kind='CALLS' AND target IS NOT NULL").fetchone()[0]
+            "SELECT count(*) FROM sites WHERE kind='CALLS' AND target IS NOT NULL"
+        ).fetchone()[0]
         result = {
-            "status": "ok", "digest": snapshot["digest"], "snapshot": snapshot["id"],
-            "workspace": snapshot["workspace"], "analyzers": json.loads(snapshot["analyzer"]),
-            "projects": [dict(id=pid, label=Path(path).name, missing=members[pid])
-                         for pid, path in db.execute("SELECT id, root FROM members ORDER BY id")],
-            "counts": counts, "diagnostics": diagnostics,
+            "status": "ok",
+            "digest": snapshot["digest"],
+            "snapshot": snapshot["id"],
+            "workspace": snapshot["workspace"],
+            "analyzers": json.loads(snapshot["analyzer"]),
+            "projects": [
+                dict(id=pid, label=Path(path).name, missing=members[pid])
+                for pid, path in db.execute("SELECT id, root FROM members ORDER BY id")
+            ],
+            "counts": counts,
+            "diagnostics": diagnostics,
         }
         if name is not None:
             result.update(lookup(db, name, members, project_id, language, direction, depth))
@@ -226,22 +293,35 @@ def run(database: Path, root: Path | None = None, name: str | None = None, *,
 
 
 def stale(snapshot):
-    return {"status": "stale", "digest": snapshot["digest"],
-            "diagnostics": [{"reason": "Workspace or analyzer changed. Run index"}]}
+    return {
+        "status": "stale",
+        "digest": snapshot["digest"],
+        "diagnostics": [{"reason": "Workspace or analyzer changed. Run index"}],
+    }
 
 
 def trace_variable(db, name, members, project_id):
     if project_id and project_id not in members:
         raise Failure("invalid_project", "Choose a project ID from status")
-    candidates = rows(db, """SELECT id, member AS project_id, file, line FROM definitions
+    candidates = rows(
+        db,
+        """SELECT id, member AS project_id, file, line FROM definitions
         WHERE kind='variable' AND name=? AND (? IS NULL OR member=?)
-        ORDER BY member, ordinal DESC""", name, project_id, project_id)
+        ORDER BY member, ordinal DESC""",
+        name,
+        project_id,
+        project_id,
+    )
     if not candidates:
-        unavailable = any("lineage" in v for k, v in members.items() if not project_id or k == project_id)
+        unavailable = any(
+            "lineage" in v for k, v in members.items() if not project_id or k == project_id
+        )
         return {"status": "unavailable" if unavailable else "unknown"}
     if candidates[0]["project_id"] != candidates[-1]["project_id"]:
         return {"status": "ambiguous", "matches": candidates}
-    evidence = rows(db, """
+    evidence = rows(
+        db,
+        """
         WITH RECURSIVE chain(id) AS (
             SELECT ? UNION SELECT s.target FROM sites s JOIN chain c ON s.owner=c.id
             WHERE s.kind='DERIVES_FROM' AND s.target IS NOT NULL
@@ -251,7 +331,9 @@ def trace_variable(db, name, members, project_id):
         FROM chain c JOIN definitions d ON c.id=d.id
         LEFT JOIN sites s ON d.id=s.owner AND s.kind='DERIVES_FROM'
         LEFT JOIN definitions t ON t.id=s.target ORDER BY d.ordinal, s.occurrence
-    """, candidates[0]["id"])
+    """,
+        candidates[0]["id"],
+    )
     external = {s["input"] for s in evidence if (s["reason"] or "").startswith("external")}
     return {"lineage": evidence, "external": sorted(external)}
 
@@ -264,12 +346,15 @@ def impact(db, symbol, depth):
     for distance in range(1, depth + 1):
         following = []
         for parent in frontier:
-            edges = db.execute("""
+            edges = db.execute(
+                """
                 SELECT d.id, d.member AS project_id, d.language, d.name, d.file,
                        s.line, s.origin, s.spelling AS target, s.target AS target_id
                 FROM sites s JOIN definitions d ON s.owner=d.id
                 WHERE s.kind='CALLS' AND s.target=? ORDER BY d.file,s.line,d.name,d.id
-            """, (parent,))
+            """,
+                (parent,),
+            )
             for edge in edges:
                 if edge["id"] in seen:
                     continue

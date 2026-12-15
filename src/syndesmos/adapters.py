@@ -1,7 +1,7 @@
 """Built-in adapters and optional runtime availability."""
-from . import python_analyzer, r_analyzer, stata_analyzer, lineage
-from .model import Analysis
 
+from . import lineage, python_analyzer, r_analyzer, stata_analyzer
+from .model import Analysis
 
 LANGUAGES = {"python", "r", "stata"}
 
@@ -13,7 +13,7 @@ def versions(paths):
     if any(p.lower().endswith(".r") for p in paths):
         result["r"] = r_analyzer.version()
     if any(p.lower().endswith((".ado", ".do")) for p in paths):
-        result["stata"] = stata_analyzer.registry_version()
+        result["stata"] = {"parser": 2, "registry": stata_analyzer.registry_version()}
         if "manifest.json" in paths:
             result["lineage"] = lineage.tracer_version()
     return result

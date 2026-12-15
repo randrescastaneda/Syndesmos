@@ -1,16 +1,17 @@
 """Parse R in a vanilla subprocess. Never load the indexed package."""
-from functools import lru_cache
-from pathlib import Path
+
 import re
 import shutil
 import subprocess
 import tempfile
+from functools import lru_cache
+from pathlib import Path
 
 from .model import Definition, Reference
 from .sources import Failure
 
 # Protocol contains identifiers and token locations only. Never evaluate expressions.
-PARSER = r'''
+PARSER = r"""
 for (path in list.files(pattern="[.]R$")) {
   parsed <- tryCatch(parse(path, keep.source=TRUE, encoding="UTF-8"), error=function(e) NULL)
   if (is.null(parsed)) { cat(path,"error\n",sep="\t"); next }
@@ -34,7 +35,7 @@ for (path in list.files(pattern="[.]R$")) {
     cat("\n")
   }
 }
-'''
+"""
 
 
 @lru_cache
@@ -45,7 +46,11 @@ def runtime(executable):
         with tempfile.TemporaryDirectory() as tmp:
             version = subprocess.check_output(
                 [executable, "--vanilla", "-e", "cat(as.character(getRversion()))"],
-                cwd=tmp, timeout=10, stderr=subprocess.DEVNULL, text=True)
+                cwd=tmp,
+                timeout=10,
+                stderr=subprocess.DEVNULL,
+                text=True,
+            )
         return "r-parse/2-" + version if version else None
     except (OSError, subprocess.SubprocessError):
         return None
@@ -65,8 +70,12 @@ def parse(files):
             (Path(tmp) / name).write_bytes(data)
         try:
             output = subprocess.check_output(
-                [shutil.which("Rscript"), "--vanilla", "-e", PARSER], cwd=tmp,
-                timeout=90, stderr=subprocess.DEVNULL, encoding="utf8")
+                [shutil.which("Rscript"), "--vanilla", "-e", PARSER],
+                cwd=tmp,
+                timeout=90,
+                stderr=subprocess.DEVNULL,
+                encoding="utf8",
+            )
         except (OSError, subprocess.SubprocessError) as exc:
             raise Failure("parse_error", "R parser failed") from exc
     for row in output.splitlines():
@@ -94,7 +103,9 @@ def collect(files, result):
     namespace = files.get("NAMESPACE", b"").decode("utf8", "replace")
     package = re.search(r"(?m)^Package:\s*([\w.]+)", description)
     imports, exports = {}, set()
-    for directive, args in re.findall(r"(?m)^\s*(export|importFrom|import)\s*\(([^)]*)\)", namespace):
+    for directive, args in re.findall(
+        r"(?m)^\s*(export|importFrom|import)\s*\(([^)]*)\)", namespace
+    ):
         names = [n.strip(" \t\n\r'\"") for n in args.split(",")]
         if directive == "export":
             exports.update(names)
@@ -110,8 +121,12 @@ def collect(files, result):
     for file, tokens in parse(inputs):
         if not tokens:
             continue
-        if (len(tokens) < 3 or tokens[0][2] != "SYMBOL" or
-                tokens[1][2] not in ("LEFT_ASSIGN", "EQ_ASSIGN") or ":" not in tokens[2][3]):
+        if (
+            len(tokens) < 3
+            or tokens[0][2] != "SYMBOL"
+            or tokens[1][2] not in ("LEFT_ASSIGN", "EQ_ASSIGN")
+            or ":" not in tokens[2][3]
+        ):
             if any(t[2] == "SYMBOL_FUNCTION_CALL" for t in tokens):
                 result.warn(file, tokens[0][0], "outside named R function")
             continue
@@ -126,21 +141,25 @@ def collect(files, result):
         for i, (line, col, kind, target) in enumerate(tokens):
             if (line, col) <= nested_end:
                 continue
-            if i > 2 and ":" in target and tokens[i-1][2] in ("LEFT_ASSIGN", "EQ_ASSIGN"):
-
+            if i > 2 and ":" in target and tokens[i - 1][2] in ("LEFT_ASSIGN", "EQ_ASSIGN"):
                 nested_end = tuple(map(int, target.split(":")))
                 result.warn(owner.file, line, "nested named R function", owner.name)
                 continue
             if i > 2 and ":" in target:
-                result.warn(owner.file, line, "anonymous callback grouped under enclosing function", owner.name)
+                result.warn(
+                    owner.file,
+                    line,
+                    "anonymous callback grouped under enclosing function",
+                    owner.name,
+                )
             if kind != "SYMBOL_FUNCTION_CALL":
                 continue
             scope = "project"
             packages = set()
             reason = ""
-            if i >= 2 and tokens[i-1][2] == "NS_GET":
-                packages.add(tokens[i-2][3])
-            elif tokens[i-1][2] in ("NS_GET_INT", "'$'", "'@'") or target == "do.call":
+            if i >= 2 and tokens[i - 1][2] == "NS_GET":
+                packages.add(tokens[i - 2][3])
+            elif tokens[i - 1][2] in ("NS_GET_INT", "'$'", "'@'") or target == "do.call":
                 reason = "unsupported R dispatch"
             elif target in bound:
                 reason = "formal argument"
@@ -150,5 +169,13 @@ def collect(files, result):
                     scope = "imports"
                 if len(packages) > 1:
                     reason = "ambiguous import"
-            result.references.append(Reference(owner, target, line, scope=scope,
-                                               package=min(packages, default=""), reason=reason))
+            result.references.append(
+                Reference(
+                    owner,
+                    target,
+                    line,
+                    scope=scope,
+                    package=min(packages, default=""),
+                    reason=reason,
+                )
+            )

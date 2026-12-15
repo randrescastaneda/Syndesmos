@@ -1,13 +1,13 @@
 """Resolve direct calls only inside top-level Python function bodies."""
 
 import ast
-from collections import Counter
-from dataclasses import dataclass, field
 import symtable
 import warnings
+from collections import Counter
+from dataclasses import dataclass, field
 
-from .sources import Failure
 from .model import Definition, Reference
+from .sources import Failure
 
 VERSION = "python-ast/2"
 FUNCTIONS = (ast.FunctionDef, ast.AsyncFunctionDef)
@@ -119,8 +119,12 @@ def analyze(path, data):
     except RecursionError as error:
         raise Failure("parse_error", "Python source too deeply nested", file=path) from error
     except (SyntaxError, ValueError, OverflowError) as error:
-        raise Failure("parse_error", "Cannot parse Python", file=path,
-                      line=getattr(error, "lineno", None) or None) from error
+        raise Failure(
+            "parse_error",
+            "Cannot parse Python",
+            file=path,
+            line=getattr(error, "lineno", None) or None,
+        ) from error
 
 
 def extract(tree, module):
@@ -166,8 +170,9 @@ def collect(files, result):
         if not file.endswith(".py"):
             continue
         facts = analyze(file, data)
-        definitions = {(name, line): Definition("python", file, name, line)
-                       for name, line in facts.definitions}
+        definitions = {
+            (name, line): Definition("python", file, name, line) for name, line in facts.definitions
+        }
         result.definitions.extend(definitions.values())
         for caller, start, target, line in facts.calls:
             result.references.append(Reference(definitions[caller, start], target, line))

@@ -46,20 +46,30 @@ def sources(root):
             dirs.clear()
             continue
         dirs[:] = sorted(
-            name for name in dirs
-            if allowed(name) and name.lower() not in SKIP
-            and not (base / name).is_symlink() and (base / name).resolve() == base / name
+            name
+            for name in dirs
+            if allowed(name)
+            and name.lower() not in SKIP
+            and not (base / name).is_symlink()
+            and (base / name).resolve() == base / name
         )
         for name in sorted(files):
             if not allowed(name):
                 continue
-            if not (name.endswith(".py") or name.lower().endswith((".r", ".do", ".ado"))
-                    or name in {"NAMESPACE", "DESCRIPTION", "manifest.json"}):
+            if not (
+                name.endswith(".py")
+                or name.lower().endswith((".r", ".do", ".ado"))
+                or name in {"NAMESPACE", "DESCRIPTION", "manifest.json"}
+            ):
                 continue
             path = base / name
             relative = path.relative_to(root).as_posix()
             try:
-                if path.is_symlink() or not path.is_file() or not path.resolve().is_relative_to(root):
+                if (
+                    path.is_symlink()
+                    or not path.is_file()
+                    or not path.resolve().is_relative_to(root)
+                ):
                     continue
                 yield relative, path.read_bytes()
             except OSError as error:

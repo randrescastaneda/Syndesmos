@@ -1,8 +1,8 @@
 import argparse
 import json
-from pathlib import Path
 import sqlite3
 import sys
+from pathlib import Path
 
 from .query import COMMANDS, query, schema
 from .sources import Failure
@@ -46,17 +46,21 @@ def main():
         as_json = args.pop("json", False)
         if command == "mcp":
             from .mcp import serve
+
             serve(db)
             return 0
         if command == "watch":
             from .watch import watch
+
             watch(db, args["interval"], as_json)
         if command == "hook":
             from .hooks import hook
+
             hook(db)
             return 0
         if command in ("install", "uninstall"):
             from .hooks import configure
+
             result.update(configure(db, install=command == "install", **args))
         elif command == "index":
             result.update(run(db, **args))
@@ -75,8 +79,20 @@ def main():
         print(json.dumps(result, sort_keys=True))
     else:
         print(result["status"], result["digest"] or "")
-        for key in ("counts", "projects", "matches", "callers", "callees", "impact",
-                    "lineage", "external", "diagnostics", "next_offset", "more_context", "truncated"):
+        for key in (
+            "counts",
+            "projects",
+            "matches",
+            "callers",
+            "callees",
+            "impact",
+            "lineage",
+            "external",
+            "diagnostics",
+            "next_offset",
+            "more_context",
+            "truncated",
+        ):
             if key in result and result[key] != []:
                 print(key, json.dumps(result[key], indent=2))
         if result.get("callers") == []:

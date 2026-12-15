@@ -1,9 +1,9 @@
 import json
-from pathlib import Path
 import subprocess
 import sys
 import tempfile
 import unittest
+from pathlib import Path
 
 from syndesmos import store
 
@@ -20,9 +20,12 @@ class QueryTests(unittest.TestCase):
         store.run(self.db, root)
 
     def cli(self, *args):
-        return json.loads(subprocess.check_output(
-            [sys.executable, "-m", "syndesmos", *args, "--db", self.db, "--json"],
-            cwd=self.db.parent))
+        return json.loads(
+            subprocess.check_output(
+                [sys.executable, "-m", "syndesmos", *args, "--db", self.db, "--json"],
+                cwd=self.db.parent,
+            )
+        )
 
     def test_pagination_cycles(self):
         self.assertEqual(self.cli("callees", "f")["callees"][0]["target"], "g")
@@ -33,21 +36,30 @@ class QueryTests(unittest.TestCase):
         self.assertEqual(self.cli("callers", "g", "--offset", "1")["callers"][0]["caller"], "h")
 
     def test_mcp(self):
-        with subprocess.Popen([sys.executable, "-m", "syndesmos", "mcp", "--db", self.db],
-                              cwd=self.db.parent, stdin=subprocess.PIPE,
-                              stdout=subprocess.PIPE, text=True) as proc:
+        with subprocess.Popen(
+            [sys.executable, "-m", "syndesmos", "mcp", "--db", self.db],
+            cwd=self.db.parent,
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            text=True,
+        ) as proc:
+
             def rpc(method, **params):
                 request = dict(jsonrpc="2.0", id=1, method=method, params=params)
                 print(json.dumps(request), file=proc.stdin, flush=True)
                 return json.loads(proc.stdout.readline())
+
             try:
                 rpc("initialize", protocolVersion="2025-06-18")
                 tools = rpc("tools/list")["result"]["tools"]
-                self.assertEqual({t["name"] for t in tools},
-                                 {"callers", "callees", "status", "impact", "trace"})
+                self.assertEqual(
+                    {t["name"] for t in tools}, {"callers", "callees", "status", "impact", "trace"}
+                )
                 for command in ("callers", "callees", "impact"):
                     result = rpc("tools/call", name=command, arguments={"name": "g"})["result"]
-                    self.assertEqual(json.loads(result["content"][0]["text"]), self.cli(command, "g"))
+                    self.assertEqual(
+                        json.loads(result["content"][0]["text"]), self.cli(command, "g")
+                    )
                 self.assertIn("error", rpc("tools/call", name="index", arguments={}))
                 self.assertIn("error", rpc("tools/call", name="status", arguments={"db": "other"}))
                 self.file.unlink()

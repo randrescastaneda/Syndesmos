@@ -26,7 +26,10 @@ class CallerMap(unittest.TestCase):
         command = ["syndesmos"] if console else [sys.executable, "-m", "syndesmos"]
         result = subprocess.run(
             [*command, *args, "--db", db or self.db, "--json"],
-            cwd=self.base, capture_output=True, text=True, timeout=10,
+            cwd=self.base,
+            capture_output=True,
+            text=True,
+            timeout=10,
         )
         self.assertEqual(result.stderr, "")
         data = json.loads(result.stdout)
@@ -43,13 +46,16 @@ class CallerMap(unittest.TestCase):
         first = self.cli("index", self.root, console=True)
         self.assertEqual(first, self.cli("index", self.root))
         self.assertEqual(first, self.cli("status"))
-        with patch.object(store.python_analyzer, "analyze", side_effect=AssertionError):
+        with patch.object(store.adapters.python_analyzer, "analyze", side_effect=AssertionError):
             self.assertEqual(len(store.run(self.db, name="total")["callers"]), 2)
         self.assertEqual(first["counts"], dict(files=1, definitions=4, calls=3, unresolved=0))
-        self.assertEqual(self.cli("callers", "total")["callers"], [
-            dict(caller=name, target="total", file="survey.py", line=line, origin="static")
-            for name, line in [("report", 13), ("baseline", 20)]
-        ])
+        self.assertEqual(
+            self.cli("callers", "total")["callers"],
+            [
+                dict(caller=name, target="total", file="survey.py", line=line, origin="static")
+                for name, line in [("report", 13), ("baseline", 20)]
+            ],
+        )
         self.assertEqual(self.cli("callers", "deflate")["callers"][0]["line"], 16)
         self.assertEqual(self.cli("callers", "report")["callers"], [])
         self.cli("callers", "unknown", status="unknown")
@@ -58,15 +64,17 @@ class CallerMap(unittest.TestCase):
         self.cli("index", self.root)
         extra = self.root / "extra.py"
         moved = self.root / "moved.py"
-        for step, (path, content, expected) in enumerate([
-            (self.source, "def total(): pass\ndef a(): total()", ["a"]),
-            (self.source, "def total(): pass\ndef a(): total()\ndef b(): total()", ["a", "b"]),
-            (self.source, "def total(): pass\ndef c(): total()", ["c"]),
-            (extra, "def d(): total()", ["c"]),
-            (moved, None, ["c"]),
-            (moved, "", ["c"]),
-            (self.source, "def total(): pass", []),
-        ]):
+        for step, (path, content, expected) in enumerate(
+            [
+                (self.source, "def total(): pass\ndef a(): total()", ["a"]),
+                (self.source, "def total(): pass\ndef a(): total()\ndef b(): total()", ["a", "b"]),
+                (self.source, "def total(): pass\ndef c(): total()", ["c"]),
+                (extra, "def d(): total()", ["c"]),
+                (moved, None, ["c"]),
+                (moved, "", ["c"]),
+                (self.source, "def total(): pass", []),
+            ]
+        ):
             if content is None:
                 extra.rename(moved)
             elif content:
@@ -98,8 +106,17 @@ class CallerMap(unittest.TestCase):
 
     def test_never_execute_or_store_source(self):
         self.source.write_text('raise RuntimeError("PRIVATE_MARKER")', encoding="utf-8")
-        for name in ["venv/x.py", ".cache/x.py", "secrets.py", "credentials/token.py",
-                     "passwords.py", "custom/pyvenv.cfg", "custom/x.py", "data.csv", ".env"]:
+        for name in [
+            "venv/x.py",
+            ".cache/x.py",
+            "secrets.py",
+            "credentials/token.py",
+            "passwords.py",
+            "custom/pyvenv.cfg",
+            "custom/x.py",
+            "data.csv",
+            ".env",
+        ]:
             path = self.root / name
             path.parent.mkdir(exist_ok=True)
             path.write_text("invalid !", encoding="utf-8")
@@ -113,14 +130,17 @@ class CallerMap(unittest.TestCase):
         self.assertNotIn(b"PRIVATE_MARKER", self.db.read_bytes())
 
     def test_unresolved_and_ambiguity(self):
-        self.source.write_text("""def f(): pass
+        self.source.write_text(
+            """def f(): pass
 def g(f): f()
 def h():
     obj.f()
     factory()()
     def inner(): f()
     f(); f()
-""", encoding="utf-8")
+""",
+            encoding="utf-8",
+        )
         result = self.cli("index", self.root)
         self.assertGreaterEqual(result["counts"]["unresolved"], 4)
         self.assertTrue(result["diagnostics"])
@@ -183,24 +203,30 @@ def h():
         folder = self.root / "first part"
         folder.mkdir()
         self.source.rename(folder / "example.py")
-        self.source.write_text("""async def run():
+        self.source.write_text(
+            """async def run():
     return await later()
 async def later(): pass
 def other(): total()
-""", encoding="utf-8")
+""",
+            encoding="utf-8",
+        )
         self.cli("index", self.root)
         sites = self.cli("callers", "total")["callers"]
         self.assertEqual([r["file"] for r in sites], ["first part/example.py"] * 2)
         self.assertEqual(self.cli("callers", "later")["callers"][0]["caller"], "run")
 
     def test_annotation_and_rebinding(self):
-        self.source.write_text("""def f(): pass
+        self.source.write_text(
+            """def f(): pass
 def g():
     x: annotation()
 def annotation(): pass
 def shadowed(): f()
 from elsewhere import f
-""", encoding="utf-8")
+""",
+            encoding="utf-8",
+        )
         result = self.cli("index", self.root)
         self.assertEqual(self.cli("callers", "f")["callers"], [])
         self.assertTrue(result["diagnostics"])
@@ -218,7 +244,8 @@ from elsewhere import f
         self.assertEqual(self.cli("status"), good)
 
     def test_module_binding_scopes(self):
-        self.source.write_text("""def kept(): pass
+        self.source.write_text(
+            """def kept(): pass
 def conditional(): pass
 def loop(): pass
 def caller():
@@ -235,7 +262,9 @@ for loop in values:
     pass
 match data:
     case [captured]: pass
-""", encoding="utf-8")
+""",
+            encoding="utf-8",
+        )
         result = self.cli("index", self.root)
         self.assertEqual([d["line"] for d in result["diagnostics"]], [6, 7, 8])
         self.assertEqual(self.cli("callers", "kept")["callers"][0]["line"], 5)
@@ -246,7 +275,11 @@ match data:
         good = self.cli("index", self.root)
         self.source.write_text("def changed(): pass", encoding="utf-8")
         # Force uncommitted pages to disk, then exit without running cleanup.
-        writer = subprocess.run([sys.executable, "-c", """
+        writer = subprocess.run(
+            [
+                sys.executable,
+                "-c",
+                """
 import os
 from pathlib import Path
 import sqlite3
@@ -258,7 +291,13 @@ db.execute("PRAGMA cache_size=2")
 db.execute("BEGIN IMMEDIATE")
 refresh(db, [Path(sys.argv[2]).resolve()])
 os._exit(7)
-""", self.db, self.root], cwd=self.base, timeout=10)
+""",
+                self.db,
+                self.root,
+            ],
+            cwd=self.base,
+            timeout=10,
+        )
         self.assertEqual(writer.returncode, 7)
         self.assertTrue(Path(str(self.db) + "-journal").exists())
         self.assertEqual(self.cli("status", status="stale")["digest"], good["digest"])
@@ -295,12 +334,17 @@ os._exit(7)
         self.assertEqual(self.db.stat().st_size, 0)
 
     def test_isolated_launch_inside_project(self):
-        (self.root / "ast.py").write_text('raise RuntimeError("imported project")', encoding="utf-8")
+        (self.root / "ast.py").write_text(
+            'raise RuntimeError("imported project")', encoding="utf-8"
+        )
         for command in [["syndesmos"], [sys.executable, "-I", "-m", "syndesmos"]]:
             with self.subTest(command=command):
                 result = subprocess.run(
                     [*command, "index", ".", "--db", self.db, "--json"],
-                    cwd=self.root, text=True, capture_output=True, timeout=10,
+                    cwd=self.root,
+                    text=True,
+                    capture_output=True,
+                    timeout=10,
                 )
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertEqual(json.loads(result.stdout)["counts"]["files"], 2)

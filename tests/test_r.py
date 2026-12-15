@@ -1,7 +1,7 @@
-from pathlib import Path
 import shutil
 import tempfile
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 
 from syndesmos import store
@@ -26,11 +26,13 @@ class RTests(unittest.TestCase):
     def test_unavailable(self):
         with patch("shutil.which", return_value=None):
             self.assertTrue(self.build()["diagnostics"])
-            self.assertEqual(store.run(self.db, name="deflate", language="r")["status"], "unavailable")
+            self.assertEqual(
+                store.run(self.db, name="deflate", language="r")["status"], "unavailable"
+            )
 
     @unittest.skipUnless(shutil.which("Rscript"), "Rscript unavailable")
     def test_r(self):
-        first = self.build()
+        self.build()
         sites = store.run(self.db, name="deflate")["callers"]
         self.assertEqual([(s["caller"], s["line"]) for s in sites], [("report", 4)])
         (self.b / "NAMESPACE").write_bytes(b"")
@@ -54,7 +56,8 @@ class RTests(unittest.TestCase):
         (self.a / "R/report.R").write_bytes(
             b"report <- function() deflate(1, 2)\n"
             b"shadow <- function(deflate) deflate(1, 2)\n"
-            b"outer <- function() { inner <- function() prices::deflate(1, 2) }\n")
+            b"outer <- function() { inner <- function() prices::deflate(1, 2) }\n"
+        )
         self.build()
         sites = store.run(self.db, name="deflate")["callers"]
         self.assertEqual([s["caller"] for s in sites], ["report"])

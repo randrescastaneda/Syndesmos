@@ -12,11 +12,20 @@ python -c "import sqlite3; print(sqlite3.sqlite_version)"
 python scripts/check_foundation.py
 ```
 
-The final command should print `Foundation OK` with the reference counts. It validates documentation and fixtures. There is no product CLI at this stage. Keep network access off during core analysis and tests. Prepare any required build tools at environment setup time.
+The final command should print `Foundation OK` with the reference counts. It validates documentation and fixtures. Keep core analysis and tests offline.
 
-## First task to send
+## Install and verify the Python CLI
 
-> Implement [SYN-001](FIRST_TASK.md) in this checkout. Read AGENTS.md first. Run the foundation check, add failing tests, then build the smallest offline Python call index and CLI that meet all acceptance criteria. Exercise edits, deletion, failure recovery and a non-Git path with spaces. Run the full tests. Update the roadmap and README with verified behavior and return a reviewable diff, test results and remaining limits. Leave publication and global agent settings untouched.
+In a fresh cloud checkout with setuptools and wheel support already available, reuse those build tools in a local environment. Activate the environment again in each new shell.
+
+```sh
+python -m venv --system-site-packages .venv
+. .venv/bin/activate
+python -m pip install --no-index --no-build-isolation -e .
+python -m unittest discover -s tests -v
+```
+
+The [SYN-001 tests](../tests/test_cli.py) invoke the installed commands from outside the checkout. See the [README](../README.md) for a manual example and [first task](FIRST_TASK.md) for the acceptance criteria. No background service is needed. Check the [roadmap](../ROADMAP.md) before starting the next task.
 
 ## Later tasks
 

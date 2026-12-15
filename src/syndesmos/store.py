@@ -144,7 +144,7 @@ def open_snapshot(db, building):
 
 
 def run(database: Path, root: Path | None = None, name: str | None = None, *,
-        projects=(), project_id=None, language=None, trace=None):
+        projects=(), project_id=None, language=None, trace=None, reconcile=False):
     database = database.expanduser().resolve()
     if database.exists() and (not database.is_file() or database.stat().st_nlink > 1):
         raise Failure("invalid_path", "Use a regular database file without hard links")
@@ -164,12 +164,20 @@ def run(database: Path, root: Path | None = None, name: str | None = None, *,
     mode = "rwc" if building else "rw"
     with closing(sqlite3.connect(database.as_uri() + "?mode=" + mode, uri=True)) as db, db:
         db.row_factory = sqlite3.Row
-        if not building:
+        if not building and not reconcile:
             db.execute("PRAGMA query_only=ON")
-        db.execute("BEGIN IMMEDIATE" if building else "BEGIN")
+        db.execute("BEGIN IMMEDIATE" if building or reconcile else "BEGIN")
         previous = open_snapshot(db, building)
         stored = [Path(r[0]) for r in db.execute("SELECT root FROM members")]
-        if building:
+        if reconcile:
+            if not stored:
+                raise Failure("missing", "Run index first")
+            for path in stored:
+                if not path.is_dir() or path.resolve() != path:
+                    raise Failure("stale", "Missing or redirected project")
+                validate(path, database)
+            roots = sorted(stored)
+        if building or reconcile:
             if previous and sorted(stored) != roots:
                 raise Failure("root_mismatch", "Use a separate database for each workspace")
             refresh(db, roots)

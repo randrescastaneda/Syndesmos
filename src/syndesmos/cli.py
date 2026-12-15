@@ -17,11 +17,16 @@ def parse(argv):
     parser = Parser(prog="syndesmos")
     parser.set_defaults(root=None, name=None)
     commands = parser.add_subparsers(required=True)
-    for command in ("index", "status", "callers", "trace"):
+    for command in ("index", "status", "callers", "trace", "watch"):
         sub = commands.add_parser(command)
         if command == "index":
             sub.add_argument("root", type=Path)
             sub.add_argument("--project", type=Path, action="append", default=[], dest="projects")
+        elif command == "watch":
+            sub.add_argument("--interval", type=float, default=2.0)
+        elif command == "trace":
+            sub.add_argument("trace")
+            sub.add_argument("--project-id")
         if command == "callers":
             sub.add_argument("name")
             sub.add_argument("--project-id")
@@ -35,6 +40,9 @@ def main():
     result = {"schema_version": SCHEMA_VERSION, "digest": None, "diagnostics": []}
     try:
         args = parse(sys.argv[1:])
+        if hasattr(args, "interval"):
+            from .watch import watch
+            watch(args.database, args.interval, args.json)
         del args.json
         result.update(run(**vars(args)))
     except Failure as error:

@@ -241,6 +241,7 @@ def run(
     language=None,
     trace=None,
     reconcile=False,
+    write=None,
     direction="callers",
     depth=3,
 ):
@@ -263,9 +264,9 @@ def run(
     mode = "rwc" if building else "rw"
     with closing(sqlite3.connect(database.as_uri() + "?mode=" + mode, uri=True)) as db, db:
         db.row_factory = sqlite3.Row
-        if not building and not reconcile:
+        if not building and not reconcile and not write:
             db.execute("PRAGMA query_only=ON")
-        db.execute("BEGIN IMMEDIATE" if building or reconcile else "BEGIN")
+        db.execute("BEGIN IMMEDIATE" if building or reconcile or write else "BEGIN")
         previous = open_snapshot(db, building)
         stored = [Path(r[0]) for r in db.execute("SELECT root FROM members")]
         if reconcile:
@@ -319,7 +320,21 @@ def run(
             "counts": counts,
             "diagnostics": diagnostics,
         }
-        if name is not None:
+        if write is not None:
+            result.update(write(db, snapshot))
+            if inventory(stored) != snapshot["digest"]:
+                raise Failure("stale", "Workspace changed while recording evidence")
+        elif direction == "status":
+            from .notes import history
+
+            notes = history(db)
+            if notes:
+                result["needs_review"] = sum(n["state"] == "needs_review" for n in notes.values())
+        elif direction == "explain":
+            from .notes import explain
+
+            result.update(explain(db, name, project_id))
+        elif name is not None:
             result.update(lookup(db, name, members, project_id, language, direction, depth))
         if trace is not None:
             result.update(trace_variable(db, trace, members, project_id))

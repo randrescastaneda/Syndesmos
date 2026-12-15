@@ -1,6 +1,6 @@
 # Roadmap
 
-The [workspace guide](docs/DEVELOPMENT.md) describes the private preview through SYN-008. SYN-009 and SYN-010 remain separate tasks. These are backlog identifiers, independent of GitHub issue numbers. Each row is a reviewable change or a small sequence of related changes. Move a task to complete only with a reproducible check.
+The [workspace guide](docs/DEVELOPMENT.md) describes the private preview through SYN-008. See the [evidence guide](docs/EVIDENCE.md) for workflow decisions. These are backlog identifiers, independent of GitHub issue numbers. Each row is a reviewable change or a small sequence of related changes. Move a task to complete only with a reproducible check.
 
 | ID | Work | Depends on | Evidence of completion |
 |---|---|---|---|
@@ -13,7 +13,7 @@ The [workspace guide](docs/DEVELOPMENT.md) describes the private preview through
 | SYN-006 | **Complete** · Refresh across sibling projects | 003, 005 | [Watcher test](tests/test_watch.py) reconciles startup edits, invalid syntax, additions and deletion with a fresh rebuild. Polling is explicit. |
 | SYN-007 | **Complete** · Query service, CLI and read-only MCP | 006 | [Query tests](tests/test_query.py) compare CLI and stdio results, cycle handling, pagination, stale detection and forbidden writes. |
 | SYN-008 | **Complete** · Codex and Claude Code integration | 007 | [Hook tests](tests/test_hooks.py) and [client checks](scripts/check_clients.py) cover disposable installation, prompt context, refresh and uninstall. Trust simulation uses a local model fixture. |
-| SYN-009 | Workflow notes and decision history | 007 | Reviewed notes retain attribution. Evidence changes trigger review |
+| SYN-009 | **Complete** · Workflow notes and decision history | 007 | [Tests](tests/test_notes.py) cover attribution, conflicting revisions, evidence hashes and indirect dependencies. |
 | SYN-010 | Scenario-specific observations | 007 | Import synthetic Python, R and Stata traces and retain order without raw data |
 | SYN-011 | Optional GitNexus comparison | 002 | Compare the same cases with and without enrichment. Native tests pass without it |
 | SYN-012 | Release assessment | 008–010 | Reproducible benchmark report, packaging and privacy checks, user decision on visibility |

@@ -2,6 +2,7 @@ import argparse
 import json
 import sqlite3
 import sys
+from functools import partial
 from pathlib import Path
 
 from .query import COMMANDS, query, schema
@@ -17,11 +18,34 @@ class Parser(argparse.ArgumentParser):
 def parse(argv):
     parser = Parser(prog="syndesmos")
     commands = parser.add_subparsers(required=True, dest="command")
-    for command in ("index", *COMMANDS, "watch", "mcp", "hook", "install", "uninstall"):
+    for command in (
+        "index",
+        "note",
+        "review",
+        *COMMANDS,
+        "watch",
+        "mcp",
+        "hook",
+        "install",
+        "uninstall",
+    ):
         sub = commands.add_parser(command, argument_default=argparse.SUPPRESS)
         if command == "index":
             sub.add_argument("root", type=Path)
             sub.add_argument("--project", type=Path, action="append", dest="projects")
+        elif command == "note":
+            sub.add_argument("subject")
+            sub.add_argument("--claim", required=True)
+            sub.add_argument("--author", required=True)
+            sub.add_argument("--author-type", choices=["human", "agent"])
+            sub.add_argument("--kind", choices=["decision", "assumption", "purpose", "workflow"])
+            sub.add_argument("--evidence", action="append")
+            sub.add_argument("--depends-on", action="append", type=int)
+            sub.add_argument("--replaces", type=int)
+            sub.add_argument("--project-id")
+        elif command == "review":
+            sub.add_argument("note_id", type=int)
+            sub.add_argument("--reviewer", required=True)
         elif command in ("install", "uninstall"):
             sub.add_argument("--home", type=Path, required=True)
             sub.add_argument("--client", choices=["codex", "claude"], required=True)
@@ -62,6 +86,10 @@ def main():
             from .hooks import configure
 
             result.update(configure(db, install=command == "install", **args))
+        elif command in ("note", "review"):
+            from .notes import propose, review
+
+            result.update(run(db, write=partial(propose if command == "note" else review, **args)))
         elif command == "index":
             result.update(run(db, **args))
         else:
@@ -80,6 +108,9 @@ def main():
     else:
         print(result["status"], result["digest"] or "")
         for key in (
+            "note",
+            "notes",
+            "needs_review",
             "counts",
             "projects",
             "matches",

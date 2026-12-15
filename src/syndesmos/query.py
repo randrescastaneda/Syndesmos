@@ -5,7 +5,7 @@ import sqlite3
 from .sources import Failure
 from .store import SCHEMA_VERSION, run
 
-COMMANDS = ("status", "callers", "callees", "impact", "trace")
+COMMANDS = ("status", "callers", "callees", "impact", "trace", "explain")
 FIELDS = {
     "name": {"type": "string", "minLength": 1},
     "language": {"type": "string"},
@@ -20,7 +20,7 @@ def schema(command):
     keys = ["limit", "offset"]
     if command != "status":
         keys.extend(["name", "project_id"])
-        if command != "trace":
+        if command not in ("trace", "explain"):
             keys.append("language")
     if command == "impact":
         keys.append("depth")
@@ -61,6 +61,7 @@ def query(db, command, **arguments):
     if result["status"] not in ("ok", "ambiguous"):
         return result
     for key in (
+        "notes",
         "matches",
         "callers",
         "callees",

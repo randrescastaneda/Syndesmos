@@ -155,6 +155,8 @@ def handle(database, payload):
     else:
         result = query(database, "status")
     if event == "Stop":
+        if result.get("needs_review"):
+            return {"systemMessage": f"Syndesmos: {result['needs_review']} notes need review"}
         return (
             {} if result["status"] == "ok" else {"systemMessage": "Syndesmos index needs refresh"}
         )

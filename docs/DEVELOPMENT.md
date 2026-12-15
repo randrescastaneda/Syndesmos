@@ -40,7 +40,7 @@ The Stata adapter handles simple single-line commands, literal file drivers and 
 
 ## MCP
 
-Start `syndesmos mcp --db "$db"` as a stdio server. In a client use the absolute installed executable and arguments `["mcp", "--db", "/absolute/path/to/research.sqlite"]`. The five tools are `status`, `callers`, `callees`, `impact` and `trace`. The tool result contains the CLI JSON in a text block. Schema fields use underscores. There is no write tool or client-supplied database parameter. Use the CLI or watcher for refresh. Only connect trusted clients with access to the whole selected workspace.
+Start `syndesmos mcp --db "$db"` as a stdio server. In a client use the absolute installed executable and arguments `["mcp", "--db", "/absolute/path/to/research.sqlite"]`. The tools include `status`, `callers`, `callees`, `impact` and `trace`. See the [evidence guide](EVIDENCE.md) for explain and decision history. The tool result contains the CLI JSON in a text block. Schema fields use underscores. There is no write tool or client-supplied database parameter. Use the CLI or watcher for refresh. Only connect trusted clients with access to the whole selected workspace.
 
 ## Codex and Claude Code
 

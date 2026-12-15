@@ -44,6 +44,14 @@ jobs:
           fi
           cat test.log
 
+      - name: Check documentation and fixtures in the source archive
+        if: matrix.os == 'ubuntu-latest' && matrix.python == '3.11'
+        run: |
+          python -m pip install build
+          python -m build --sdist
+          mkdir unpacked
+          tar -xzf dist/*.tar.gz --strip-components=1 -C unpacked
+          python unpacked/scripts/check_foundation.py
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: matrix.os == 'ubuntu-latest' && matrix.python == '3.11'
         with:

@@ -4,68 +4,71 @@ from pathlib import Path
 import sqlite3
 import sys
 
+from .query import COMMANDS, query, schema
 from .sources import Failure
 from .store import SCHEMA_VERSION, run
 
 
 class Parser(argparse.ArgumentParser):
     def error(self, message):
-        raise Failure("usage", "Expected index PATH, status or callers NAME with --db FILE")
+        raise Failure("usage", "Invalid arguments. See syndesmos --help")
 
 
 def parse(argv):
     parser = Parser(prog="syndesmos")
-    parser.set_defaults(root=None, name=None)
-    commands = parser.add_subparsers(required=True)
-    for command in ("index", "status", "callers", "trace", "watch"):
-        sub = commands.add_parser(command)
+    commands = parser.add_subparsers(required=True, dest="command")
+    for command in ("index", *COMMANDS, "watch", "mcp"):
+        sub = commands.add_parser(command, argument_default=argparse.SUPPRESS)
         if command == "index":
             sub.add_argument("root", type=Path)
-            sub.add_argument("--project", type=Path, action="append", default=[], dest="projects")
+            sub.add_argument("--project", type=Path, action="append", dest="projects")
         elif command == "watch":
             sub.add_argument("--interval", type=float, default=2.0)
-        elif command == "trace":
-            sub.add_argument("trace")
-            sub.add_argument("--project-id")
-        if command == "callers":
-            sub.add_argument("name")
-            sub.add_argument("--project-id")
-            sub.add_argument("--language")
-        sub.add_argument("--db", required=True, type=Path, dest="database")
-        sub.add_argument("--json", action="store_true")
-    return parser.parse_args(argv)
+        elif command in COMMANDS:
+            for field, spec in schema(command)["properties"].items():
+                flag = field if field == "name" else "--" + field.replace("_", "-")
+                sub.add_argument(flag, type=int if spec["type"] == "integer" else str)
+        sub.add_argument("--db", required=True, type=Path)
+        if command != "mcp":
+            sub.add_argument("--json", action="store_true")
+    return vars(parser.parse_args(argv))
 
 
 def main():
     result = {"schema_version": SCHEMA_VERSION, "digest": None, "diagnostics": []}
     try:
         args = parse(sys.argv[1:])
-        if hasattr(args, "interval"):
+        db = args.pop("db")
+        command = args.pop("command")
+        as_json = args.pop("json", False)
+        if command == "mcp":
+            from .mcp import serve
+            serve(db)
+            return 0
+        if command == "watch":
             from .watch import watch
-            watch(args.database, args.interval, args.json)
-        del args.json
-        result.update(run(**vars(args)))
+            watch(db, args["interval"], as_json)
+        if command == "index":
+            result.update(run(db, **args))
+        else:
+            result = query(db, command, **args)
     except Failure as error:
         result.update(status=error.status, diagnostics=[error.detail])
-    except (OSError, sqlite3.Error, RuntimeError, UnicodeError):
+    except ValueError:
+        result.update(status="usage", diagnostics=[{"reason": "Check query arguments or bounds"}])
+    except (OSError, sqlite3.Error, RuntimeError):
         result.update(status="error", diagnostics=[{"reason": "Check paths and database access"}])
     except KeyboardInterrupt:
-        result.update(status="interrupted", diagnostics=[{"reason": "Operation interrupted"}])
+        return 130
 
     if "--json" in sys.argv:
         print(json.dumps(result, sort_keys=True))
     else:
         print(result["status"], result["digest"] or "")
-        if "counts" in result:
-            print(", ".join(f"{count} {key}" for key, count in result["counts"].items()))
+        for key in ("counts", "projects", "matches", "callers", "callees", "impact",
+                    "lineage", "external", "diagnostics", "next_offset", "more_context", "truncated"):
+            if key in result and result[key] != []:
+                print(key, json.dumps(result[key], indent=2))
         if result.get("callers") == []:
             print("No resolved callers")
-        for item in result["diagnostics"]:
-            print(item.get("file", ""), item.get("line", ""), item["reason"])
-        for edge in result.get("lineage", []):
-            print(f"{edge['file']}:{edge['line']} {edge['variable']} <- {edge['input']} (declared)")
-        for match in result.get("matches", []):
-            print(match["file"], match["line"])
-        for site in result.get("callers", []):
-            print(f"{site['file']}:{site['line']} {site['caller']} -> {site['target']} (static)")
     return 0 if result["status"] == "ok" else 1

@@ -94,7 +94,7 @@ def rows(db, query, *params):
     return [dict(row) for row in db.execute(query, params)]
 
 
-def lookup(db, name, members, project_id=None, language=None):
+def lookup(db, name, members, project_id, language, direction, depth):
     if project_id and project_id not in members:
         raise Failure("invalid_project", "Choose a project ID from status")
     if language and language not in versions():
@@ -110,6 +110,17 @@ def lookup(db, name, members, project_id=None, language=None):
         return {"status": "unavailable" if missing and not language else "unknown"}
     if len(matches) > 1:
         return {"status": "ambiguous", "matches": matches}
+    if direction == "impact":
+        return impact(db, matches[0]["id"], depth)
+    if direction == "callees":
+        return {"callees": rows(db, """
+            SELECT d.name AS caller, s.spelling AS target, d.file, s.line, s.origin,
+                   t.member AS project_id, t.file AS target_file, t.line AS target_line,
+                   s.reason, s.package
+            FROM sites s JOIN definitions d ON d.id=s.owner
+            LEFT JOIN definitions t ON t.id=s.target
+            WHERE s.owner=? AND s.kind='CALLS' ORDER BY s.line, s.spelling, s.occurrence
+        """, matches[0]["id"])}
     sites = rows(db, """
         SELECT d.name AS caller, s.spelling AS target, d.file, s.line, s.origin,
                d.member AS project_id, d.language FROM sites s JOIN definitions d ON s.owner=d.id
@@ -129,6 +140,9 @@ def open_snapshot(db, building):
             raise Failure("missing", "No completed snapshot. Run index")
         for table, columns in TABLES.items():
             db.execute(f"CREATE TABLE {table} ({columns})")
+        db.execute("CREATE INDEX incoming ON sites(target, kind)")
+        db.execute("CREATE INDEX outgoing ON sites(owner, kind)")
+        db.execute("CREATE INDEX symbols ON definitions(name, member)")
         db.execute(f"PRAGMA application_id={APPLICATION_ID}")
         db.execute(f"PRAGMA user_version={DB_VERSION}")
         return None
@@ -144,7 +158,8 @@ def open_snapshot(db, building):
 
 
 def run(database: Path, root: Path | None = None, name: str | None = None, *,
-        projects=(), project_id=None, language=None, trace=None, reconcile=False):
+        projects=(), project_id=None, language=None, trace=None, reconcile=False,
+        direction="callers", depth=3):
     database = database.expanduser().resolve()
     if database.exists() and (not database.is_file() or database.stat().st_nlink > 1):
         raise Failure("invalid_path", "Use a regular database file without hard links")
@@ -206,7 +221,7 @@ def run(database: Path, root: Path | None = None, name: str | None = None, *,
             "counts": counts, "diagnostics": diagnostics,
         }
         if name is not None:
-            result.update(lookup(db, name, members, project_id, language))
+            result.update(lookup(db, name, members, project_id, language, direction, depth))
         if trace is not None:
             result.update(trace_variable(db, trace, members, project_id))
         return result
@@ -241,3 +256,31 @@ def trace_variable(db, name, members, project_id):
     """, candidates[0]["id"])
     external = {s["input"] for s in evidence if (s["reason"] or "").startswith("external")}
     return {"lineage": evidence, "external": sorted(external)}
+
+
+def impact(db, symbol, depth):
+    """Breadth-first reverse calls. Keep one shortest witness per symbol."""
+    seen = {symbol}
+    frontier = [symbol]
+    found = []
+    for distance in range(1, depth + 1):
+        following = []
+        for parent in frontier:
+            edges = db.execute("""
+                SELECT d.id, d.member AS project_id, d.language, d.name, d.file,
+                       s.line, s.origin, s.spelling AS target, s.target AS target_id
+                FROM sites s JOIN definitions d ON s.owner=d.id
+                WHERE s.kind='CALLS' AND s.target=? ORDER BY d.file,s.line,d.name,d.id
+            """, (parent,))
+            for edge in edges:
+                if edge["id"] in seen:
+                    continue
+                if len(found) == 1000:
+                    return {"impact": found, "truncated": True, "depth": depth}
+                found.append(dict(edge, distance=distance))
+                following.append(edge["id"])
+                seen.add(edge["id"])
+        frontier = following
+        if not frontier:
+            break
+    return {"impact": found, "depth": depth}

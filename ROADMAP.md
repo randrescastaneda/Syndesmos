@@ -1,11 +1,11 @@
 # Roadmap
 
-Start with [SYN-001](docs/FIRST_TASK.md). These are backlog identifiers, independent of GitHub issue numbers. Each row is a reviewable change or a small sequence of related changes. Move a task to complete only with a reproducible check.
+The [SYN-001 caller map](docs/FIRST_TASK.md) is complete. Next up is SYN-002. These are backlog identifiers, independent of GitHub issue numbers. Each row is a reviewable change or a small sequence of related changes. Move a task to complete only with a reproducible check.
 
 | ID | Work | Depends on | Evidence of completion |
 |---|---|---|---|
 | SYN-000 | Design and reference examples | — | Foundation check passes and the first task has explicit acceptance criteria |
-| SYN-001 | Python calls, persistence and fresh queries | 000 | Plain-folder smoke test, edit, deletion, invalid syntax and offline repeat |
+| SYN-001 | **Complete** · Python calls, persistence and fresh queries | 000 | [17 offline tests](tests/test_cli.py) passed with `python -m unittest discover -s tests -v` on Linux, Python 3.12.14 and SQLite 3.53.1. B01 matched lines 13, 16 and 20. Rebuilds matched fresh databases after edits, additions, renames and deletions. Parse and compile errors, forced writer exit and concurrent edits preserved the last snapshot. |
 | SYN-002 | Shared adapter contract and scoped identities | 001 | Multiple projects, same-name symbols and simultaneous worktrees stay separate |
 | SYN-003 | Native R package analysis | 002 | Namespaces and shorthand definitions work. Compare with the 53 pinned PIP sites |
 | SYN-004 | Stata command and program resolution | 002 | Literal calls, file drivers and unknown macros reported with locations |

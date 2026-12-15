@@ -1,5 +1,7 @@
 # SYN-001 · A persistent Python caller map
 
+**Complete** · See the [offline acceptance suite](../tests/test_cli.py) and [installation instructions](../README.md).
+
 **User outcome** · An economist can find every direct caller of a named function in one Python file, change the file and query it again from a new process without Git or a running server.
 
 **Scope** · Implement P01, P02, P05 and P10 for an explicit local directory containing simple Python modules. Use the [Python fixture](../examples/python/survey.py) as the first case. Support same-module top-level named functions and direct bare calls. Explicitly diagnose unsupported targets. Full imports, nested scope resolution, other analyzers, MCP, watchers and installer integration have later tasks.

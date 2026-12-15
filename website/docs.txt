@@ -2,7 +2,7 @@ Get started
 Map a folder of scripts, find the two callers of a survey calculation, then try the same query on your own project.
 
 ## access Before you install
-Syndesmos is in private preview. Anyone can explore the <a href="index.html#main">interactive maps</a> and read the <a href="examples.html">worked examples</a>. Installation requires a trusted copy of the project. If you have access, sign in to <a href="@@repo">GitHub</a>, download the ZIP under Code, and extract it.
+Syndesmos is in private preview. Anyone can explore the <a href="index.html#explore">interactive maps</a> and read the <a href="examples.html">worked examples</a>. Installation requires a trusted copy of the project. If you have access, sign in to <a href="@@repo">GitHub</a>, download the ZIP under Code, and extract it.
 
 Open a terminal in the extracted folder containing `pyproject.toml` and `examples`. You need <a href="https://www.python.org/downloads/">Python 3.11 or later</a> with SQLite. The core works locally without Git, R, Stata, an API key, or an agent.
 

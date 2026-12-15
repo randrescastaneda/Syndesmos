@@ -44,7 +44,12 @@ function render() {
   const words = input.value.trim().toLowerCase().split(/\s+/);
   results.replaceChildren();
   const matches = records.filter(row=>words.every(w=>row.join(' ').toLowerCase().includes(w)));
-  const score = row => words.reduce((s,w)=>s+Number(row[1].toLowerCase().includes(w)),0);
+  const score = row => {
+    const query = words.join(' ');
+    const title = row[1].toLowerCase();
+    if (query && (title===query || title==='syndesmos '+query)) return 100;
+    return words.reduce((s,w)=>s+Number(title.includes(w)),0);
+  };
   for (const [category,title,url] of matches.sort((a,b)=>score(b)-score(a))) {
     const a = document.createElement('a');
     const label = document.createElement('small');
@@ -100,4 +105,10 @@ if (anchors.length) {
   };
   window.addEventListener('scroll',track,{passive:true});
   track();
+}
+
+const toc = one('.toc');
+if (toc) {
+  toc.onclick = () => toc.setAttribute('aria-expanded',toc.getAttribute('aria-expanded')!=='true');
+  for (const a of anchors) a.onclick = () => toc.setAttribute('aria-expanded','false');
 }

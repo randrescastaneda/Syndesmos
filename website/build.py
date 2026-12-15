@@ -24,7 +24,7 @@ def read(path):
 def cli(*args):
     return subprocess.check_output(
         [sys.executable, "-I", "-m", "syndesmos", *args], cwd=ROOT,
-        text=True, encoding="utf8", env={**os.environ, "COLUMNS": "88", "NO_COLOR": "1"}
+        text=True, encoding="utf8", env={**os.environ, "COLUMNS": "78", "NO_COLOR": "1"}
     ).strip()
 
 def block(code, label="Terminal", copy=True):
@@ -72,7 +72,9 @@ def article(name, content):
         plain = " ".join(unescape(re.sub("<[^>]*>", " ", html)).split())
         search.append([PAGES[name],heading,name+".html#"+anchor,plain])
         body += f'<section id="{anchor}"><h2>{esc(heading)}</h2>{html}</section>'
-    return (f'<div class="wrap reading {name}"><aside><small>On this page</small>{aside}</aside>'
+    return (f'<div class="wrap reading {name}"><aside><small>On this page</small>'
+            f'<button class="toc" aria-expanded="false" aria-controls="sections">On this page</button>'
+            f'<div id="sections">{aside}</div></aside>'
             f'<article><small>Syndesmos &nbsp; / &nbsp; v{version}</small><h1>{esc(title)}</h1>'
             f'<p class="lead">{esc(lead)}</p>{body}</article></div>')
 

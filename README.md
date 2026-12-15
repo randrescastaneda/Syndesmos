@@ -4,7 +4,7 @@
 
 Syndesmos gives Codex and Claude Code a current, source-linked map of functions and selected data transformations across Python, R and Stata projects. A folder of scripts is enough. Git history adds context when it exists.
 
-**Stage · Private agent preview.** The [workspace guide](docs/DEVELOPMENT.md) covers Python, native R package analysis, Stata programs and ordered variable lineage, polling refresh, read-only MCP tools and opt-in hooks for both clients. These analyzers cover documented static subsets. The [pilot](docs/PILOT.md) tested specific approaches independently.
+**Stage · Private agent preview.** The [workspace guide](docs/DEVELOPMENT.md) covers Python, native R package analysis, Stata programs and ordered variable lineage, polling refresh, read-only MCP tools and opt-in hooks for both clients. See [decision and run evidence](docs/EVIDENCE.md) to review attributed assumptions and compare scenario-specific events separately from static predictions. The [pilot](docs/PILOT.md) tested specific approaches independently.
 
 ## What should an agent know before it edits?
 

@@ -200,7 +200,13 @@ def main():
             print("Demo complete. Run syndesmos index . inside your own project.")
     elif command in ("index", "status") and result["status"] == "ok":
         print("Database", display(db.expanduser().resolve()))
-        print(", ".join(f"{value} {key}" for key, value in result["counts"].items()))
+        counts = result["counts"]
+        print(
+            ", ".join(
+                f"{key.capitalize()} {counts[key]}"
+                for key in ("files", "definitions", "calls", "unresolved")
+            )
+        )
         for project in result["projects"]:
             print(
                 display(project["label"]),

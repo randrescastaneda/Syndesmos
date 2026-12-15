@@ -26,6 +26,12 @@ jobs:
       - run: python -m pip check
       - run: syndesmos demo
       - run: syndesmos doctor
+      - name: Measure first index and 30 warm hooks
+        if: matrix.python == '3.11'
+        shell: bash
+        run: |
+          result=$(python scripts/check_preview.py)
+          echo "::notice title=Preview benchmark::$result"
       - run: python scripts/check_foundation.py
       - name: Run offline tests
         shell: bash

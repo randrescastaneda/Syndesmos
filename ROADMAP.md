@@ -26,6 +26,8 @@ The [workspace guide](docs/DEVELOPMENT.md) describes the private preview through
 
 **Agent preview** · SYN-007 through SYN-010. A clean machine can register the supported clients, receive context, investigate a change and remove the integration. Record unsupported environments explicitly. SYN-011 may run in parallel after the shared contract stabilizes.
 
+**Private pilot** · [Installed CLI and hook results](docs/PRIVATE_PILOT.md) cover four pinned projects, seven selected call sites and the R refresh exercise. The next step is to measure first-use success with consenting analysts.
+
 **Public release decision** · Review dependency terms and attribution, choose a project license, check the distribution name and review repository history for private material. Document performance, failures and installation on Mac and Windows. Confirm the core remains useful without optional providers. Changing visibility or publishing packages requires a separate release decision.
 
 ## Later candidates

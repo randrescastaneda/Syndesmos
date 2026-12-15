@@ -83,3 +83,12 @@ class RTests(unittest.TestCase):
         (self.b / "tests/mock.R").write_bytes(b"deflate <- function() 2")
         self.build()
         self.assertEqual(store.run(self.db, name="deflate")["status"], "ok")
+
+
+class RuntimeProbe(unittest.TestCase):
+    def test_version_check_loads_only_base_r(self):
+        from syndesmos.r_analyzer import runtime
+
+        with patch("subprocess.check_output", return_value="4.5.0") as invoke:
+            self.assertTrue(runtime("test-Rscript", 0).endswith("-4.5.0"))
+            self.assertEqual(invoke.call_args.kwargs["env"]["R_DEFAULT_PACKAGES"], "NULL")

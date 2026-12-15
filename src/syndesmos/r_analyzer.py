@@ -48,6 +48,8 @@ def runtime(executable, modified):
             version = subprocess.check_output(
                 [executable, "--vanilla", "-e", "cat(as.character(getRversion()))"],
                 cwd=tmp,
+                # getRversion is in base. Avoid starting graphics, stats and methods on every hook.
+                env={**os.environ, "R_DEFAULT_PACKAGES": "NULL"},
                 timeout=10,
                 stderr=subprocess.DEVNULL,
                 text=True,

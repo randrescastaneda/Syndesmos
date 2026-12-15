@@ -1,0 +1,85 @@
+"""The public read-only query contract used by CLI, MCP and hooks."""
+
+import sqlite3
+
+from .sources import Failure
+from .store import SCHEMA_VERSION, run
+
+COMMANDS = ("status", "callers", "callees", "impact", "trace")
+FIELDS = {
+    "name": {"type": "string", "minLength": 1},
+    "language": {"type": "string"},
+    "project_id": {"type": "string"},
+    "limit": {"type": "integer", "minimum": 1, "maximum": 100},
+    "offset": {"type": "integer", "minimum": 0, "maximum": 1000000},
+    "depth": {"type": "integer", "minimum": 1, "maximum": 8},
+}
+
+
+def schema(command):
+    keys = ["limit", "offset"]
+    if command != "status":
+        keys.extend(["name", "project_id"])
+        if command != "trace":
+            keys.append("language")
+    if command == "impact":
+        keys.append("depth")
+    return dict(
+        type="object",
+        additionalProperties=False,
+        properties={k: FIELDS[k] for k in keys},
+        required=[] if command == "status" else ["name"],
+    )
+
+
+def query(db, command, **arguments):
+    if command not in COMMANDS:
+        raise ValueError
+    spec = schema(command)
+    for key, value in arguments.items():
+        if key not in spec["properties"]:
+            raise ValueError
+        field = FIELDS[key]
+        if field["type"] == "string":
+            if not isinstance(value, str) or not value or len(value) > 1024:
+                raise ValueError
+        elif type(value) is not int or not field["minimum"] <= value <= field["maximum"]:
+            raise ValueError
+    if any(key not in arguments for key in spec["required"]):
+        raise ValueError
+    limit = arguments.pop("limit", 50)
+    offset = arguments.pop("offset", 0)
+    if command == "trace":
+        arguments["trace"] = arguments.pop("name")
+    result = dict(schema_version=SCHEMA_VERSION, digest=None, diagnostics=[])
+    try:
+        result.update(run(db, direction=command, **arguments))
+    except Failure as exc:
+        result.update(status=exc.status, diagnostics=[exc.detail])
+    except (OSError, sqlite3.Error, RuntimeError, UnicodeError):
+        result.update(status="error", diagnostics=[{"reason": "Cannot read workspace"}])
+    if result["status"] not in ("ok", "ambiguous"):
+        return result
+    for key in (
+        "matches",
+        "callers",
+        "callees",
+        "impact",
+        "lineage",
+        "external",
+        "diagnostics",
+        "projects",
+    ):
+        if key not in result:
+            continue
+        values = result[key]
+        start = offset if key not in ("diagnostics", "projects") or command == "status" else 0
+        if len(values) > start + limit:
+            if start == offset and (key not in ("diagnostics", "projects") or command == "status"):
+                result["next_offset"] = offset + limit
+            else:
+                result["more_context"] = (
+                    "Use status with --offset to page through diagnostics and projects"
+                )
+        result[key] = values[start : start + limit]
+    return result

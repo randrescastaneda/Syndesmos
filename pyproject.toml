@@ -9,3 +9,9 @@ requires-python = ">=3.11"
 
 [project.scripts]
 syndesmos = "syndesmos.cli:main"
+
+[project.optional-dependencies]
+stata = [
+  "stata-registry @ git+https://github.com/randrescastaneda/stata-command-registry.git@7d3d6a979b73d257f52a8e4fcbaa8fed6b7a20e2",
+  "do2screen-py @ git+https://github.com/randrescastaneda/do2screen-py.git@4b53197dc69e45299aad4b618e89cf7400d6a2c2",
+]

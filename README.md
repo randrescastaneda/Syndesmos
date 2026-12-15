@@ -2,9 +2,9 @@
 
 **Understand what holds your code together.**
 
-Syndesmos aims to give Codex and Claude Code a current, source-linked map of functions, data transformations and decisions across Python, R and Stata projects. A folder of scripts is enough. Git history adds context when it exists.
+Syndesmos gives Codex and Claude Code a current, source-linked map of functions and selected data transformations across Python, R and Stata projects. A folder of scripts is enough. Git history adds context when it exists.
 
-**Stage · Offline Python caller map.** The CLI indexes simple Python modules in one folder. R and Stata analysis, agent integrations and automatic refresh are planned. The [pilot](docs/PILOT.md) tested specific approaches independently.
+**Stage · Private agent preview.** The [workspace guide](docs/DEVELOPMENT.md) covers Python, native R package analysis, Stata programs and ordered variable lineage, polling refresh, read-only MCP tools and opt-in hooks for both clients. These analyzers cover documented static subsets. The [pilot](docs/PILOT.md) tested specific approaches independently.
 
 ## What should an agent know before it edits?
 
@@ -33,7 +33,7 @@ syndesmos status --db "$db" --json
 syndesmos callers total --db "$db" --json
 ```
 
-Expect four definitions and three static call sites. The two callers of `total` are `report` at line 13 and `baseline` at line 20. Use a separate, writable database outside each project. Choose a fresh path if an older development build created your index or if the CLI reports `incompatible`. SQLite may need to recover an interrupted transaction on the first query.
+Expect four definitions and three static call sites. The two callers of `total` are `report` at line 13 and `baseline` at line 20. Use a writable database outside the selected projects. Choose a fresh path if an older development build created your index or if the CLI reports `incompatible`. SQLite may need to recover an interrupted transaction on the first query.
 
 Run `python -m syndesmos` only from a trusted directory. Python can import a local file such as `ast.py` before the CLI starts. Inside an unfamiliar project, use `python -I -m syndesmos` from a trusted virtual environment with Syndesmos installed. Isolated mode excludes the working directory and ignores `PYTHONPATH`.
 
@@ -45,7 +45,7 @@ JSON includes `schema_version`, `status`, `digest` and `diagnostics`. A stale di
 
 - Static sites indicate possible calls. The analyzer reads source without importing it. It resolves bare calls in top-level function bodies to definitions in the same file, including async functions. Each occurrence counts separately.
 - Check diagnostics for unresolved calls and unsupported scopes. The map excludes nested scopes, methods, comprehensions, decorators, defaults and import resolution. Dynamic dispatch and arbitrary rebinding remain outside its model. Counts of unresolved items include scope diagnostics. Results cover the selected subset only.
-- Select a small project. Each query scans eligible files and returns all matching sites and diagnostics. Discovery skips hidden entries, symlinks, common build and environment directories, and conventional credential names such as `secrets.py` and `credentials.py`. Filename filters cannot identify arbitrary private data. Keep sensitive inputs out of the selected folder. The database holds paths, hashes, identifiers and locations without source bodies.
+- Select a small project. Each query scans eligible files. Use `--limit` and `--offset` to page through matches and diagnostics. Discovery skips hidden entries, symlinks, common build and environment directories, and conventional credential names such as `secrets.py` and `credentials.py`. Filename filters cannot identify arbitrary private data. Keep sensitive inputs out of the selected folder. The database holds paths, hashes, identifiers and locations without source bodies.
 
 ## Start development
 
@@ -56,7 +56,7 @@ python scripts/check_foundation.py
 python -m unittest discover -s tests -v
 ```
 
-The foundation check validates reference data. The test suite exercises the [SYN-001 contract](docs/FIRST_TASK.md) in temporary projects. SYN-002 is next on the [roadmap](ROADMAP.md).
+The foundation check validates reference data. The test suite exercises the [SYN-001 contract](docs/FIRST_TASK.md) in temporary projects. The [workspace specification](docs/SYN-002.md) describes identity and isolation. See the [roadmap](ROADMAP.md) for evidence and the next milestones.
 
 ## Design guide
 

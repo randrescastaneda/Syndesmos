@@ -2,6 +2,7 @@
 
 import json
 import os
+import re
 import sqlite3
 from contextlib import closing
 from dataclasses import astuple
@@ -32,6 +33,25 @@ def versions(db):
 
 def member_id(path):
     return identity(os.path.normcase(str(path)))
+
+
+def database_path(path):
+    """Reserve the default filenames for maps containing the named project."""
+    path = path.expanduser().absolute()
+    resolved = path.resolve()
+    expected = None
+    if path.parent.name == ".syndesmos" and re.fullmatch(r"[a-f0-9]{64}\.sqlite", path.name):
+        directory = Path.home().resolve() / ".syndesmos"
+        if path.parent.parent.resolve() == directory.parent:
+            if resolved != directory / path.name or path.is_symlink():
+                raise Failure(
+                    "invalid_path",
+                    "Refusing redirected default database. Choose --db outside the project",
+                )
+            expected = path.stem
+    if resolved.exists() and (not resolved.is_file() or resolved.stat().st_nlink > 1):
+        raise Failure("invalid_path", "Use a regular database file without hard links")
+    return resolved, expected
 
 
 def inventory(roots, ingest=None):
@@ -169,7 +189,7 @@ def lookup(db, name, members, project_id, language, direction, depth):
     return {"callers": sites}
 
 
-def open_snapshot(db, building):
+def open_snapshot(db, building, expected=None):
     version = db.execute("PRAGMA user_version").fetchone()[0]
     app_id = db.execute("PRAGMA application_id").fetchone()[0]
     if not version and not app_id and not db.execute("SELECT 1 FROM sqlite_master").fetchone():
@@ -228,6 +248,10 @@ def open_snapshot(db, building):
             raise invalid
     except (TypeError, ValueError) as exc:
         raise invalid from exc
+    if expected and expected not in roots.values():
+        raise Failure(
+            "root_mismatch", "Default database belongs to another project. Select a separate --db"
+        )
     return snapshot
 
 
@@ -246,9 +270,7 @@ def run(
     direction="callers",
     depth=3,
 ):
-    database = database.expanduser().resolve()
-    if database.exists() and (not database.is_file() or database.stat().st_nlink > 1):
-        raise Failure("invalid_path", "Use a regular database file without hard links")
+    database, expected = database_path(database)
     building = root is not None
     if building:
         roots = sorted({p.expanduser().resolve() for p in (root, *projects)})
@@ -256,7 +278,7 @@ def run(
             validate(path, database)
             if any(parent in roots for parent in path.parents):
                 raise Failure("invalid_path", "Project roots must be disjoint")
-        database.parent.mkdir(parents=True, exist_ok=True)
+        database.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     elif not database.is_file():
         raise Failure("missing", "Run index first")
 
@@ -268,7 +290,7 @@ def run(
         if not building and not reconcile and not write:
             db.execute("PRAGMA query_only=ON")
         db.execute("BEGIN IMMEDIATE" if building or reconcile or write else "BEGIN")
-        previous = open_snapshot(db, building)
+        previous = open_snapshot(db, building, expected)
         stored = [Path(r[0]) for r in db.execute("SELECT root FROM members")]
         if reconcile:
             if not stored:
@@ -282,7 +304,7 @@ def run(
             if previous and sorted(stored) != roots:
                 raise Failure("root_mismatch", "Use a separate database for each workspace")
             refresh(db, roots)
-            snapshot = open_snapshot(db, False)
+            snapshot = open_snapshot(db, False, expected)
         else:
             snapshot = previous
             for path in stored:

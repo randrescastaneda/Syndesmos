@@ -2,6 +2,8 @@
 
 The project must earn the cost of building and maintaining an index. Track technical accuracy separately from the effect on an agent's work.
 
+See the [private preview report](docs/RELEASE.md) for B01–B10 checks and cross-platform timings and the [GitNexus comparison](docs/GITNEXUS.md) for optional enrichment.
+
 ## Reference cases
 
 | Case | Expected evidence | Failure to catch |

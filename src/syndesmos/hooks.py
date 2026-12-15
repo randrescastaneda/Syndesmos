@@ -13,7 +13,7 @@ from pathlib import Path
 
 from .query import query
 from .sources import Failure
-from .store import open_snapshot
+from .store import database_path, open_snapshot
 from .watch import reconcile
 
 SETTINGS = {"codex": ".codex/hooks.json", "claude": ".claude/settings.json"}
@@ -30,22 +30,51 @@ def command(database):
     return shlex.join(args)
 
 
-def configure(database, client, home, install):
-    database = database.expanduser().resolve()
+def check_interpreter():
+    # User-site and PYTHONPATH installs can work interactively but fail under -I.
+    try:
+        subprocess.run(
+            [
+                sys.executable,
+                "-I",
+                "-c",
+                "import pathlib, sys, syndesmos.hooks as h; "
+                "sys.exit(pathlib.Path(h.__file__).resolve() != pathlib.Path(sys.argv[1]))",
+                str(Path(__file__).resolve()),
+            ],
+            check=True,
+            timeout=10,
+            capture_output=True,
+        )
+    except (OSError, subprocess.SubprocessError) as exc:
+        raise Failure(
+            "unavailable",
+            "Hooks require an isolated install. Use a virtual environment or uv tool install .",
+        ) from exc
+
+
+def configure(database, client, home, install, *, inspect=False):
+    database, _ = database_path(database)
     path = home.expanduser().resolve() / SETTINGS[client]
     if path.is_symlink() or path.parent.is_symlink():
         raise Failure("invalid_path", "Refusing redirected client settings")
-    if install:
+    if install and not inspect:
         with connect(database) as db:
             for row in db.execute("SELECT root FROM members"):
                 if path.is_relative_to(Path(row[0])):
                     raise Failure("invalid_path", "Client settings must be outside the workspace")
+        check_interpreter()
     before = path.read_bytes() if path.exists() else None
-    config = json.loads(before) if before is not None else {}
+    try:
+        config = json.loads(before) if before is not None else {}
+    except (ValueError, RecursionError) as exc:
+        raise Failure("invalid_settings", "Repair the client settings JSON and retry") from exc
     if not isinstance(config, dict) or not isinstance(config.get("hooks", {}), dict):
         raise Failure("invalid_settings", "Expected a JSON object with a hooks object")
     hooks = config.get("hooks", {})
     entry = {"type": "command", "command": command(database), "timeout": 10}
+    other_hooks = False
+    matched = 0
     changed = False
     for event in EVENTS:
         groups = hooks.get(event, [])
@@ -66,11 +95,18 @@ def configure(database, client, home, install):
                     and handler.get("type") == "command"
                     and handler.get("command") == entry["command"]
                 )
+                if (
+                    not ours
+                    and isinstance(handler, dict)
+                    and isinstance(handler.get("command"), str)
+                ):
+                    other_hooks |= " -I -m syndesmos hook --db " in handler["command"]
                 if not ours or (install and not found):
                     keep.append(handler)
                 found |= ours
             if keep or not existing["hooks"]:
                 updated.append({**existing, "hooks": keep})
+        matched += found
         if install and not found:
             updated.append(group)
         if updated != groups:
@@ -79,6 +115,11 @@ def configure(database, client, home, install):
                 hooks[event] = updated
             else:
                 del hooks[event]
+    if inspect:
+        if not matched:
+            return "absent"
+        check_interpreter()
+        return "partial" if changed else "configured"
     if changed:
         if hooks:
             config["hooks"] = hooks
@@ -94,15 +135,18 @@ def configure(database, client, home, install):
             staged.replace(path)
         finally:
             staged.unlink(missing_ok=True)
-    return dict(status="ok", client=client, changed=changed)
+    return dict(status="ok", client=client, changed=changed, other_hooks=other_hooks)
 
 
 def connect(path):
+    path, expected = database_path(path)
+    if not path.is_file():
+        raise Failure("missing", "Run syndesmos index . or supply an existing --db")
     db = sqlite3.connect(path.as_uri() + "?mode=ro", uri=True, timeout=0.5)
     try:
         db.row_factory = sqlite3.Row
         db.execute("BEGIN")
-        open_snapshot(db, False)
+        open_snapshot(db, False, expected)
         return closing(db)
     except Exception:
         db.close()
@@ -198,7 +242,7 @@ def handle(database, payload):
 def hook(database):
     try:
         payload = json.loads(sys.stdin.buffer.read(1024 * 1024))
-        result = handle(database.expanduser().resolve(), payload)
+        result = handle(database, payload)
     except (
         OSError,
         sqlite3.Error,

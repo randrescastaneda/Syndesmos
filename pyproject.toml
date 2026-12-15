@@ -5,6 +5,8 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "syndesmos"
 version = "0.1.0"
+description = "Explore Python, R and Stata call relationships and evidence with a local SQLite map."
+readme = "README.md"
 requires-python = ">=3.11"
 
 [project.scripts]

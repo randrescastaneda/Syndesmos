@@ -120,3 +120,23 @@ class StataTests(unittest.TestCase):
             self.assertNotIn(spelling, str(sites))
             self.assertFalse(spelling.encode() in self.db.read_bytes())
         self.assertEqual(store.run(self.db, name="clean.do", direction="impact")["impact"], [])
+
+
+class BrokenDependencies(unittest.TestCase):
+    def test_installed_metadata_without_importable_packages(self):
+        from syndesmos import adapters, setup_checks
+
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            patch.dict("sys.modules", {"stata_registry": None, "do2screen": None}),
+            patch("syndesmos.stata_analyzer.version", return_value="0.6.0"),
+            patch("syndesmos.lineage.version", return_value="1.1.0"),
+        ):
+            db = Path(tmp) / "db"
+            info = setup_checks.doctor(db, explicit=False)
+            self.assertIn("Install", info["optional"]["stata"])
+            tools = adapters.versions(["file.do", "manifest.json"])
+            self.assertIsNone(tools["stata"]["registry"])
+            self.assertIsNone(tools["lineage"])
+            result = store.run(db, FIXTURE)
+            self.assertEqual(result["projects"][0]["missing"], ["lineage", "stata"])

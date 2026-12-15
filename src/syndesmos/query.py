@@ -94,4 +94,10 @@ def query(db, command, **arguments):
                     "Use status with --offset to page through diagnostics and projects"
                 )
         result[key] = values[start : start + limit]
+    if result.get("next_offset", 0) > FIELDS["offset"]["maximum"]:
+        del result["next_offset"]
+        result["truncated"] = True
+        result["more_context"] = (
+            "Reached the offset limit. Narrow the query or index a smaller workspace."
+        )
     return result

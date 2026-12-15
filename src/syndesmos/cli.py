@@ -225,6 +225,8 @@ def main():
             )
         if "next_offset" in result:
             print("Continue with --offset", result["next_offset"])
+        if result.get("truncated"):
+            print(result["more_context"])
         if result["counts"]["unresolved"] or any(
             p["missing"] for p in result["projects"]
         ):
@@ -250,7 +252,9 @@ def main():
             )
         for item in result["diagnostics"][:5]:
             print(display(f"{item['file']}:{item['line'] or '?'}  {item['reason']}"))
-        if len(result["diagnostics"]) > 5 or "next_offset" in result:
+        if result.get("truncated"):
+            print(result["more_context"])
+        elif len(result["diagnostics"]) > 5 or "next_offset" in result:
             print("Use status --json for details and pagination.")
         if result.get("needs_review"):
             print("Notes needing review", result["needs_review"])

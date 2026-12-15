@@ -1,3 +1,4 @@
+import os
 import shutil
 import tempfile
 import unittest
@@ -29,6 +30,14 @@ class RTests(unittest.TestCase):
             self.assertEqual(
                 store.run(self.db, name="deflate", language="r")["status"], "unavailable"
             )
+
+    @unittest.skipUnless(shutil.which("Rscript"), "Rscript unavailable")
+    def test_base_only_startup(self):
+        with patch.dict(os.environ, R_DEFAULT_PACKAGES="NULL"):
+            self.build()
+            sites = store.run(self.db, name="deflate")["callers"]
+            self.assertEqual([(s["caller"], s["line"]) for s in sites], [("report", 4)])
+            self.assertEqual(os.environ["R_DEFAULT_PACKAGES"], "NULL")
 
     @unittest.skipUnless(shutil.which("Rscript"), "Rscript unavailable")
     def test_r(self):

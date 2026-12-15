@@ -21,7 +21,7 @@ The R workspace rejected stale results after a temporary caller was added and ag
 
 ## Cost of a prompt
 
-One trial per build on Linux, AMD EPYC 9V74, Python 3.12.14, SQLite 3.53.1, R 4.5.0, registry 0.6.0 and do2screen-py 1.1.0. Each row uses one cold index, one warmup and 30 timed prompt hook processes per build. Times include interpreter startup and freshness checks. P95 is the 29th sorted observation. Cold index, median and context sizes below are for the follow-up build.
+The table shows the first trial per build on Linux, AMD EPYC 9V74, Python 3.12.14, SQLite 3.53.1, R 4.5.0, registry 0.6.0 and do2screen-py 1.1.0. Each row uses one cold index, one warmup and 30 timed prompt hook processes per build. Times include interpreter startup and freshness checks. P95 is the 29th sorted observation. Cold index, median and context sizes below are for the follow-up build.
 
 | Workspace | Files | Cold index | Merged PR #4 p95 (`aee311a`) | Follow-up p95 (`a66fc8a`) | Median | Context characters |
 |---|---:|---:|---:|---:|---:|---:|
@@ -31,12 +31,14 @@ One trial per build on Linux, AMD EPYC 9V74, Python 3.12.14, SQLite 3.53.1, R 4.
 
 The first R run exceeded the [300 ms target](../BENCHMARKS.md). The follow-up loads only base R for the version check and retrieves one diagnostic page plus a lookahead row from SQLite. All three samples then met the target. Timing varies by machine and load. The R workspace still takes seconds to rebuild. Use the foreground watcher for repeated edits.
 
-The follow-up databases occupied 270,336, 4,399,104 and 143,360 bytes respectively. The analyzers produced 846, 10,157 and 393 unresolved diagnostics, including unsupported syntax and external references. The seven hand-checked sites cover specific questions. They give no general precision or recall estimate. Run `syndesmos status --json` for coverage and use the reported next offset for additional pages.
+A second paired run with the final pilot script checked all seven locations in both CLI and hook results. R p95 went from 351.3 to 179.0 ms. Python measured 107.1 and 105.9 ms, and Stata measured 116.4 and 167.4 ms. The samples support the R change. Neither of the other languages showed a substantial, consistent improvement.
+
+The first follow-up databases occupied 270,336, 4,399,104 and 143,360 bytes respectively. The analyzers produced 846, 10,157 and 393 unresolved diagnostics, including unsupported syntax and external references. The seven hand-checked sites cover specific questions. They give no general precision or recall estimate. Run `syndesmos status --json` for coverage and use the reported next offset for additional pages.
 
 ## Repeat privately
 
 1. Follow the [workspace setup](DEVELOPMENT.md) with base R and the Stata extra installed. Run `syndesmos doctor`. Ensure the selected Python can run `python -I -m syndesmos demo`.
-2. Use a trusted parent directory containing Git repositories named `do2screen-py`, `pipdata`, `pipload` and `cacheit` with the [pinned commits](PILOT.md#pinned-inputs) available. The script reads committed blobs for the Python package, R package sources and metadata, and top-level Stata ado files. It stages only those files in temporary directories. The separate R comparison needs clean checkouts at the two pinned revisions.
+2. Use a trusted parent directory containing Git repositories named `do2screen-py`, `pipdata`, `pipload` and `cacheit` with the [pinned commits](PILOT.md#pinned-inputs) available. The script reads committed blobs for the Python package, R package sources and metadata, and top-level Stata ado files. It ignores local Git replacements and stages only those files in temporary directories. The separate R comparison needs clean checkouts at the two pinned revisions.
 3. Run the following from the trusted Syndesmos checkout, replacing PARENT with the directory from step 2.
 
 ```sh

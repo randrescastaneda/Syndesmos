@@ -23,7 +23,17 @@ def stage(source, destination):
     revision, patterns = INPUTS[source.name]
 
     def git(*args):
-        return subprocess.check_output(["git", "-C", source, *args], timeout=20)
+        try:
+            return subprocess.check_output(
+                ["git", "--no-replace-objects", "-C", source, *args],
+                stderr=subprocess.PIPE,
+                timeout=20,
+            )
+        except (OSError, subprocess.SubprocessError) as exc:
+            raise SystemExit(
+                f"Cannot read {source.name} at {revision}. Check Git, the parent directory "
+                "and the pinned revisions in docs/PRIVATE_PILOT.md."
+            ) from exc
 
     entries = git("ls-tree", "-rz", revision)
     for entry in entries.rstrip(b"\0").split(b"\0"):
@@ -78,10 +88,16 @@ def trial(home, language):
         command = [sys.executable, "-I", "-m", "syndesmos", *args, "--db", db]
         if payload is None:
             command.append("--json")
-        proc = subprocess.run(
-            command, cwd=root, env=env, timeout=120, input=payload, capture_output=True
-        )
-        data = json.loads(proc.stdout)
+        try:
+            proc = subprocess.run(
+                command, cwd=root, env=env, timeout=120, input=payload, capture_output=True
+            )
+            data = json.loads(proc.stdout)
+        except (OSError, subprocess.SubprocessError, ValueError) as exc:
+            raise SystemExit(
+                f"Could not run {language} {args[0]}. Check the installation with "
+                "python -I -m syndesmos demo and see docs/PRIVATE_PILOT.md."
+            ) from exc
         check(
             proc.returncode == (0 if status == "ok" else 1) and data.get("status", "ok") == status,
             f"{language} {args[0]} expected {status}, got {data.get('status')}",
@@ -129,9 +145,13 @@ def trial(home, language):
     timings = []
     for _ in range(31):
         start = perf_counter()
-        context = cli("hook", payload=payload)["hookSpecificOutput"]["additionalContext"]
+        response = cli("hook", payload=payload)
         timings.append((perf_counter() - start) * 1000)
-        summary = json.loads(context.split("\n", 1)[1])
+        try:
+            context = response["hookSpecificOutput"]["additionalContext"]
+            summary = json.loads(context.partition("\n")[2])
+        except (KeyError, ValueError) as exc:
+            raise SystemExit(f"Missing or malformed {language} hook context") from exc
         check(
             "PROMPT_CANARY" not in context
             and len(context) <= 3000

@@ -1,4 +1,5 @@
 """Check links, asset boundaries and generated examples without network access."""
+from hashlib import sha256
 from pathlib import Path
 from html.parser import HTMLParser
 from urllib.parse import urlsplit
@@ -19,7 +20,7 @@ class Page(HTMLParser):
             anchor = attrs["id"]
             assert anchor not in self.ids, (self.path, anchor)
             self.ids.add(anchor)
-        for key in ("href", "src"):
+        for key in ("href", "src", "data-search"):
             if key in attrs:
                 self.links.append(attrs[key])
 
@@ -35,6 +36,9 @@ for name, page in pages.items():
             continue
         target = u.path or name
         assert target in pages or target in assets, (name, link)
+        if target in assets:
+            digest = sha256((root/target).read_bytes()).hexdigest()[:16]
+            assert u.query == "v=" + digest, (name, link)
         if u.fragment:
             assert u.fragment in pages[target].ids, (name, link)
 assert "survey.py:13" in pages["docs.html"].raw and "survey.py:20" in pages["docs.html"].raw

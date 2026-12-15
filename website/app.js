@@ -67,7 +67,7 @@ async function showSearch() {
   input.focus();
   input.select();
   try {
-    records ??= await (await fetch('search.json')).json();
+    records ??= await (await fetch(document.body.dataset.search)).json();
     render();
   } catch {
     results.textContent = 'Search could not load. Check your connection and try again.';

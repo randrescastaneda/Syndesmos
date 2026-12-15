@@ -1,4 +1,5 @@
 """Render the public documentation from curated copy and installed CLI help."""
+from hashlib import sha256
 from html import escape as esc, unescape
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -141,6 +142,7 @@ if __name__ == "__main__":
         values = {"demo":cli("demo"), "callers":cli("callers","total","--db",db),
                   "manifest":read(ROOT/"examples/stata/manifest.json").strip(),
                   "repo":REPO, "version":version}
+    rendered = {}
     for name,label in PAGES.items():
         nav = ""
         for path,tab in PAGES.items():
@@ -156,6 +158,15 @@ if __name__ == "__main__":
         html = read(HERE/"layout.html")
         for key,value in dict(body=body,description=esc(desc),title=title,nav=nav,**values).items():
             html = html.replace("@@"+key,value)
-        (OUT/(name+".html")).write_text(html,encoding="utf8")
+        rendered[name] = html
     (OUT/"search.json").write_text(json.dumps(search,ensure_ascii=False),encoding="utf8")
+    # A newly published page must never pick up a previous build's scripts or index.
+    urls = {}
+    for asset in OUT.iterdir():
+        digest = sha256(asset.read_bytes()).hexdigest()[:16]
+        urls[asset.name] = f"{asset.name}?v={digest}"
+    for name, html in rendered.items():
+        for asset, url in urls.items():
+            html = html.replace(f'="{asset}"', f'="{url}"')
+        (OUT/(name+".html")).write_text(html,encoding="utf8")
     print(f"Generated {len(PAGES)} pages for Syndesmos {version} and {len(search)} search entries")

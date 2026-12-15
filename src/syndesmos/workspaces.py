@@ -1,0 +1,45 @@
+"""Use the existing snapshot as the only registry of project membership."""
+
+import re
+import sqlite3
+from pathlib import Path
+
+from .hooks import connect
+from .sources import Failure
+
+
+def directory():
+    folder = Path.home().resolve() / ".syndesmos/workspaces"
+    if folder.resolve() != folder:
+        raise Failure("invalid_path", "Refusing redirected workspace directory")
+    return folder
+
+
+def named(name):
+    if not re.fullmatch("[a-z][a-z0-9_-]{0,39}", name):
+        raise Failure(
+            "usage", "Use 1-40 lowercase letters, digits, _ or - starting with a letter"
+        )
+    path = directory() / f"map-{name}.sqlite"
+    if path.is_symlink():
+        raise Failure("invalid_path", "Refusing redirected workspace")
+    return path
+
+
+def list_maps():
+    workspaces, messages = [], []
+    for path in sorted(directory().glob("map-*.sqlite")):
+        name = path.stem[4:]
+        try:
+            with connect(named(name)) as db:
+                roots = sorted(row[0] for row in db.execute("SELECT root FROM members"))
+        except (Failure, OSError, sqlite3.Error):
+            messages.append(f"Cannot read {path}")
+            continue
+        workspaces.append(dict(name=name, roots=roots))
+        messages.append(f"{name}  " + ", ".join(roots))
+    return dict(
+        status="ok",
+        workspaces=workspaces,
+        messages=messages or ["Try syndesmos register research ."],
+    )

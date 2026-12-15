@@ -11,3 +11,15 @@ The source install may download build tools. For a disconnected machine, supply 
 ## Add guidance to a client
 
 Run `syndesmos skill install --client both` for Codex and Claude Code or select `codex` or `claude`. Restart the client. Ask it to use the syndesmos skill to check coverage before investigating callers. The skill supplies instructions only. Use `skill status` or `skill remove` with the same client flag. Files live in the user skills folders under `~/.agents` and `~/.claude` (or CLAUDE_CONFIG_DIR). Modified copies are preserved.
+
+## Register projects once
+
+```sh
+syndesmos register research "/path/to/analysis" "/path/to/helpers"
+syndesmos workspaces
+syndesmos status --workspace research
+syndesmos callers total --workspace research
+syndesmos refresh --workspace research
+```
+
+Replace the example paths and symbol. One folder is enough. Use disjoint folders, never your home directory. Names start with a lowercase letter and use up to 40 lowercase letters, digits, underscores or hyphens. The same folders can be registered again. Use a different name for different membership. The database under `~/.syndesmos/workspaces` stores membership, notes and observations. Refresh after edits. Existing `--db` and directory-based workflows remain available separately.

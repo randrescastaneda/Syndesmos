@@ -44,3 +44,26 @@ class Integrations(unittest.TestCase):
             self.assertEqual(file.read_bytes(), b"edited")
         self.cli("skill", "remove", "--client", "codex")
         self.assertFalse((self.home / ".agents/skills/syndesmos/SKILL.md").exists())
+
+    def register(self):
+        project = self.home / "work scripts"
+        project.mkdir()
+        f = project / "code.py"
+        f.write_text("def run(): pass\n", encoding="utf8")
+        self.cli("register", "research", project)
+        return f
+
+    def test_workspace(self):
+        f = self.register()
+        self.assertEqual(self.cli("workspaces")["workspaces"][0]["name"], "research")
+        f.write_text("def another(): pass\n", encoding="utf8")
+        self.cli("status", "--workspace", "research", ok=False)
+        self.cli("refresh", "--workspace", "research")
+        self.cli("callers", "another", "--workspace", "research")
+        other = self.home / "sibling"
+        other.mkdir()
+        self.cli("register", "research", other, ok=False)
+        self.cli("register", "../bad", other, ok=False)
+        self.cli("register", "group", f.parent, other)
+        self.assertEqual(len(self.cli("status", "--workspace", "group")["projects"]), 2)
+        self.cli("status", "--workspace", "research", "--db", "test.db", ok=False)

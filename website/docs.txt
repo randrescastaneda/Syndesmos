@@ -6,6 +6,19 @@ Syndesmos is in private preview. Anyone can explore the <a href="index.html#expl
 
 Open a terminal in the extracted folder containing `pyproject.toml` and `examples`. You need <a href="https://www.python.org/downloads/">Python 3.11 or later</a> with SQLite. The core works locally without Git, R, Stata, an API key, or an agent.
 
+## agent-install Quick start with a coding agent
+Choose this route for a dedicated installation in your home folder. The <a href="#install">manual setup</a> below works without a client. Open a trusted copy in your local agent and close other client sessions. The following command installs the shared skill and connects only the bundled Python sample through a user-level read-only MCP server. Results can reach your agent provider.
+
+:::macOS or Linux
+python3 -I scripts/setup_agent.py install --client codex --workspace survey --project examples/python
+
+:::Windows PowerShell
+py -3 -I scripts/setup_agent.py install --client codex --workspace survey --project examples/python
+
+For Claude Code replace `codex` with `claude`. Choose `both` for both clients. Restart, review the trust prompts and ask “Use Syndesmos in the survey workspace to find callers of total with file and line.” Expect `report` at `survey.py:13` and `baseline` at `survey.py:20`.
+
+Use the printed executable path for later CLI commands. In PowerShell put `&` before the quoted path. Use `check` in place of `install` without extra flags for a read-only prerequisite check. Omit the client, workspace and project flags to install only the engine. See <a href="#update">maintenance</a> to upgrade or uninstall.
+
 ## install Install and run the demo
 Choose your operating system. The dot at the end of the install command means “use the project in this directory.” Keep this terminal open.
 
@@ -76,6 +89,16 @@ syndesmos doctor
 Repeat your original index command after adding an analyzer. Check `projects[].missing` in the status JSON before interpreting empty results.
 
 ## workspace Multiple projects
+Register disjoint folders under one name to query and refresh them from anywhere. Use a new name to change the membership.
+
+:::Terminal
+syndesmos register research examples/python examples/r/prices examples/r/survey
+syndesmos workspaces
+syndesmos status --workspace research
+syndesmos refresh --workspace research
+
+### Using an explicit database
+
 From the checkout, use a separate database for a group of disjoint roots. Repeat every `--project` on refresh. Choose a fresh database to change membership.
 
 :::Terminal
@@ -101,6 +124,26 @@ Only `ok` exits zero. A known function can have zero resolved callers. An `unkno
 Most commands accept `--json`. Read `status`, `schema_version`, `digest`, and `diagnostics`. Use `--limit` from 1 to 100 and `--offset` with the returned `next_offset`. Keep the same snapshot across pages. If results are truncated, narrow the query. File locations are relative and lines start at one.
 
 ## agents Codex and Claude Code
+If you already used the <a href="#agent-install">agent quick start</a>, skip this step. For a manual install, choose `codex`, `claude` or `both` and use a registered workspace.
+
+:::Terminal
+syndesmos skill install --client codex
+syndesmos connect --client codex --workspace research
+
+Restart the client. The skill guides the agent and the MCP server answers queries. To undo these commands use `disconnect` with the same workspace and client, then `skill remove` with the same client.
+
+If you prefer native plugins, use `syndesmos plugin research` as an alternative to the two commands above. Review the generated marketplace in the printed directory. Keep it local because it contains absolute paths. Use the marketplace commands for your client, substituting the printed path.
+
+:::Codex
+codex plugin marketplace add "MARKETPLACE_PATH"
+codex plugin add syndesmos-research@syndesmos-research-local
+
+:::Claude Code
+claude plugin marketplace add "MARKETPLACE_PATH"
+claude plugin install syndesmos-research@syndesmos-research-local
+
+### Custom server settings
+
 For read-only access, configure an MCP stdio server with the absolute path to your installed executable. Use the arguments below, substituting an absolute path to a database you already indexed. A terminal invocation will wait for a client.
 
 :::Server arguments · JSON
@@ -145,6 +188,10 @@ Use a trusted environment and PATH. In unfamiliar directories use `python -I -m 
 <strong>No agent context?</strong> Check `doctor` with the same `--home`, interpreter, and `--db`. Confirm that the client trusts the hooks and that the working directory belongs to the workspace.
 
 ## update Update or remove
+For the agent quick start, close your clients. Run `python3 -I scripts/setup_agent.py upgrade` from the updated checkout. Replace `upgrade` with `repair` to restore missing managed files or `uninstall` to remove managed integrations and the environment. Use `py -3` in place of `python3` on Windows. Remove manually installed plugins, connections, skills and hooks separately first. Workspaces and evidence are retained.
+
+### Manual installations
+
 Update the trusted checkout and run `python -m pip install --upgrade .` in the environment. Repeat the Stata installation if applicable. For uv, run `uv tool install --force .`. Check `doctor` and refresh the map.
 
 To remove Syndesmos, stop watchers and uninstall client hooks first. Use `python -m pip uninstall syndesmos` or `uv tool uninstall syndesmos`. Maps remain in place. Check the path reported by status and back up any decision and run history before deleting local state.

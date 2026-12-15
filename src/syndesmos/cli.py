@@ -17,11 +17,14 @@ class Parser(argparse.ArgumentParser):
 def parse(argv):
     parser = Parser(prog="syndesmos")
     commands = parser.add_subparsers(required=True, dest="command")
-    for command in ("index", *COMMANDS, "watch", "mcp"):
+    for command in ("index", *COMMANDS, "watch", "mcp", "hook", "install", "uninstall"):
         sub = commands.add_parser(command, argument_default=argparse.SUPPRESS)
         if command == "index":
             sub.add_argument("root", type=Path)
             sub.add_argument("--project", type=Path, action="append", dest="projects")
+        elif command in ("install", "uninstall"):
+            sub.add_argument("--home", type=Path, required=True)
+            sub.add_argument("--client", choices=["codex", "claude"], required=True)
         elif command == "watch":
             sub.add_argument("--interval", type=float, default=2.0)
         elif command in COMMANDS:
@@ -48,7 +51,14 @@ def main():
         if command == "watch":
             from .watch import watch
             watch(db, args["interval"], as_json)
-        if command == "index":
+        if command == "hook":
+            from .hooks import hook
+            hook(db)
+            return 0
+        if command in ("install", "uninstall"):
+            from .hooks import configure
+            result.update(configure(db, install=command == "install", **args))
+        elif command == "index":
             result.update(run(db, **args))
         else:
             result = query(db, command, **args)

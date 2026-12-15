@@ -1,0 +1,25 @@
+<section class="hero">
+<div class="wrap">
+<canvas id="knot" aria-hidden="true"></canvas>
+<div class="intro">
+<a class="release" href="docs.html#access"><span>v@@version</span> Private preview</a>
+<h1>See how your code<br><em>fits together.</em></h1>
+<p>Syndesmos maps function calls and data dependencies in Python, R, and Stata so you can see what a change could affect.</p>
+<div class="buttons"><a class="btn primary" href="docs.html"><svg viewBox="0 0 24 24"><path d="M12 6Q8 3 2 5v14q6-2 10 1 4-3 10-1V5q-6-2-10 1v14"/></svg>Get started</a><a class="btn" href="examples.html"><svg viewBox="0 0 24 24"><path d="m4 6 6 6-6 6m9-1h7"/></svg>Explore examples</a></div>
+</div></div></section>
+<script src="knot.js" defer></script>
+<section class="wrap explorer" aria-label="Interactive example">
+<div class="row"><h2>Explore the map</h2>
+<div class="switch" role="group" aria-label="Example language">
+<button data-lang="python" aria-pressed="true"><svg viewBox="0 0 24 24" stroke="none"><path fill="#64abdf" d="M12 1Q6 1 6 4v3h6v1H4Q1 8 1 13t3 5h2v-3q0-4 4-4h5q3 0 3-3V4q0-3-6-3M9 3a1 1 0 1 1 0 2 1 1 0 0 1 0-2"/><path fill="#ffda67" transform="rotate(180 12 12)" d="M12 1Q6 1 6 4v3h6v1H4Q1 8 1 13t3 5h2v-3q0-4 4-4h5q3 0 3-3V4q0-3-6-3M9 3a1 1 0 1 1 0 2 1 1 0 0 1 0-2"/></svg>Python</button>
+<button data-lang="r" aria-pressed="false"><svg viewBox="0 0 24 24" stroke="none"><ellipse cx="12" cy="10" rx="10" ry="6" stroke="#bfc6ce" stroke-width="3"/><path fill="#599af6" d="M10 8h7c6 0 6 7 2 8l4 6h-5l-3-6h-1v6h-4zm4 3v2h3q2-1 0-2z" fill-rule="evenodd"/></svg>R</button>
+<button data-lang="stata" aria-pressed="false"><svg viewBox="0 0 24 24" stroke="#75c4fa" stroke-width="4" stroke-linecap="butt"><path d="M4 21V12M11 21V7M18 21V2"/></svg>Stata</button>
+</div></div>
+@@maps
+</section>
+<section class="wrap next"><h2>What do you need to know?</h2>
+<div class="paths">
+<a href="use-cases.html#review"><small>Change review</small><h3>Which reports could change?</h3><p>Find the functions that use a calculation and choose what to test before editing it.</p></a>
+<a href="use-cases.html#lineage"><small>Data lineage</small><h3>Where did this variable come from?</h3><p>Follow real welfare back through two Stata files to labor income, transfers, and CPI.</p></a>
+<a href="use-cases.html#handoff"><small>Agent workflows</small><h3>What should my agent check?</h3><p>Give Codex or Claude Code evidence about a change, down to the file and line.</p></a>
+</div></section>

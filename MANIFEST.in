@@ -5,3 +5,6 @@ recursive-include examples *.py *.R *.do *.ado *.json DESCRIPTION NAMESPACE
 recursive-include scripts *.py
 recursive-include tests *.py
 include .github/workflows/tests.yml
+
+include .github/workflows/pages.yml
+include website/README.md

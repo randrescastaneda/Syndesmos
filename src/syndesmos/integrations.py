@@ -50,23 +50,26 @@ def apply(changes):
 
 def client_dir(client):
     key = "CODEX_HOME" if client == "codex" else "CLAUDE_CONFIG_DIR"
-    return (
-        Path(os.environ.get(key) or Path.home().resolve() / ("." + client))
-        .expanduser()
-        .absolute()
+    path = Path(
+        os.environ.get(key) or Path.home().resolve() / ("." + client)
+    ).expanduser()
+    if not path.is_absolute():
+        raise Failure("invalid_path", f"Set {key} to an absolute path")
+    return path
+
+
+def skill_path(target):
+    base = (
+        Path.home().resolve() / ".agents" if target == "codex" else client_dir(target)
     )
+    return base / "skills/syndesmos/SKILL.md"
 
 
 def skill(client, action):
     content = SKILL.read_bytes()
     changes, messages = [], []
     for target in clients(client):
-        base = (
-            Path.home().resolve() / ".agents"
-            if target == "codex"
-            else client_dir(target)
-        )
-        path = base / "skills/syndesmos/SKILL.md"
+        path = skill_path(target)
         before = original(path)
         state = (
             "absent"

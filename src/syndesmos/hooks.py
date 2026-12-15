@@ -49,7 +49,7 @@ def check_interpreter():
     except (OSError, subprocess.SubprocessError) as exc:
         raise Failure(
             "unavailable",
-            "Hooks require an isolated install. Use a virtual environment or uv tool install .",
+            "Client integrations require an isolated install. Use a virtual environment or uv tool install .",
         ) from exc
 
 

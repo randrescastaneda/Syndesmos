@@ -1,0 +1,119 @@
+Worked examples
+Follow a household survey from nominal income to real welfare. Run these examples from the installed checkout, or explore the maps on the overview page.
+
+## python Find callers in Python
+<strong>Question.</strong> If we change the treatment of transfers, which calculations need a second look? Start with the <a href="docs.html#install">core installation</a>. In PowerShell use `& $syn` in place of `syndesmos`.
+
+:::Terminal
+syndesmos index examples/python --db .venv/sample.sqlite
+syndesmos callers total --db .venv/sample.sqlite
+
+:::Output
+@@callers
+
+At line 13, `report` passes both labor income and transfers. At line 20, `baseline` sets transfers to zero. A test that only checks the baseline could miss a change in how the report counts transfers.
+
+## callees Check a conditional call
+Turn the query around. Which functions does the report itself call?
+
+:::Terminal
+syndesmos callees report --db .venv/sample.sqlite --json
+
+The result includes `total` on line 13 and `deflate` on line 16. The early return on lines 14–15 matters. With labor of 80 and transfers of 20, the current code returns 100 when CPI is absent. With a CPI factor of 1.25, it returns 80. These are hand-calculated expectations for tests. The analyzer does not execute the survey.
+
+## impact Estimate the impact of a change
+Direct callers answer the first question in a review. For a larger project, follow incoming calls to find more distant dependents.
+
+:::Terminal
+syndesmos impact total --depth 3 --db .venv/sample.sqlite --json
+syndesmos impact deflate --depth 1 --db .venv/sample.sqlite --json
+
+The first query reaches both functions at distance one. The second reaches only `report`. The search keeps one shortest path per symbol. Depth defaults to three and can reach eight. At the 1,000-symbol cap, continue from an affected symbol.
+
+## r Resolve an R package call
+<strong>Question.</strong> Does the survey package use its own price adjustment or one defined elsewhere? Install <a href="docs.html#languages">R support</a> and index each package as its own project.
+
+:::Terminal
+syndesmos index examples/r/survey --project examples/r/prices --db .venv/r.sqlite
+syndesmos callers deflate --language r --db .venv/r.sqlite
+syndesmos status --db .venv/r.sqlite --json
+
+In `survey/R/report.R`, line 4 calls `prices::deflate(amount, cpi)`. The explicit namespace points to the export in `prices/R/deflate.R`. An external call on line 3 can still produce a diagnostic. Check both packages before changing the function signature.
+
+## stata Trace a Stata variable
+<strong>Question.</strong> Why did real welfare change when labor income stayed constant? Install <a href="docs.html#languages">Stata support</a>. The example’s root-level `manifest.json` declares the order in which to read the do-files.
+
+:::manifest.json
+@@manifest
+
+:::Terminal
+syndesmos index examples/stata --db .venv/stata.sqlite
+syndesmos trace real_welfare --db .venv/stata.sqlite --json
+
+The first file creates `welfare` from `labor` and `transfers`. The second divides it by `cpi`. Check all three external inputs. A change in transfers or the price index can explain a different result even with identical earnings. Tracing starts at the latest indexed version of a variable.
+
+## drivers Inspect a Stata driver
+A manifest gives the tracer an order. A driver tells you which files and programs a script names. Use the Stata database above.
+
+:::Terminal
+syndesmos callees driver.do --db .venv/stata.sqlite --json
+syndesmos callees price_report --db .venv/stata.sqlite --json
+
+Look for the literal file targets `clean.do` and `deflate.do` and the local program `price_report`. The program calls `price_check`. Inspect the diagnostics for `dynamic.do`. Its macro target remains unresolved.
+
+## notes Document a decision
+Why should missing CPI return an unadjusted value? Store the assumption with a file citation. Use a fresh database for this exercise.
+
+:::Terminal
+syndesmos index examples/python --db .venv/notes.sqlite
+syndesmos note cpi --author assistant --kind assumption --claim "CPI may be absent." --evidence survey.py --db .venv/notes.sqlite
+syndesmos explain cpi --db .venv/notes.sqlite --json
+
+The first note in a fresh map has ID 1. Check the claim and file before approving it. Replace the ID if yours differs. The next command records a local reviewer name. The dependent decision starts as a draft.
+
+:::Terminal
+syndesmos review 1 --reviewer Analyst --db .venv/notes.sqlite
+syndesmos note report --author Analyst --author-type human --kind decision --claim "Return the nominal total if CPI is missing." --depends-on 1 --evidence survey.py --db .venv/notes.sqlite
+syndesmos explain report --db .venv/notes.sqlite --json
+
+Changes to cited files or reviewed assumptions can mark dependent decisions `needs_review`. Submit a revision with `--replaces` and the original ID. Review it deliberately before treating it as current.
+
+## runs Compare recorded scenarios
+Use the Python example database from the first walkthrough. The following script creates two synthetic event summaries for that snapshot. Save it as `scenarios.py` in the checkout root. The script queries the map and writes JSON without running survey code.
+
+:::scenarios.py
+import json
+import subprocess
+import sys
+from pathlib import Path
+db = ".venv/sample.sqlite"
+cmd = [sys.executable, "-I", "-m", "syndesmos"]
+status = subprocess.check_output(cmd + ["status", "--db", db, "--json"])
+snapshot = json.loads(status)["snapshot"]
+for case, names in [("present", ["report", "total", "deflate"]),
+                    ("absent", ["report", "total"])]:
+    events = [
+        dict(sequence=i, parent=None if i == 1 else 1,
+             file="survey.py", language="python", symbol=name)
+        for i, name in enumerate(names, 1)
+    ]
+    data = dict(version=1, run_id=case, scenario="cpi-" + case,
+                coverage="partial", snapshot=snapshot, events=events)
+    path = Path(".venv") / (case + ".json")
+    path.write_text(json.dumps(data), encoding="utf8")
+
+:::Terminal
+python scenarios.py
+syndesmos import-run .venv/present.json --db .venv/sample.sqlite
+syndesmos import-run .venv/absent.json --db .venv/sample.sqlite
+syndesmos events present --db .venv/sample.sqlite --json
+syndesmos events absent --db .venv/sample.sqlite --json
+syndesmos runs --scenario cpi-present --db .venv/sample.sqlite
+
+On Windows use `.\.venv\Scripts\python.exe scenarios.py` for the first line. The first summary has three events and the second has two. Only the first records `deflate`. A missing event under partial coverage cannot rule out a possible call.
+
+### Import limits
+
+Use a unique run ID and the snapshot captured at recording time. Historical runs retain their original locations after refresh and can become `outdated`. The importer trusts the supplied coverage. It performs no instrumentation.
+
+Use UTF-8 JSON up to 1 MiB, with 1–5,000 events in contiguous order. Parents must precede their children. Optional `project_id` and definition `line` resolve collisions. Coverage can be `partial`, `complete`, or `unknown`. Use short non-sensitive labels and omit logs, arguments, and survey values. A mismatched snapshot, duplicate ID, unknown field, or unresolved event rejects the import.

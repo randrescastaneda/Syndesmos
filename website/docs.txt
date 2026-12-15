@@ -1,0 +1,150 @@
+Get started
+Map a folder of scripts, find the two callers of a survey calculation, then try the same query on your own project.
+
+## access Before you install
+Syndesmos is in private preview. Anyone can explore the <a href="index.html#explore">interactive maps</a> and read the <a href="examples.html">worked examples</a>. Installation requires a trusted copy of the project. If you have access, sign in to <a href="@@repo">GitHub</a>, download the ZIP under Code, and extract it.
+
+Open a terminal in the extracted folder containing `pyproject.toml` and `examples`. You need <a href="https://www.python.org/downloads/">Python 3.11 or later</a> with SQLite. The core works locally without Git, R, Stata, an API key, or an agent.
+
+## install Install and run the demo
+Choose your operating system. The dot at the end of the install command means “use the project in this directory.” Keep this terminal open.
+
+:::macOS or Linux
+python3 -m venv .venv
+. .venv/bin/activate
+python -m pip install .
+syndesmos demo
+syndesmos doctor
+
+:::Windows PowerShell
+py -3 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install .
+$syn = (Resolve-Path .\.venv\Scripts\syndesmos.exe).Path
+& $syn demo
+& $syn doctor
+
+The demo creates a temporary example and removes it afterward. Here is its output from this build.
+
+:::Output
+@@demo
+
+An initial “No index here” from `doctor` is expected. The R and Stata analyzers are optional. In PowerShell, substitute `& $syn` for `syndesmos` in subsequent commands. In a new terminal, run the activation or `$syn` line again from the installation folder.
+
+### Other installation options
+
+With uv, run `uv tool install .` from the checkout. For offline installation, extract a trusted syndesmos-wheel artifact from a successful Tests run. In that folder, use the virtual environment above and replace `install .` with `install --no-index --find-links . syndesmos`. The wheel includes the built-in demo. The longer examples require the checkout.
+
+## survey Map the survey example
+The checkout includes a longer file with the same two callers. An explicit database path lets you run every query from the checkout root.
+
+:::Terminal
+syndesmos index examples/python --db .venv/sample.sqlite
+syndesmos callers total --db .venv/sample.sqlite
+syndesmos status --db .venv/sample.sqlite
+
+:::Output
+@@callers
+
+You should see four definitions and three possible calls. Two calls go to `total`. The third goes from `report` to `deflate` when a price index is available. Read the <a href="examples.html#python">Python walkthrough</a> for a test plan.
+
+## project Map your own folder
+Change into a small project directory. Replace `my_function` with a top-level function in that project. A plain folder is enough.
+
+:::Terminal
+syndesmos index .
+syndesmos status --json
+syndesmos callers my_function
+syndesmos impact my_function --depth 3
+
+The default map lives in `~/.syndesmos` and depends on the absolute path of the first root. Run later queries from that folder. If you specify `--db`, use the same external path for every command. Keep databases outside the indexed roots. Two checkouts at the same commit have distinct identities.
+
+## languages Language support
+<strong>Python.</strong> Bare calls in top-level function bodies, including async functions, resolve to definitions in the same file. Methods, nested scopes, imports, comprehensions, decorators, defaults, and dynamic dispatch can leave gaps.
+
+<strong>R.</strong> Install <a href="https://cran.r-project.org/">base R</a> and verify `Rscript --version`. Each package needs its own root with DESCRIPTION, NAMESPACE, and R sources. The parser runs with `--vanilla`. Explicit namespace calls and simple imports can resolve across packages. Dynamic dispatch and nonstandard evaluation remain incomplete.
+
+<strong>Stata.</strong> Install <a href="https://git-scm.com/downloads">Git</a> and the optional dependencies below from the checkout. Git downloads the pinned command registry and do2screen-py. Analysis works without a Stata license. Simple programs and literal file paths are supported. Macros, continuations, and complex control flow can leave gaps. Variable lineage needs a <a href="examples.html#stata">manifest</a>.
+
+:::macOS or Linux
+python -m pip install ".[stata]"
+syndesmos doctor
+
+:::Windows PowerShell
+.\.venv\Scripts\python.exe -m pip install ".[stata]"
+& $syn doctor
+
+Repeat your original index command after adding an analyzer. Check `projects[].missing` in the status JSON before interpreting empty results.
+
+## workspace Multiple projects
+From the checkout, use a separate database for a group of disjoint roots. Repeat every `--project` on refresh. Choose a fresh database to change membership.
+
+:::Terminal
+syndesmos index examples/python --project examples/r/prices --project examples/r/survey --project examples/stata --db .venv/group.sqlite
+syndesmos status --db .venv/group.sqlite --json
+syndesmos callers deflate --language r --db .venv/group.sqlite
+
+The Python and R definitions of `deflate` illustrate a name collision. Select a language or pass `--project-id` from status. A shared name across languages cannot establish a call.
+
+## refresh Refresh after edits
+Each query checks the files against the stored snapshot. If you see `stale`, repeat the original index command. A failed parse preserves the previous snapshot. Fix the error before querying again.
+
+For frequent edits, start a foreground watcher in a second terminal with the same environment. It reconciles changes on startup and polls every two seconds. Ctrl+C stops it. Large folders cost more because the analyzer rescans eligible files.
+
+:::Terminal
+syndesmos watch --db .venv/group.sqlite --interval 2 --json
+
+## evidence Interpret the evidence
+<strong>Static calls</strong> show possible paths. <strong>Declared order</strong> describes the sequence you supplied. <strong>Recorded runs</strong> report what was observed for one scenario. <strong>Reviewed notes</strong> document why someone chose a rule. Each answers a different question.
+
+Only `ok` exits zero. A known function can have zero resolved callers. An `unknown` name has no matching definition. An `ambiguous` result lists candidates. An `unavailable` analyzer leaves a coverage gap. Check diagnostics in every case.
+
+Most commands accept `--json`. Read `status`, `schema_version`, `digest`, and `diagnostics`. Use `--limit` from 1 to 100 and `--offset` with the returned `next_offset`. Keep the same snapshot across pages. If results are truncated, narrow the query. File locations are relative and lines start at one.
+
+## agents Codex and Claude Code
+For read-only access, configure an MCP stdio server with the absolute path to your installed executable. Use the arguments below, substituting an absolute path to a database you already indexed. A terminal invocation will wait for a client.
+
+:::Server arguments · JSON
+["mcp", "--db", "/absolute/path/to/group.sqlite"]
+
+The client can query `status`, `callers`, `callees`, `impact`, `trace`, `explain`, `runs`, and `events`. Use underscore field names such as `project_id`. Results carry the CLI JSON in a text block. Refresh with the CLI or watcher.
+
+### Try optional hooks in a disposable home
+
+After creating the group workspace above, run this in a separate POSIX shell with the environment active. Keep only the install line for the client you want. These settings apply to clients launched from this shell. Review the commands in the client’s trust interface before enabling them.
+
+:::macOS or Linux
+demo_home=$(mktemp -d)
+db="$PWD/.venv/group.sqlite"
+syndesmos install --client codex --home "$demo_home" --db "$db"
+syndesmos install --client claude --home "$demo_home" --db "$db"
+syndesmos doctor --home "$demo_home" --db "$db"
+export CODEX_HOME="$demo_home/.codex"
+export CLAUDE_CONFIG_DIR="$demo_home/.claude"
+cd examples/python
+
+Start a fresh session and ask which functions call total. Session start and edits can refresh the map. Prompt and tool events can add up to 3,000 characters of context. A stop event can warn about stale results. To remove the hooks, use the same environment and run the matching uninstall line before closing this shell.
+
+:::macOS or Linux
+syndesmos uninstall --client codex --home "$demo_home" --db "$db"
+syndesmos uninstall --client claude --home "$demo_home" --db "$db"
+
+## privacy Privacy and local storage
+Index only the source you intend to inspect. The analyzer reads syntax without executing the selected scripts. Hidden entries, symlinks, common build folders, and some credential filenames are skipped. Filename rules cannot identify all sensitive files. Keep raw survey data, credentials, and logs out of the project.
+
+The local map holds paths, hashes, identifiers, and locations. Notes and runs can add private metadata. Only grant trusted clients access to a workspace. Context shared with a client can reach its model provider. The interactive website uses fixed examples and never asks for your code.
+
+Use a trusted environment and PATH. In unfamiliar directories use `python -I -m syndesmos` from the trusted environment. Back up SQLite databases privately before upgrading, moving, or removing them. Notes and histories do not migrate automatically.
+
+## help Troubleshooting
+<strong>Command missing?</strong> Reactivate the environment or restore the PowerShell variable. Run `syndesmos --version`. With uv, try `uv tool update-shell` and reopen the terminal.
+
+<strong>No index or stale results?</strong> Check the working directory and database path. Rebuild with the same roots. Repair any syntax errors first. Use a new external database if the storage version has changed.
+
+<strong>Unexpected callers?</strong> Check coverage, diagnostics, and duplicate definitions with `status --json`. Inspect <a href="reference.html#cmd-callers">callers</a> for filters. A static call alone cannot tell you which branch ran.
+
+<strong>No agent context?</strong> Check `doctor` with the same `--home`, interpreter, and `--db`. Confirm that the client trusts the hooks and that the working directory belongs to the workspace.
+
+## update Update or remove
+Update the trusted checkout and run `python -m pip install --upgrade .` in the environment. Repeat the Stata installation if applicable. For uv, run `uv tool install --force .`. Check `doctor` and refresh the map.
+
+To remove Syndesmos, stop watchers and uninstall client hooks first. Use `python -m pip uninstall syndesmos` or `uv tool uninstall syndesmos`. Maps remain in place. Check the path reported by status and back up any decision and run history before deleting local state.

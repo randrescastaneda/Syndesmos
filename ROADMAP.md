@@ -39,3 +39,7 @@ The [workspace guide](docs/DEVELOPMENT.md) describes the private preview through
 ## Later candidates
 
 Mata, dynamic R dispatch, Python and R variable lineage, visual exploration and additional languages should compete for priority based on measured failures in real workflows.
+
+## Documentation website
+
+The [GitHub Pages workflow](.github/workflows/pages.yml) builds the public guides, interactive maps and generated CLI reference. Validate with `python website/build.py` and `python website/check.py` after installation. See [website maintenance](website/README.md) for the publication boundary. The repository and distribution remain private.

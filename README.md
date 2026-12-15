@@ -6,6 +6,8 @@ Syndesmos gives Codex and Claude Code a current, source-linked map of functions 
 
 **Stage · Private agent preview.** The [workspace guide](docs/DEVELOPMENT.md) covers Python, native R package analysis, Stata programs and ordered variable lineage, polling refresh, read-only MCP tools and opt-in hooks for both clients. See [decision and run evidence](docs/EVIDENCE.md) to review attributed assumptions and compare scenario-specific events separately from static predictions. See the [private pilot](docs/PRIVATE_PILOT.md) for results on four pinned projects.
 
+[Website and documentation](https://randrescastaneda.github.io/Syndesmos/) · [Worked examples](https://randrescastaneda.github.io/Syndesmos/examples.html) · [CLI reference](https://randrescastaneda.github.io/Syndesmos/reference.html)
+
 ## Install and try it
 
 **Using a coding agent?** Copy the [local setup prompt](docs/AGENT_SETUP.md) for a dedicated installation and automatic demo. The guide includes one-command setup for Codex and Claude Code, a shared skill, read-only MCP tools and an optional private plugin.

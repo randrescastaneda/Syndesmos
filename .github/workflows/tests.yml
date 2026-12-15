@@ -44,6 +44,34 @@ jobs:
           fi
           cat test.log
 
+      - name: Test the Windows getting started guide
+        if: runner.os == 'Windows' && matrix.python == '3.11'
+        shell: pwsh
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          python -m venv .venv
+          .\.venv\Scripts\python.exe -m pip install .
+          $syn = (Resolve-Path .\.venv\Scripts\syndesmos.exe).Path
+          & $syn demo
+          & $syn doctor
+          & $syn index examples/python --db .venv/sample.sqlite
+          $sites = & $syn callers total --db .venv/sample.sqlite
+          if ($sites -notcontains 'survey.py:13  report -> total' -or
+              $sites -notcontains 'survey.py:20  baseline -> total') { throw "Unexpected callers" }
+      - name: Test the macOS and Linux getting started guide
+        if: runner.os != 'Windows' && matrix.python == '3.11'
+        shell: bash
+        run: |
+          python3 -m venv .venv
+          . .venv/bin/activate
+          python -m pip install .
+          syndesmos demo
+          syndesmos doctor
+          syndesmos index examples/python --db .venv/sample.sqlite
+          sites=$(syndesmos callers total --db .venv/sample.sqlite)
+          grep -Fx 'survey.py:13  report -> total' <<< "$sites"
+          grep -Fx 'survey.py:20  baseline -> total' <<< "$sites"
+
       - name: Check documentation and fixtures in the source archive
         if: matrix.os == 'ubuntu-latest' && matrix.python == '3.11'
         run: |

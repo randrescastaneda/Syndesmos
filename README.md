@@ -8,6 +8,8 @@ Syndesmos gives Codex and Claude Code a current, source-linked map of functions 
 
 ## Install and try it
 
+**First time?** Follow the [step-by-step installation and test guide](docs/GETTING_STARTED.md) for Windows, macOS or Linux. It starts with a ZIP download and includes expected results for Python, R and Stata.
+
 Use **Python 3.11 or later** with SQLite. From a trusted copy of this repository, run these commands. The core needs no R, Stata, GitNexus, API key or background service.
 
 **macOS or Linux**

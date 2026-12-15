@@ -7,3 +7,7 @@ Open a trusted checkout or extracted ZIP in a local coding agent with terminal a
 The installer uses Python's venv and pip under `~/.syndesmos/agent`. No activation or administrator rights are needed. Expect `demo` to say `passed`. Use the printed executable in place of `syndesmos` below. Quote paths with spaces and use `&` before a quoted executable in PowerShell. Keep the checkout for maintenance.
 
 The source install may download build tools. For a disconnected machine, supply `--wheel PATH` with a trusted Syndesmos core wheel. Add `--stata` to a source install for the pinned dependencies (Git and network required). R analysis uses Rscript on PATH. See [first steps](GETTING_STARTED.md) to try individual languages.
+
+## Add guidance to a client
+
+Run `syndesmos skill install --client both` for Codex and Claude Code or select `codex` or `claude`. Restart the client. Ask it to use the syndesmos skill to check coverage before investigating callers. The skill supplies instructions only. Use `skill status` or `skill remove` with the same client flag. Files live in the user skills folders under `~/.agents` and `~/.claude` (or CLAUDE_CONFIG_DIR). Modified copies are preserved.

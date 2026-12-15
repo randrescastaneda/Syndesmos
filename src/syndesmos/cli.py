@@ -27,6 +27,7 @@ def parse(argv):
     )
     commands = parser.add_subparsers(required=True, dest="command", metavar="COMMAND")
     descriptions = {
+        "skill": "Manage a local Syndesmos skill",
         "demo": "Find two callers in a temporary Python example",
         "doctor": "Check runtimes, workspace freshness and optional hook settings",
         "index": "Build or refresh a map of a project directory",
@@ -54,7 +55,10 @@ def parse(argv):
             description=description,
             argument_default=argparse.SUPPRESS,
         )
-        if command == "doctor":
+        if command == "skill":
+            sub.add_argument("action", choices=("status", "install", "remove"))
+            sub.add_argument("--client", choices=("codex", "claude", "both"), required=True)
+        elif command == "doctor":
             sub.add_argument(
                 "--home",
                 type=Path,
@@ -110,7 +114,7 @@ def parse(argv):
                     type=int if spec["type"] == "integer" else str,
                     help=help_text[field],
                 )
-        if command != "demo":
+        if command not in ("demo", "skill"):
             sub.add_argument(
                 "--db",
                 type=Path,
@@ -141,7 +145,7 @@ def main():
         explicit = db is not None
         command = args.pop("command")
         as_json = args.pop("json", False)
-        if not explicit and command != "demo":
+        if not explicit and command not in ("demo", "skill"):
             root = args.get("root", Path.cwd()).expanduser().resolve()
             db = Path.home() / ".syndesmos" / (member_id(root) + ".sqlite")
         if command == "mcp":
@@ -158,7 +162,11 @@ def main():
 
             hook(db)
             return 0
-        if command == "demo":
+        if command == "skill":
+            from .integrations import skill
+
+            result.update(skill(**args))
+        elif command == "demo":
             from .setup_checks import demo
 
             result = demo()
@@ -199,6 +207,9 @@ def main():
 
     if "--json" in sys.argv:
         print(json.dumps(result, sort_keys=True))
+    elif "messages" in result:
+        for message in result["messages"]:
+            print(display(message))
     elif command == "doctor" and "runtime" in result:
         print("Workspace", result["workspace_check"])
         if "hooks" in result:

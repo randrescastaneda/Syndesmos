@@ -2,6 +2,8 @@
 
 **Your first test** finds the two functions that call `total` in a small Python example. You need Python 3.11 or newer and internet access for installation. You can skip Git, R, Stata, Codex and Claude Code for this test. Nothing here changes your agent settings.
 
+Prefer using a coding agent? After downloading, follow [the agent setup guide](AGENT_SETUP.md) for an isolated install and optional client configuration.
+
 ## 1. Download the project
 
 Sign in to GitHub with the account that can access the private [Syndesmos repository](https://github.com/randrescastaneda/Syndesmos). [Download the ZIP](https://github.com/randrescastaneda/Syndesmos/archive/refs/heads/main.zip), or select **Code → Download ZIP**. Extract it to a folder you plan to keep.

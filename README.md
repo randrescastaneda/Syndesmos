@@ -8,7 +8,7 @@ Syndesmos gives Codex and Claude Code a current, source-linked map of functions 
 
 ## Install and try it
 
-**Using a coding agent?** Copy the [local setup prompt](docs/AGENT_SETUP.md) for a dedicated installation and automatic demo.
+**Using a coding agent?** Copy the [local setup prompt](docs/AGENT_SETUP.md) for a dedicated installation and automatic demo. The guide includes one-command setup for Codex and Claude Code, a shared skill, read-only MCP tools and an optional private plugin.
 
 **First time?** Follow the [step-by-step installation and test guide](docs/GETTING_STARTED.md) for Windows, macOS or Linux. It starts with a ZIP download and includes expected results for Python, R and Stata.
 

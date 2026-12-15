@@ -17,12 +17,12 @@ The [workspace guide](docs/DEVELOPMENT.md) describes the private preview through
 | SYN-010 | **Complete** · Scenario-specific observations | 007 | [Tests](tests/test_runs.py) cover ordered Python, R and Stata events, CPI-present and CPI-absent scenarios, partial coverage, rejection of raw fields and historical snapshots. |
 | SYN-011 | **Complete** · Optional GitNexus comparison | 002 | [Six reference pairs](docs/GITNEXUS.md) yielded five native matches and six with optional candidates. Provider tests use synthetic output without Node. |
 | SYN-012 | **Assessment complete** · Release readiness | 008–010 | [Installation checks, benchmark results and privacy review](docs/RELEASE.md). Keep private pending license, distribution and visibility decisions. |
-| SYN-013 | Agent-assisted installation and environment detection | 012 | Inspect prerequisites without writes, install in isolation and verify a demo |
-| SYN-014 | Codex and Claude Code skills | 013 | Install and remove the shared skill without overwriting user edits |
-| SYN-015 | Named workspace registration | 014 | Register a folder or siblings once, then query and refresh by name from any directory |
-| SYN-016 | Automatic MCP configuration | 015 | Connect both clients to read-only tools and preserve unrelated settings |
-| SYN-017 | Native plugin packaging | 016 | Validate private local packages for both clients using a shared engine |
-| SYN-018 | Unified maintenance | 017 | Upgrade, repair and uninstall integrations while retaining workspace evidence |
+| SYN-013 | **Complete** · Agent-assisted installation and environment detection | 012 | [Bootstrap tests](tests/test_agent_setup.py) exercise prerequisite detection without writes, isolated wheel installation and a verified two-caller demo. A Linux source install detected R and both optional Stata analyzers. |
+| SYN-014 | **Complete** · Codex and Claude Code skills | 013 | [Skill checks](tests/test_integrations.py) cover both clients, repeat installation and preservation of edited files. Codex discovered the user skill and Claude Code loaded it against a loopback model. |
+| SYN-015 | **Complete** · Named workspace registration | 014 | [Named workspace checks](tests/test_integrations.py) cover siblings, path validation, membership conflicts, listing and refresh after edits. |
+| SYN-016 | **Complete** · Automatic MCP configuration | 015 | [MCP checks](tests/test_integrations.py) exercise the configured stdio command, settings preservation and disconnect. Codex exposed eight tools and Claude Code connected in a trusted temporary folder. |
+| SYN-017 | **Complete** · Native plugin packaging | 016 | [Private marketplace tests](tests/test_integrations.py) cover generation, path boundaries and conflicts. Codex 0.177.4 and Claude Code 2.1.347 both installed, queried and removed a local plugin on Linux. |
+| SYN-018 | **Complete** · Unified maintenance | 017 | [Lifecycle test](tests/test_agent_setup.py) uses the CI wheel to install, repair missing files, upgrade, refuse modified settings and uninstall while retaining the database. See [agent setup](docs/AGENT_SETUP.md). |
 
 ## Delivery gates
 

@@ -23,3 +23,9 @@ syndesmos refresh --workspace research
 ```
 
 Replace the example paths and symbol. One folder is enough. Use disjoint folders, never your home directory. Names start with a lowercase letter and use up to 40 lowercase letters, digits, underscores or hyphens. The same folders can be registered again. Use a different name for different membership. The database under `~/.syndesmos/workspaces` stores membership, notes and observations. Refresh after edits. Existing `--db` and directory-based workflows remain available separately.
+
+## Connect read-only tools
+
+Close other client sessions and run `syndesmos connect --workspace research --client both`. Select just `codex` or `claude` if preferred. This adds a user-level stdio server named `syndesmos-research` to Codex's config.toml or Claude Code's .claude.json. Custom CODEX_HOME and CLAUDE_CONFIG_DIR are respected. Use only trusted absolute client directories. Claude JSON is reformatted. Conflicting entries stop the update.
+
+Restart the client and check `codex mcp get syndesmos-research` or `claude mcp get syndesmos-research`. Try asking “Use Syndesmos to check research coverage and show the callers of total with file and line.” Tool results are visible to your agent and potentially its provider in any session with access. Connect only approved projects. No hooks or watchers are enabled. Use `disconnect` with the same flags to remove the matching entry.

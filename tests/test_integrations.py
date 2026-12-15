@@ -67,3 +67,45 @@ class Integrations(unittest.TestCase):
         self.cli("register", "group", f.parent, other)
         self.assertEqual(len(self.cli("status", "--workspace", "group")["projects"]), 2)
         self.cli("status", "--workspace", "research", "--db", "test.db", ok=False)
+
+    def test_connect(self):
+        import tomllib
+
+        self.register()
+        codex = self.home / ".codex/config.toml"
+        codex.parent.mkdir()
+        first = b'# important\r\nmodel = "abc"\r\n'
+        codex.write_bytes(first)
+        claude = self.home / ".claude.json"
+        claude.write_bytes(b'{"theme":"dark"}')
+        flags = ["--client", "both", "--workspace", "research"]
+        self.cli("connect", *flags)
+        self.assertFalse(self.cli("connect", *flags)["changed"])
+        key = "syndesmos-research"
+        spec = tomllib.loads(codex.read_text())["mcp_servers"][key]
+        config = json.loads(claude.read_bytes())
+        self.assertEqual(config["mcpServers"][key]["args"], spec["args"])
+        request = dict(
+            jsonrpc="2.0", id=1, method="tools/call", params={"name": "status"}
+        )
+        answer = subprocess.check_output(
+            [spec["command"], *spec["args"]],
+            input=json.dumps(request).encode() + b"\n",
+            env=self.env,
+            cwd=self.home,
+            timeout=10,
+        )
+        self.assertFalse(json.loads(answer)["result"]["isError"])
+        saved = claude.read_bytes()
+        config["mcpServers"][key]["command"] = "other"
+        edited = json.dumps(config).encode()
+        claude.write_bytes(edited)
+        for action in ("connect", "disconnect"):
+            self.cli(action, *flags, ok=False)
+            self.assertEqual(claude.read_bytes(), edited)
+            self.assertIn(key, codex.read_text())
+        claude.write_bytes(saved)
+        self.cli("disconnect", *flags)
+        self.assertEqual(codex.read_bytes(), first)
+        self.assertEqual(json.loads(claude.read_bytes()), {"theme": "dark"})
+        self.assertFalse(self.cli("disconnect", *flags)["changed"])

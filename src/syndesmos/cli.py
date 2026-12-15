@@ -27,6 +27,8 @@ def parse(argv):
     )
     commands = parser.add_subparsers(required=True, dest="command", metavar="COMMAND")
     descriptions = {
+        "connect": "Connect a named workspace to a client over read-only MCP",
+        "disconnect": "Remove a matching client MCP entry",
         "register": "Name and index one or more project directories",
         "refresh": "Refresh every registered project by workspace name",
         "workspaces": "List registered workspaces and project paths",
@@ -58,7 +60,12 @@ def parse(argv):
             description=description,
             argument_default=argparse.SUPPRESS,
         )
-        if command == "register":
+        if command in ("connect", "disconnect"):
+            sub.add_argument("--workspace", required=True)
+            sub.add_argument(
+                "--client", choices=("codex", "claude", "both"), required=True
+            )
+        elif command == "register":
             sub.add_argument("workspace", metavar="NAME")
             sub.add_argument("root", type=Path)
             sub.add_argument("projects", type=Path, nargs="*", default=[])
@@ -125,7 +132,15 @@ def parse(argv):
                     type=int if spec["type"] == "integer" else str,
                     help=help_text[field],
                 )
-        if command not in ("demo", "skill", "register", "workspaces", "refresh"):
+        if command not in (
+            "demo",
+            "skill",
+            "register",
+            "workspaces",
+            "refresh",
+            "connect",
+            "disconnect",
+        ):
             location = sub.add_mutually_exclusive_group()
             if command != "index":
                 location.add_argument("--workspace", help="Name assigned with register")
@@ -181,7 +196,11 @@ def main():
 
             hook(db)
             return 0
-        if command == "workspaces":
+        if command in ("connect", "disconnect"):
+            from .bindings import bind
+
+            result.update(bind(db, workspace, install=command == "connect", **args))
+        elif command == "workspaces":
             from .workspaces import list_maps
 
             result.update(list_maps())

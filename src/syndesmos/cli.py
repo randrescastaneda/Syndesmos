@@ -20,6 +20,7 @@ def parse(argv):
     commands = parser.add_subparsers(required=True, dest="command")
     for command in (
         "index",
+        "import-run",
         "note",
         "review",
         *COMMANDS,
@@ -33,6 +34,8 @@ def parse(argv):
         if command == "index":
             sub.add_argument("root", type=Path)
             sub.add_argument("--project", type=Path, action="append", dest="projects")
+        elif command == "import-run":
+            sub.add_argument("path", type=Path)
         elif command == "note":
             sub.add_argument("subject")
             sub.add_argument("--claim", required=True)
@@ -86,6 +89,10 @@ def main():
             from .hooks import configure
 
             result.update(configure(db, install=command == "install", **args))
+        elif command == "import-run":
+            from .observations import load, record
+
+            result.update(run(db, write=partial(record, data=load(args["path"]))))
         elif command in ("note", "review"):
             from .notes import propose, review
 
@@ -110,6 +117,9 @@ def main():
         for key in (
             "note",
             "notes",
+            "run",
+            "runs",
+            "events",
             "needs_review",
             "counts",
             "projects",

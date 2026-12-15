@@ -5,9 +5,10 @@ import sqlite3
 from .sources import Failure
 from .store import SCHEMA_VERSION, run
 
-COMMANDS = ("status", "callers", "callees", "impact", "trace", "explain")
+COMMANDS = ("status", "callers", "callees", "impact", "trace", "explain", "runs", "events")
 FIELDS = {
     "name": {"type": "string", "minLength": 1},
+    "scenario": {"type": "string"},
     "language": {"type": "string"},
     "project_id": {"type": "string"},
     "limit": {"type": "integer", "minimum": 1, "maximum": 100},
@@ -18,7 +19,11 @@ FIELDS = {
 
 def schema(command):
     keys = ["limit", "offset"]
-    if command != "status":
+    if command == "runs":
+        keys.append("scenario")
+    elif command == "events":
+        keys.append("name")
+    elif command != "status":
         keys.extend(["name", "project_id"])
         if command not in ("trace", "explain"):
             keys.append("language")
@@ -28,7 +33,7 @@ def schema(command):
         type="object",
         additionalProperties=False,
         properties={k: FIELDS[k] for k in keys},
-        required=[] if command == "status" else ["name"],
+        required=[] if command in ("status", "runs") else ["name"],
     )
 
 
@@ -61,6 +66,8 @@ def query(db, command, **arguments):
     if result["status"] not in ("ok", "ambiguous"):
         return result
     for key in (
+        "runs",
+        "events",
         "notes",
         "matches",
         "callers",

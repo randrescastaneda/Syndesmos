@@ -40,7 +40,7 @@ The Stata adapter handles simple single-line commands, literal file drivers and 
 
 ## MCP
 
-Start `syndesmos mcp --db "$db"` as a stdio server. In a client use the absolute installed executable and arguments `["mcp", "--db", "/absolute/path/to/research.sqlite"]`. The tools include `status`, `callers`, `callees`, `impact` and `trace`. See the [evidence guide](EVIDENCE.md) for explain and decision history. The tool result contains the CLI JSON in a text block. Schema fields use underscores. There is no write tool or client-supplied database parameter. Use the CLI or watcher for refresh. Only connect trusted clients with access to the whole selected workspace.
+Start `syndesmos mcp --db "$db"` as a stdio server. In a client use the absolute installed executable and arguments `["mcp", "--db", "/absolute/path/to/research.sqlite"]`. The tools include `status`, `callers`, `callees`, `impact` and `trace`. See the [evidence guide](EVIDENCE.md) for explain, runs and events. The tool result contains the CLI JSON in a text block. Schema fields use underscores. There is no write tool or client-supplied database parameter. Use the CLI or watcher for refresh. Only connect trusted clients with access to the whole selected workspace.
 
 ## Codex and Claude Code
 
@@ -61,7 +61,7 @@ syndesmos uninstall --client codex --home "$demo_home" --db "$db"
 syndesmos uninstall --client claude --home "$demo_home" --db "$db"
 ```
 
-SessionStart reconciles the workspace. UserPromptSubmit and supported PreToolUse events select symbols by name or file. PostToolUse reconciles edits. Stop can warn about staleness. Hooks emit at most 3,000 characters of additional context and never request permission changes. They ignore unrelated directories. The hook does not persist prompts, tool input or source bodies. Injected metadata including relative paths and identifiers becomes visible to the chosen client and potentially its model provider. To disable, uninstall the hooks and stop the watcher. To exclude a project, bind a new database with only the desired members. After stopping clients and watchers, remove the disposable database and its SQLite sidecars to discard local state.
+SessionStart reconciles the workspace. UserPromptSubmit and supported PreToolUse events select symbols by name or file. PostToolUse reconciles edits. Stop can warn about staleness. Hooks emit at most 3,000 characters of additional context and never request permission changes. They ignore unrelated directories. The hook does not persist prompts, tool input or source bodies. Injected metadata including relative paths and identifiers becomes visible to the chosen client and potentially its model provider. To disable, uninstall the hooks and stop the watcher. To exclude a project, bind a new database with only the desired members. Back up decision and run history first. After stopping clients and watchers, remove the disposable database and its SQLite sidecars to discard local state.
 
 ## Reproducible checks
 

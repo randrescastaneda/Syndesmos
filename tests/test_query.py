@@ -54,7 +54,16 @@ class QueryTests(unittest.TestCase):
                 tools = rpc("tools/list")["result"]["tools"]
                 self.assertEqual(
                     {t["name"] for t in tools},
-                    {"callers", "callees", "status", "impact", "trace", "explain"},
+                    {
+                        "callers",
+                        "callees",
+                        "status",
+                        "impact",
+                        "trace",
+                        "explain",
+                        "runs",
+                        "events",
+                    },
                 )
                 for command in ("callers", "callees", "impact"):
                     result = rpc("tools/call", name=command, arguments={"name": "g"})["result"]

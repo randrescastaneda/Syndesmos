@@ -240,6 +240,7 @@ def run(
     project_id=None,
     language=None,
     trace=None,
+    scenario=None,
     reconcile=False,
     write=None,
     direction="callers",
@@ -330,6 +331,10 @@ def run(
             notes = history(db)
             if notes:
                 result["needs_review"] = sum(n["state"] == "needs_review" for n in notes.values())
+        elif direction in ("runs", "events"):
+            from .observations import read
+
+            result.update(read(db, snapshot, name, scenario))
         elif direction == "explain":
             from .notes import explain
 

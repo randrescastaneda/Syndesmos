@@ -256,7 +256,7 @@ from syndesmos.store import refresh
 db = sqlite3.connect(sys.argv[1])
 db.execute("PRAGMA cache_size=2")
 db.execute("BEGIN IMMEDIATE")
-refresh(db, Path(sys.argv[2]))
+refresh(db, [Path(sys.argv[2]).resolve()])
 os._exit(7)
 """, self.db, self.root], cwd=self.base, timeout=10)
         self.assertEqual(writer.returncode, 7)

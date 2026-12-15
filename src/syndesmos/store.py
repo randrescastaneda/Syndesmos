@@ -26,8 +26,8 @@ TABLES = {
 }
 
 
-def versions():
-    return adapters.versions()
+def versions(db):
+    return adapters.versions(row[0] for row in db.execute("SELECT file FROM files"))
 
 
 def member_id(path):
@@ -45,8 +45,6 @@ def inventory(roots, ingest=None):
 
 
 def refresh(db, roots):
-    if isinstance(roots, Path):
-        roots = [roots]
     for table in TABLES:
         db.execute(f"DELETE FROM {table}")
     files = {member_id(root): {} for root in roots}
@@ -57,8 +55,8 @@ def refresh(db, roots):
             db.execute("INSERT INTO files VALUES (?, ?, ?)", (pid, path, digest))
         return add
 
-    config = versions()
     digest = inventory(roots, ingest)
+    config = versions(db)
     workspace = identity(sorted(files))
     snapshot = identity(workspace, digest, config, DB_VERSION)
     graph = {pid: adapters.analyze(data) for pid, data in files.items()}
@@ -86,7 +84,7 @@ def refresh(db, roots):
                        (pid, ref.owner.file, ref.owner.name, ref.line, reason))
     db.execute("INSERT INTO snapshot VALUES (?, ?, ?, ?, ?)",
                (str(roots[0]), digest, json.dumps(config), snapshot, workspace))
-    if digest != inventory(roots) or versions() != config:
+    if digest != inventory(roots) or versions(db) != config:
         raise Failure("stale", "Sources or analyzers changed during indexing. Retry index")
 
 
@@ -97,7 +95,7 @@ def rows(db, query, *params):
 def lookup(db, name, members, project_id, language, direction, depth):
     if project_id and project_id not in members:
         raise Failure("invalid_project", "Choose a project ID from status")
-    if language and language not in versions():
+    if language and language not in adapters.LANGUAGES:
         raise Failure("unsupported_language", "Unknown analyzer")
     missing = set().union(*(v for k, v in members.items() if not project_id or k == project_id))
     if language in missing:
@@ -203,7 +201,7 @@ def run(database: Path, root: Path | None = None, name: str | None = None, *,
                 if not path.is_dir() or path.resolve() != path:
                     return stale(snapshot)
                 validate(path, database)
-            if json.loads(snapshot["analyzer"]) != versions() or inventory(stored) != snapshot["digest"]:
+            if json.loads(snapshot["analyzer"]) != versions(db) or inventory(stored) != snapshot["digest"]:
                 return stale(snapshot)
 
         members = {r["id"]: json.loads(r["missing"]) for r in db.execute("SELECT * FROM members")}
@@ -215,7 +213,7 @@ def run(database: Path, root: Path | None = None, name: str | None = None, *,
             "SELECT count(*) FROM sites WHERE kind='CALLS' AND target IS NOT NULL").fetchone()[0]
         result = {
             "status": "ok", "digest": snapshot["digest"], "snapshot": snapshot["id"],
-            "workspace": snapshot["workspace"], "analyzers": versions(),
+            "workspace": snapshot["workspace"], "analyzers": json.loads(snapshot["analyzer"]),
             "projects": [dict(id=pid, label=Path(path).name, missing=members[pid])
                          for pid, path in db.execute("SELECT id, root FROM members ORDER BY id")],
             "counts": counts, "diagnostics": diagnostics,

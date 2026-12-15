@@ -3,9 +3,20 @@ from . import python_analyzer, r_analyzer, stata_analyzer, lineage
 from .model import Analysis
 
 
-def versions():
-    return {"python": python_analyzer.VERSION, "r": r_analyzer.version(),
-            "stata": stata_analyzer.registry_version(), "lineage": lineage.tracer_version()}
+LANGUAGES = {"python", "r", "stata"}
+
+
+def versions(paths):
+    # A Python-only query must not need to launch R or probe Stata dependencies.
+    paths = set(paths)
+    result = {"python": python_analyzer.VERSION}
+    if any(p.lower().endswith(".r") for p in paths):
+        result["r"] = r_analyzer.version()
+    if any(p.lower().endswith((".ado", ".do")) for p in paths):
+        result["stata"] = stata_analyzer.registry_version()
+        if "manifest.json" in paths:
+            result["lineage"] = lineage.tracer_version()
+    return result
 
 
 def analyze(files):

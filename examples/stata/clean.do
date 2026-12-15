@@ -1,0 +1,1 @@
+gen welfare = labor + transfers

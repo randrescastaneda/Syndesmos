@@ -1,0 +1,36 @@
+# Benchmarks
+
+The project must earn the cost of building and maintaining an index. Track technical accuracy separately from the effect on an agent's work.
+
+## Reference cases
+
+| Case | Expected evidence | Failure to catch |
+|---|---|---|
+| B01 · [Python](examples/python/survey.py) | `total` called by `report` at 13 and `baseline` at 20. `deflate` called by `report` at 16 | Treating a conditional call as observed |
+| B02 · [R packages](examples/r/survey/R/report.R) | One explicit call at line 4 resolves to [prices](examples/r/prices/R/deflate.R) line 1 | Duplicating a bare call or missing shorthand syntax |
+| B03 · [Stata programs](examples/stata/price_report.ado) | `price_report` calls `price_check` at line 2. Driver executes two scripts and invokes the program | Conflating files and program names |
+| B04 · [Stata lineage](examples/stata/manifest.json) | `real_welfare` has immediate inputs `welfare` and `cpi`. External leaves are `labor`, `transfers` and `cpi` | Inferring global order from directory traversal |
+| B05 · [Dynamic target](examples/stata/dynamic.do) | Unresolved local macro at line 2 with a diagnostic | Inventing a command |
+| B06 · [Public PIP sites](benchmarks/pip-sites.csv) | 53 sites, 45 distinct pairs, 13 target names. See [pinned sources](docs/PILOT.md) | Treating pair counts as site counts |
+| B07 · Refresh | Add, rename, modify and remove a caller. Change NAMESPACE without editing R files. Restart after an offline edit | Stale edges, duplicate sites or incorrect exports |
+| B08 · Isolation | Two same-named packages in different worktrees. Excluded files and an escaping symlink | Wrong checkout or unintended disclosure |
+| B09 · Agent context | Same prompt in both clients with no explicit map request | Empty, stale, duplicated or oversized context |
+| B10 · Runs and notes | Compare a CPI-present run and a CPI-absent run, then change an assumption | Mixing run histories or presenting stale intent as reviewed |
+
+The initial checker validates the reference material only. Add analyzer tests as each capability lands. Work in temporary copies. The Stata files are parser inputs. Run any behavioral checks separately with controlled synthetic data in a licensed environment.
+
+## Evaluation method
+
+1. Freeze project revisions and hand-review the expected facts before scoring. Use separate development and held-out cases. Keep reference files outside the set of paths the agent can retrieve during a blinded trial.
+2. Compare a source-only agent with the same agent plus Syndesmos. Add the GitNexus variant as a third arm where appropriate. Fix model, effort, prompt, allowed tools, checkout, input data and pass criteria. Start each trial in a clean session. Randomize arm order for each task.
+3. Include explanation, impact analysis, bug repair and cross-package edits. Pilot with at least three independent trials per arm and task. Report per-task outcomes, sample sizes and uncertainty before drawing general conclusions.
+4. Verify answers against source and held-out tests. Record unsupported claims separately from omissions. Check that a change preserves behavior on both sides of a branch.
+5. Save a concise report with versions, operating system, revision, trial ID, arm, pass/fail, tool calls, files read, tokens when available, wall time, index time, index size and unresolved counts. Mark missing measurements as unavailable. Exclude secrets, prompts with private data and raw traces.
+
+## Metrics and proposed gates
+
+- Compare static sites by project, caller, qualified target, relative path and line, retaining multiplicity. Compute pair scores separately. Recall is matched reference facts divided by reference facts. Compute precision only after adjudicating extra predictions. Report unscorable cases.
+- Require all applicable synthetic assertions to pass, including negative cases. For the pinned PIP boundary target 45 of 45 pairs and account for all 53 sites. The reference set covers only explicit qualified calls in one direction.
+- Require incremental and clean results to agree after normalizing volatile metadata. Require zero cross-worktree leakage in isolation tests.
+- Measure cold indexing separately from warm queries. Target p95 under 300 ms for a warm hook on the reference setup and an initial 1,000-token context budget. Document hardware, tokenizer and corpus. These are design targets.
+- Report paired changes in correctness, median token use, elapsed time and files opened. Include setup cost amortized over 1, 10 and 100 sessions. Accept efficiency gains only if task correctness is preserved. No agent savings have been demonstrated yet.

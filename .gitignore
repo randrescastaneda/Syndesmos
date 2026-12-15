@@ -1,0 +1,33 @@
+# Local artifacts
+.syndesmos/
+.gitnexus/
+.codegraph/
+*.sqlite
+*.sqlite3
+*.sqlite*
+*.db
+*.db-shm
+*.db-wal
+*.log
+.traces/
+.env
+.env.*
+!.env.example
+# Development
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+dist/
+build/
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+.Rhistory
+.RData
+.Rproj.user/
+*.dta
+*.gph
+*.smcl
+.DS_Store

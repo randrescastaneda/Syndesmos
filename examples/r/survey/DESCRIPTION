@@ -1,0 +1,5 @@
+Package: surveyfixture
+Version: 0.0.1
+Title: Synthetic survey fixture
+Description: Minimal analysis input.
+Imports: prices

@@ -29,6 +29,7 @@ def parse(argv):
     descriptions = {
         "connect": "Connect a named workspace to a client over read-only MCP",
         "disconnect": "Remove a matching client MCP entry",
+        "plugin": "Build a private Codex and Claude Code marketplace",
         "register": "Name and index one or more project directories",
         "refresh": "Refresh every registered project by workspace name",
         "workspaces": "List registered workspaces and project paths",
@@ -65,6 +66,8 @@ def parse(argv):
             sub.add_argument(
                 "--client", choices=("codex", "claude", "both"), required=True
             )
+        elif command == "plugin":
+            sub.add_argument("workspace", metavar="NAME")
         elif command == "register":
             sub.add_argument("workspace", metavar="NAME")
             sub.add_argument("root", type=Path)
@@ -136,6 +139,7 @@ def parse(argv):
             "demo",
             "skill",
             "register",
+            "plugin",
             "workspaces",
             "refresh",
             "connect",
@@ -200,6 +204,10 @@ def main():
             from .bindings import bind
 
             result.update(bind(db, workspace, install=command == "connect", **args))
+        elif command == "plugin":
+            from .plugins import package
+
+            result.update(package(db, workspace))
         elif command == "workspaces":
             from .workspaces import list_maps
 

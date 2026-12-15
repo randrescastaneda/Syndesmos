@@ -109,3 +109,17 @@ class Integrations(unittest.TestCase):
         self.assertEqual(codex.read_bytes(), first)
         self.assertEqual(json.loads(claude.read_bytes()), {"theme": "dark"})
         self.assertFalse(self.cli("disconnect", *flags)["changed"])
+
+    def test_plugin(self):
+        self.register()
+        result = self.cli("plugin", "research")
+        root = Path(result["marketplace"])
+        package = root / "plugins/syndesmos-research"
+        self.assertTrue((package / "skills/syndesmos/SKILL.md").is_file())
+        self.assertTrue((root / ".agents/plugins/marketplace.json").is_file())
+        self.assertTrue((root / ".claude-plugin/marketplace.json").is_file())
+        self.assertFalse(self.cli("plugin", "research")["changed"])
+        file = package / ".mcp.json"
+        file.write_bytes(b"custom")
+        self.cli("plugin", "research", ok=False)
+        self.assertEqual(file.read_bytes(), b"custom")

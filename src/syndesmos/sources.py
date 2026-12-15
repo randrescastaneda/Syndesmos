@@ -51,7 +51,10 @@ def sources(root):
             and not (base / name).is_symlink() and (base / name).resolve() == base / name
         )
         for name in sorted(files):
-            if not name.endswith(".py") or not allowed(name):
+            if not allowed(name):
+                continue
+            if not (name.endswith(".py") or name.lower().endswith(".r")
+                    or name in {"NAMESPACE", "DESCRIPTION"}):
                 continue
             path = base / name
             relative = path.relative_to(root).as_posix()

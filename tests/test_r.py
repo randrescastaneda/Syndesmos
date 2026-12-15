@@ -1,0 +1,49 @@
+from pathlib import Path
+import shutil
+import tempfile
+import unittest
+from unittest.mock import patch
+
+from syndesmos import store
+from syndesmos.sources import Failure
+
+FIXTURE = Path(__file__).resolve().parents[1] / "examples/r"
+
+
+class RTests(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        base = Path(temp.name)
+        self.a, self.b = base / "survey", base / "prices"
+        self.db = base / "map"
+        for path in (self.a, self.b):
+            shutil.copytree(FIXTURE / path.name, path)
+
+    def build(self):
+        return store.run(self.db, self.a, projects=[self.b])
+
+    def test_unavailable(self):
+        with patch("shutil.which", return_value=None):
+            self.assertTrue(self.build()["diagnostics"])
+            self.assertEqual(store.run(self.db, name="deflate", language="r")["status"], "unavailable")
+
+    @unittest.skipUnless(shutil.which("Rscript"), "Rscript unavailable")
+    def test_r(self):
+        first = self.build()
+        sites = store.run(self.db, name="deflate")["callers"]
+        self.assertEqual([(s["caller"], s["line"]) for s in sites], [("report", 4)])
+        (self.b / "NAMESPACE").write_bytes(b"")
+        self.assertEqual(store.run(self.db)["status"], "stale")
+        self.build()
+        self.assertEqual(store.run(self.db, name="deflate")["callers"], [])
+        (self.b / "NAMESPACE").write_bytes(b"export(deflate)\n")
+        (self.a / "NAMESPACE").write_bytes(b"importFrom(prices, deflate)\n")
+        file = self.a / "R/test.R"
+        file.write_bytes(b'stop("never evaluated")\nsecond <- function() deflate(1,2)\n')
+        self.build()
+        self.assertEqual(len(store.run(self.db, name="deflate")["callers"]), 2)
+        file.write_bytes(b"broken <- function(")
+        with self.assertRaises(Failure):
+            self.build()
+        self.assertEqual(store.run(self.db)["status"], "stale")

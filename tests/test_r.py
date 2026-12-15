@@ -47,3 +47,14 @@ class RTests(unittest.TestCase):
         with self.assertRaises(Failure):
             self.build()
         self.assertEqual(store.run(self.db)["status"], "stale")
+
+    @unittest.skipUnless(shutil.which("Rscript"), "Rscript unavailable")
+    def test_import_and_shadowing(self):
+        (self.a / "NAMESPACE").write_bytes(b"import(prices)\n")
+        (self.a / "R/report.R").write_bytes(
+            b"report <- function() deflate(1, 2)\n"
+            b"shadow <- function(deflate) deflate(1, 2)\n"
+            b"outer <- function() { inner <- function() prices::deflate(1, 2) }\n")
+        self.build()
+        sites = store.run(self.db, name="deflate")["callers"]
+        self.assertEqual([s["caller"] for s in sites], ["report"])

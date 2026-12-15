@@ -101,7 +101,7 @@ def lookup(db, name, members, project_id, language, direction, depth):
     if language in missing:
         return {"status": "unavailable"}
     matches = rows(db, """SELECT id, member AS project_id, language, file, line FROM definitions
-        WHERE name=? AND kind IN ('function','program') AND (? IS NULL OR member=?)
+        WHERE name=? AND kind IN ('function','program','file') AND (? IS NULL OR member=?)
         AND (? IS NULL OR language=?) ORDER BY file, line, member, id""",
         name, project_id, project_id, language, language)
     if not matches:
@@ -114,10 +114,10 @@ def lookup(db, name, members, project_id, language, direction, depth):
         return {"callees": rows(db, """
             SELECT d.name AS caller, s.spelling AS target, d.file, s.line, s.origin,
                    t.member AS project_id, t.file AS target_file, t.line AS target_line,
-                   s.reason, s.package
+                   s.reason, s.package, s.kind
             FROM sites s JOIN definitions d ON d.id=s.owner
             LEFT JOIN definitions t ON t.id=s.target
-            WHERE s.owner=? AND s.kind='CALLS' ORDER BY s.line, s.spelling, s.occurrence
+            WHERE s.owner=? AND s.kind IN ('CALLS','EXECUTES_FILE') ORDER BY s.line, s.spelling, s.occurrence
         """, matches[0]["id"])}
     sites = rows(db, """
         SELECT d.name AS caller, s.spelling AS target, d.file, s.line, s.origin,

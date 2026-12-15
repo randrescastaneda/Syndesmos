@@ -36,6 +36,8 @@ class StataTests(unittest.TestCase):
         self.assertIn(("dynamic.do", 2), [(d["file"], d["line"]) for d in result["diagnostics"]])
         db = sqlite3.connect(self.db)
         self.addCleanup(db.close)
+        edges = store.run(self.db, name="driver.do", direction="callees")["callees"]
+        self.assertEqual([s["kind"] for s in edges], ["EXECUTES_FILE", "EXECUTES_FILE", "CALLS"])
         self.assertEqual(db.execute(
             "SELECT spelling FROM sites WHERE kind='EXECUTES_FILE' AND target IS NOT NULL ORDER BY line"
         ).fetchall(), [("clean.do",), ("deflate.do",)])

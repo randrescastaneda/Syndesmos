@@ -16,11 +16,16 @@ for (path in list.files(pattern="[.]R$")) {
   if (is.null(parsed)) { cat(path,"error\n",sep="\t"); next }
   d <- getParseData(parsed)
   if (is.null(d)) next
+  ranges <- d
   d <- d[d$terminal & d$token != "COMMENT", ]
   for (i in seq_len(nrow(d))) {
     text <- d$text[i]
     if (text == "\\") text <- "function"
-    if (!grepl("^[a-zA-Z0-9_.]+$", text)) text <- "-"
+    if (text == "function") {
+      end <- ranges[ranges$id == d$parent[i], ]
+      text <- paste(end$line2, end$col2, sep=":")
+    }
+    if (!grepl("^[a-zA-Z0-9_.]+$|^[0-9]+:[0-9]+$", text)) text <- "-"
     cat(path, d$line1[i], d$col1[i], d$token[i], text, sep="\t")
     cat("\n")
   }
@@ -41,7 +46,7 @@ def runtime(executable):
             version = subprocess.check_output(
                 [executable, "--vanilla", "-e", "cat(as.character(getRversion()))"],
                 cwd=tmp, timeout=10, stderr=subprocess.DEVNULL, text=True)
-        return "r-parse/1-" + version if version else None
+        return "r-parse/2-" + version if version else None
     except (OSError, subprocess.SubprocessError):
         return None
 
@@ -89,10 +94,12 @@ def collect(files, result):
     namespace = files.get("NAMESPACE", b"").decode("utf8", "replace")
     package = re.search(r"(?m)^Package:\s*([\w.]+)", description)
     imports, exports = {}, set()
-    for directive, args in re.findall(r"(?m)^\s*(export|importFrom)\s*\(([^)]*)\)", namespace):
+    for directive, args in re.findall(r"(?m)^\s*(export|importFrom|import)\s*\(([^)]*)\)", namespace):
         names = [n.strip(" \t\n\r'\"") for n in args.split(",")]
         if directive == "export":
             exports.update(names)
+        elif directive == "import":
+            result.imports.update(names)
         else:
             for name in names[1:]:
                 imports.setdefault(name, set()).add(names[0])
@@ -104,7 +111,7 @@ def collect(files, result):
         if not tokens:
             continue
         if (len(tokens) < 3 or tokens[0][2] != "SYMBOL" or
-                tokens[1][2] not in ("LEFT_ASSIGN", "EQ_ASSIGN") or tokens[2][3] != "function"):
+                tokens[1][2] not in ("LEFT_ASSIGN", "EQ_ASSIGN") or ":" not in tokens[2][3]):
             if any(t[2] == "SYMBOL_FUNCTION_CALL" for t in tokens):
                 result.warn(file, tokens[0][0], "outside named R function")
             continue
@@ -114,18 +121,34 @@ def collect(files, result):
 
     local = {d.name for d, _ in functions}
     for owner, tokens in functions:
+        bound = {t[3] for t in tokens if t[2] == "SYMBOL_FORMALS"}
+        nested_end = (0, 0)
         for i, (line, col, kind, target) in enumerate(tokens):
+            if (line, col) <= nested_end:
+                continue
+            if i > 2 and ":" in target and tokens[i-1][2] in ("LEFT_ASSIGN", "EQ_ASSIGN"):
+
+                nested_end = tuple(map(int, target.split(":")))
+                result.warn(owner.file, line, "nested named R function", owner.name)
+                continue
+            if i > 2 and ":" in target:
+                result.warn(owner.file, line, "anonymous callback grouped under enclosing function", owner.name)
             if kind != "SYMBOL_FUNCTION_CALL":
                 continue
+            scope = "project"
             packages = set()
             reason = ""
             if i >= 2 and tokens[i-1][2] == "NS_GET":
                 packages.add(tokens[i-2][3])
             elif tokens[i-1][2] in ("NS_GET_INT", "'$'", "'@'") or target == "do.call":
                 reason = "unsupported R dispatch"
+            elif target in bound:
+                reason = "formal argument"
             elif target not in local:
                 packages = imports.get(target, set())
+                if not packages and result.imports:
+                    scope = "imports"
                 if len(packages) > 1:
                     reason = "ambiguous import"
-            result.references.append(Reference(owner, target, line, scope="project",
+            result.references.append(Reference(owner, target, line, scope=scope,
                                                package=min(packages, default=""), reason=reason))

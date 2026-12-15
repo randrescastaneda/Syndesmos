@@ -40,6 +40,7 @@ class Analysis:
     references: list[Reference] = field(default_factory=list)
     diagnostics: list[dict] = field(default_factory=list)
     packages: dict[str, set[str]] = field(default_factory=dict)
+    imports: set[str] = field(default_factory=set)
     missing: set[str] = field(default_factory=set)
 
     def warn(self, file, line, reason, caller=None):
@@ -60,6 +61,14 @@ def resolve(graph):
         for ref in facts.references:
             reason = ref.reason
             destination = member
+            if ref.scope == "imports" and not reason:
+                available = [package for package in sorted(facts.imports)
+                             if any(ref.target in graph[pid].packages[package]
+                                    for pid in packages[package])]
+                if len(available) != 1 or len(packages[available[0]]) != 1:
+                    reason = "ambiguous import" if available else "unresolved import"
+                else:
+                    destination = packages[available[0]][0]
             if ref.package and not reason:
                 choices = packages[ref.package]
                 if not choices:

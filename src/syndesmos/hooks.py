@@ -24,7 +24,8 @@ def command(database):
     if os.name == "nt":
         if any(re.search(r'[&|<>^%!"$\x60\r\n]', s) for s in args):
             raise Failure("invalid_path", "Use a Windows path without shell metacharacters")
-        return subprocess.list2cmdline(args)
+        # The same command must survive both cmd.exe and Git Bash.
+        return subprocess.list2cmdline([s.replace("\\", "/") for s in args])
     return shlex.join(args)
 
 

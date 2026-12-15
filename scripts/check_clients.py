@@ -195,7 +195,9 @@ def exercise(client, binary):
                 [binary, *args], env=env, cwd=root, capture_output=True, timeout=60
             )
             if proc.returncode or not server.proved:
-                print("::error::" + client + " missing caller evidence or failed model request")
+                detail = proc.stderr.decode("utf8", "replace").splitlines()
+                print(f"::error::{client} exit={proc.returncode} context={server.proved} "
+                      f"details={detail[-3:]}")
                 print(proc.stderr.decode("utf8", "replace")[-900:])
                 raise RuntimeError("Missing evidence")
         finally:
@@ -207,5 +209,12 @@ def exercise(client, binary):
 
 
 if __name__ == "__main__":
+    failures = []
     for client, binary in clients(Path(sys.argv[1]).resolve()).items():
-        exercise(client, binary)
+        try:
+            exercise(client, binary)
+        except Exception as error:
+            print(f"::error::{client} {type(error).__name__} {str(error)[:180]}")
+            failures.append(error)
+    if failures:
+        raise ExceptionGroup("Client checks failed", failures)

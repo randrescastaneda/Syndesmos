@@ -107,3 +107,28 @@ class Workspace(unittest.TestCase):
             single = store.run(self.base / "peer", self.a)
             self.assertNotEqual(built["workspace"], single["workspace"])
             self.assertNotEqual(built["digest"], single["digest"])
+
+    def test_corrupt_membership(self):
+        import sqlite3
+
+        from syndesmos.watch import reconcile
+
+        self.build()
+        for edit in [
+            "DELETE FROM members WHERE root=?",
+            "UPDATE members SET root=NULL WHERE root=?",
+            "UPDATE members SET missing='bad' WHERE root=?",
+        ]:
+            with self.subTest(edit=edit):
+                db = sqlite3.connect(self.db)
+                db.execute(edit, (str(self.b.resolve()),))
+                db.commit()
+                db.close()
+                before = self.db.read_bytes()
+                for action in (lambda: store.run(self.db), lambda: reconcile(self.db), self.build):
+                    with self.assertRaises(Failure) as exc:
+                        action()
+                    self.assertEqual(exc.exception.status, "incompatible")
+                self.assertEqual(self.db.read_bytes(), before)
+                self.db.unlink()
+                self.build()

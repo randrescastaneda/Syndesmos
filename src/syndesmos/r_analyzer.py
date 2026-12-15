@@ -1,5 +1,6 @@
 """Parse R in a vanilla subprocess. Never load the indexed package."""
 
+import os
 import re
 import shutil
 import subprocess
@@ -39,7 +40,7 @@ for (path in list.files(pattern="[.]R$")) {
 
 
 @lru_cache
-def runtime(executable):
+def runtime(executable, modified):
     if not executable:
         return None
     try:
@@ -51,13 +52,25 @@ def runtime(executable):
                 stderr=subprocess.DEVNULL,
                 text=True,
             )
-        return "r-parse/2-" + version if version else None
+        return "r-parse/3-" + version if version else None
     except (OSError, subprocess.SubprocessError):
         return None
 
 
+def rscript():
+    # Search absolute PATH entries only. A Windows lookup may otherwise use cwd.
+    for directory in os.get_exec_path():
+        path = Path(directory)
+        if path.is_absolute():
+            found = shutil.which(str(path / "Rscript"))
+            if found:
+                return found
+    return None
+
+
 def version():
-    return runtime(shutil.which("Rscript"))
+    executable = rscript()
+    return runtime(executable, Path(executable).stat().st_mtime_ns) if executable else None
 
 
 def parse(files):
@@ -70,7 +83,7 @@ def parse(files):
             (Path(tmp) / name).write_bytes(data)
         try:
             output = subprocess.check_output(
-                [shutil.which("Rscript"), "--vanilla", "-e", PARSER],
+                [rscript(), "--vanilla", "-e", PARSER],
                 cwd=tmp,
                 timeout=90,
                 stderr=subprocess.DEVNULL,
@@ -117,6 +130,8 @@ def collect(files, result):
     if package:
         result.packages[package[1]] = exports
 
+        inputs = {p: data for p, data in inputs.items() if p.startswith("R/")}
+
     functions = []
     for file, tokens in parse(inputs):
         if not tokens:
@@ -130,13 +145,17 @@ def collect(files, result):
             if any(t[2] == "SYMBOL_FUNCTION_CALL" for t in tokens):
                 result.warn(file, tokens[0][0], "outside named R function")
             continue
+        if tokens[0][3] == "-":
+            result.warn(file, tokens[0][0], "unsupported R identifier")
+            continue
         definition = Definition("r", file, tokens[0][3], tokens[0][0], ordinal=tokens[0][1])
         result.definitions.append(definition)
         functions.append((definition, tokens))
 
     local = {d.name for d, _ in functions}
     for owner, tokens in functions:
-        bound = {t[3] for t in tokens if t[2] == "SYMBOL_FORMALS"}
+        bound = set()
+        callback_end = (0, 0)
         nested_end = (0, 0)
         for i, (line, col, kind, target) in enumerate(tokens):
             if (line, col) <= nested_end:
@@ -146,23 +165,33 @@ def collect(files, result):
                 result.warn(owner.file, line, "nested named R function", owner.name)
                 continue
             if i > 2 and ":" in target:
+                callback_end = max(callback_end, tuple(map(int, target.split(":"))))
                 result.warn(
                     owner.file,
                     line,
                     "anonymous callback grouped under enclosing function",
                     owner.name,
                 )
+            if (line, col) > callback_end:
+                if kind == "SYMBOL_FORMALS":
+                    bound.add(target)
+                if i > 2 and kind in ("LEFT_ASSIGN", "EQ_ASSIGN") and tokens[i - 1][2] == "SYMBOL":
+                    bound.add(tokens[i - 1][3])
             if kind != "SYMBOL_FUNCTION_CALL":
                 continue
             scope = "project"
             packages = set()
             reason = ""
-            if i >= 2 and tokens[i - 1][2] == "NS_GET":
+            if target == "-":
+                reason = "unsupported R identifier"
+            elif i >= 2 and tokens[i - 1][2] == "NS_GET":
                 packages.add(tokens[i - 2][3])
             elif tokens[i - 1][2] in ("NS_GET_INT", "'$'", "'@'") or target == "do.call":
                 reason = "unsupported R dispatch"
+            elif (line, col) <= callback_end:
+                reason = "callback scope"
             elif target in bound:
-                reason = "formal argument"
+                reason = "local binding"
             elif target not in local:
                 packages = imports.get(target, set())
                 if not packages and result.imports:

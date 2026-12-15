@@ -35,6 +35,15 @@ def statements(data):
             yield number, line
 
 
+def unprefix(line, registry):
+    while line:
+        words = line.split(maxsplit=1)
+        if not registry.is_prefix(words[0].rstrip(":")):
+            break
+        line = words[1] if len(words) == 2 else ""
+    return line
+
+
 def collect(files, result):
     sources = {p: b for p, b in files.items() if p.lower().endswith((".ado", ".do"))}
     if not sources:
@@ -55,9 +64,7 @@ def collect(files, result):
                 continue
             if not line:
                 continue
-            words = line.split()
-            while words and registry.is_prefix(words[0].rstrip(":")):
-                words.pop(0)
+            words = unprefix(line, registry).split()
             if not words:
                 continue
             first = words.pop(0)
@@ -98,8 +105,16 @@ def collect(files, result):
                 if not target.suffix:
                     target = target.with_suffix(".do")
                 local = PurePosixPath(path).parent / target
-                if str(target) not in sources and str(local) in sources:
-                    target = local
+                choices = {str(local), str(target)}.intersection(sources)
+                if len(choices) != 1:
+                    reason = (
+                        "ambiguous source driver"
+                        if choices
+                        else "missing or excluded source driver"
+                    )
+                    result.warn(path, number, reason, owner.name)
+                    continue
+                target = choices.pop()
                 result.references.append(
                     Reference(
                         owner,

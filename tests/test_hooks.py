@@ -108,3 +108,49 @@ class HookTests(unittest.TestCase):
             source.write_bytes(b"break")
             self.assertIn("stale", str(handle(db, payload)))
             self.assertNotIn("check_total", str(handle(db, payload)))
+
+    def test_edited_hook_and_exact_match(self):
+        from unittest.mock import patch
+
+        from syndesmos import hooks
+
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp).resolve()
+            root = home / "src"
+            root.mkdir()
+            db = home / "state"
+            source = root / "fixture.py"
+            source.write_text(
+                "".join(f"def x{i}(): pass\n" for i in range(6))
+                + "def total(): pass\ndef caller(): total()",
+                encoding="utf8",
+            )
+            store.run(db, root)
+            payload = dict(
+                cwd=str(root),
+                hook_event_name="UserPromptSubmit",
+                prompt="What calls total in fixture.py?",
+            )
+            self.assertIn("caller", str(hooks.handle(db, payload)))
+            real_query = hooks.query
+
+            def refresh(*args, **kwargs):
+                source.write_bytes(b"def changed(): pass")
+                store.run(db, root)
+                return real_query(*args, **kwargs)
+
+            with patch.object(hooks, "query", refresh):
+                self.assertEqual(hooks.handle(db, payload), {})
+            hooks.configure(db, "codex", home, True)
+            settings = home / hooks.SETTINGS["codex"]
+            data = json.loads(settings.read_bytes())
+            group = data["hooks"]["Stop"][0]
+            group["hooks"][0]["timeout"] = 20
+            other = {"type": "command", "command": "echo other"}
+            group["hooks"].append(other)
+            settings.write_text(json.dumps(data), encoding="utf8")
+            self.assertFalse(hooks.configure(db, "codex", home, True)["changed"])
+            hooks.configure(db, "codex", home, False)
+            self.assertEqual(
+                json.loads(settings.read_bytes())["hooks"], {"Stop": [{"hooks": [other]}]}
+            )

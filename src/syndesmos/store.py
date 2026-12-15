@@ -194,7 +194,41 @@ def open_snapshot(db, building):
         or "\0" in snapshots[0]["root"]
     ):
         raise Failure("incompatible", "Invalid snapshot metadata. Choose a new database")
-    return snapshots[0]
+    snapshot = snapshots[0]
+    invalid = Failure("incompatible", "Invalid workspace membership. Choose a new database")
+    roots = {}
+    try:
+        for pid, raw, missing in db.execute("SELECT id, root, missing FROM members"):
+            if not isinstance(raw, str) or "\0" in raw:
+                raise invalid
+            path = Path(raw)
+            unavailable = json.loads(missing)
+            if (
+                not path.is_absolute()
+                or ".." in path.parts
+                or pid != member_id(path)
+                or not isinstance(unavailable, list)
+                or not all(isinstance(item, str) for item in unavailable)
+            ):
+                raise invalid
+            roots[path] = pid
+        if (
+            not roots
+            or str(min(roots)) != snapshot["root"]
+            or any(parent in roots for root in roots for parent in root.parents)
+            or identity(sorted(roots.values())) != snapshot["workspace"]
+            or identity(
+                snapshot["workspace"],
+                snapshot["digest"],
+                json.loads(snapshot["analyzer"]),
+                DB_VERSION,
+            )
+            != snapshot["id"]
+        ):
+            raise invalid
+    except (TypeError, ValueError) as exc:
+        raise invalid from exc
+    return snapshot
 
 
 def run(
@@ -349,9 +383,9 @@ def impact(db, symbol, depth):
             edges = db.execute(
                 """
                 SELECT d.id, d.member AS project_id, d.language, d.name, d.file,
-                       s.line, s.origin, s.spelling AS target, s.target AS target_id
+                       s.line, s.origin, s.kind, s.spelling AS target, s.target AS target_id
                 FROM sites s JOIN definitions d ON s.owner=d.id
-                WHERE s.kind='CALLS' AND s.target=? ORDER BY d.file,s.line,d.name,d.id
+                WHERE s.kind IN ('CALLS','EXECUTES_FILE') AND s.target=? ORDER BY d.file,s.line,d.name,d.id
             """,
                 (parent,),
             )

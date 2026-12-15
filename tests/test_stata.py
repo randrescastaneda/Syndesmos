@@ -46,6 +46,8 @@ class StataTests(unittest.TestCase):
             ).fetchall(),
             [("clean.do",), ("deflate.do",)],
         )
+        impact = store.run(self.db, name="clean.do", direction="impact")["impact"]
+        self.assertEqual([(s["name"], s["kind"]) for s in impact], [("driver.do", "EXECUTES_FILE")])
         (self.root / "clean.do").unlink()
         self.assertEqual(store.run(self.db)["status"], "stale")
 
@@ -94,3 +96,27 @@ class StataTests(unittest.TestCase):
         store.run(self.db, self.root)
         self.assertNotIn(b"hidden", self.db.read_bytes())
         self.assertEqual(store.run(self.db, trace="real_welfare")["external"], ["cpi", "labor"])
+
+    @unittest.skipUnless(REGISTRY and TRACER, "needs do2screen and registry")
+    def test_program_bodies_and_prefixes(self):
+        for code in (
+            b"program define p\ngen welfare = hidden\nend\n",
+            b"gen welfare = hidden\nquietly use other, clear\n",
+        ):
+            with self.subTest(code=code):
+                (self.root / "clean.do").write_bytes(code)
+                store.run(self.db, self.root)
+                self.assertEqual(
+                    store.run(self.db, trace="real_welfare")["external"], ["cpi", "welfare"]
+                )
+
+    @unittest.skipUnless(REGISTRY, "needs registry")
+    def test_excluded_driver(self):
+        (self.root / "driver.do").write_bytes(b'do "secrets/invoice.do"\ndo credentials.do')
+        store.run(self.db, self.root)
+        sites = store.run(self.db, name="driver.do", direction="callees")
+        self.assertFalse(sites["callees"])
+        for spelling in ("credentials.do", "invoice.do"):
+            self.assertNotIn(spelling, str(sites))
+            self.assertFalse(spelling.encode() in self.db.read_bytes())
+        self.assertEqual(store.run(self.db, name="clean.do", direction="impact")["impact"], [])

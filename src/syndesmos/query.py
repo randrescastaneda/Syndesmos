@@ -58,6 +58,8 @@ def query(db, command, **arguments):
         result.update(status=exc.status, diagnostics=[exc.detail])
     except (OSError, sqlite3.Error, RuntimeError, UnicodeError):
         result.update(status="error", diagnostics=[{"reason": "Cannot read workspace"}])
+    if result["status"] not in ("ok", "ambiguous"):
+        return result
     for key in (
         "matches",
         "callers",

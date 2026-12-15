@@ -8,7 +8,7 @@ from pathlib import Path
 
 from .model import Definition, Reference
 from .sources import Failure
-from .stata_analyzer import statements
+from .stata_analyzer import statements, unprefix
 
 
 def tracer_version():
@@ -51,15 +51,28 @@ def project(files, result, tmp):
     }
     for file, path in paths.items():
         lines = []
+        in_program = False
         for number, line in statements(files[file]):
             lines.append("")
             if not line:
+                continue
+            line = unprefix(line, registry)
+            if not line:
+                continue
+            words = line.split()
+            token = words[0]
+            command = registry.canonical_command(token) if registry.is_command(token) else None
+            if command == "program" and len(words) > 1 and words[1] not in ("drop", "list", "dir"):
+                in_program = True
+                result.warn(file, number, "program definition excluded from ordered lineage")
+            if in_program:
+                if command == "end":
+                    in_program = False
                 continue
             target = includes.get((file, number))
             if target in paths:
                 lines[-1] = "do " + paths[target].name
                 continue
-            token = line.split()[0]
             if (
                 registry.is_command(token)
                 and not registry.is_include(token)

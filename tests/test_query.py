@@ -67,3 +67,8 @@ class QueryTests(unittest.TestCase):
             finally:
                 proc.stdin.close()
                 proc.wait(timeout=10)
+
+    def test_error_keeps_diagnostics(self):
+        from syndesmos.query import query
+
+        self.assertTrue(query(self.db.parent / "missing", "status", offset=2)["diagnostics"])

@@ -61,3 +61,25 @@ class RTests(unittest.TestCase):
         self.build()
         sites = store.run(self.db, name="deflate")["callers"]
         self.assertEqual([s["caller"] for s in sites], ["report"])
+
+    @unittest.skipUnless(shutil.which("Rscript"), "Rscript unavailable")
+    def test_local_bindings_and_redaction(self):
+        (self.a / "R/report.R").write_text(
+            "f <- function() 1\n"
+            "shadow <- function() { f <- function() 2; f() }\n"
+            "valid <- function() { h <- function(f) 2; f() }\n"
+            "`non standard` <- function() 1\n"
+            "other <- function() `another name`()\n",
+            encoding="utf8",
+        )
+        self.build()
+        sites = store.run(self.db, name="f")["callers"]
+        self.assertEqual([s["caller"] for s in sites], ["valid"])
+        self.assertEqual(store.run(self.db, name="-")["status"], "unknown")
+
+    @unittest.skipUnless(shutil.which("Rscript"), "Rscript unavailable")
+    def test_package_ignores_test_doubles(self):
+        (self.b / "tests").mkdir()
+        (self.b / "tests/mock.R").write_bytes(b"deflate <- function() 2")
+        self.build()
+        self.assertEqual(store.run(self.db, name="deflate")["status"], "ok")

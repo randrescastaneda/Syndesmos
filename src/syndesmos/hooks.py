@@ -54,14 +54,31 @@ def configure(database, client, home, install):
         group = {"hooks": [entry]}
         if event in ("PreToolUse", "PostToolUse"):
             group["matcher"] = "^(Edit|Write|MultiEdit|apply_patch|Bash|shell|exec_command)$"
-        if install and group not in groups:
-            hooks[event] = [*groups, group]
+        found = False
+        updated = []
+        for existing in groups:
+            if not isinstance(existing, dict) or not isinstance(existing.get("hooks"), list):
+                raise Failure("invalid_settings", "Expected a hooks list in each group")
+            keep = []
+            for handler in existing["hooks"]:
+                ours = (
+                    isinstance(handler, dict)
+                    and handler.get("type") == "command"
+                    and handler.get("command") == entry["command"]
+                )
+                if not ours or (install and not found):
+                    keep.append(handler)
+                found |= ours
+            if keep or not existing["hooks"]:
+                updated.append({**existing, "hooks": keep})
+        if install and not found:
+            updated.append(group)
+        if updated != groups:
             changed = True
-        elif not install and group in groups:
-            groups.remove(group)
-            if not groups:
+            if updated:
+                hooks[event] = updated
+            else:
                 del hooks[event]
-            changed = True
     if changed:
         if hooks:
             config["hooks"] = hooks
@@ -84,6 +101,7 @@ def connect(path):
     db = sqlite3.connect(path.as_uri() + "?mode=ro", uri=True, timeout=0.5)
     try:
         db.row_factory = sqlite3.Row
+        db.execute("BEGIN")
         open_snapshot(db, False)
         return closing(db)
     except Exception:
@@ -97,6 +115,7 @@ def handle(database, payload):
     if event not in EVENTS:
         return {}
     with connect(database) as db:
+        selected = db.execute("SELECT id FROM snapshot").fetchone()[0]
         active = [
             row["id"]
             for row in db.execute("SELECT * FROM members")
@@ -110,15 +129,24 @@ def handle(database, payload):
             text = payload.get("prompt", "") or tool.get("file_path", "") or tool.get("patch", "")
             tokens = re.findall(r"[\w.]+", text[:8192])[:128]
             words = {token.rstrip(".") for token in tokens}
+            fallback = []
+            seen = set()
             for row in db.execute(
                 "SELECT name,file,kind,language,member,line FROM definitions"
-                " ORDER BY member=? DESC,file,line,name,member",
+                " ORDER BY member=? DESC,ordinal DESC,file,line,name,member",
                 active,
             ):
-                if row["name"] in words or Path(row["file"]).name in words:
+                key = (row["member"], row["language"], row["name"])
+                if key in seen:
+                    continue
+                seen.add(key)
+                if row["name"] in words:
                     names.append(tuple(row))
                     if len(names) == 4:
                         break
+                elif len(fallback) < 4 and Path(row["file"]).name in words:
+                    fallback.append(tuple(row))
+            names.extend(fallback[: 4 - len(names)])
 
     if event in ("SessionStart", "PostToolUse"):
         result = reconcile(database)
@@ -132,6 +160,8 @@ def handle(database, payload):
         )
     summary = {k: result.get(k) for k in ("status", "snapshot", "counts")}
     summary["coverage"] = [p["missing"] for p in result.get("projects", []) if p["missing"]]
+    if names and result.get("snapshot", selected) != selected:
+        return {}
     if result["status"] == "ok":
         for name, file, kind, language, member, line in names:
             method = {"variable": "trace", "file": "callees"}.get(kind, "callers")

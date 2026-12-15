@@ -54,7 +54,7 @@ def sources(root):
             if not allowed(name):
                 continue
             if not (name.endswith(".py") or name.lower().endswith((".r", ".do", ".ado"))
-                    or name in {"NAMESPACE", "DESCRIPTION"}):
+                    or name in {"NAMESPACE", "DESCRIPTION", "manifest.json"}):
                 continue
             path = base / name
             relative = path.relative_to(root).as_posix()

@@ -144,7 +144,7 @@ def open_snapshot(db, building):
 
 
 def run(database: Path, root: Path | None = None, name: str | None = None, *,
-        projects=(), project_id=None, language=None):
+        projects=(), project_id=None, language=None, trace=None):
     database = database.expanduser().resolve()
     if database.exists() and (not database.is_file() or database.stat().st_nlink > 1):
         raise Failure("invalid_path", "Use a regular database file without hard links")
@@ -199,9 +199,37 @@ def run(database: Path, root: Path | None = None, name: str | None = None, *,
         }
         if name is not None:
             result.update(lookup(db, name, members, project_id, language))
+        if trace is not None:
+            result.update(trace_variable(db, trace, members, project_id))
         return result
 
 
 def stale(snapshot):
     return {"status": "stale", "digest": snapshot["digest"],
             "diagnostics": [{"reason": "Workspace or analyzer changed. Run index"}]}
+
+
+def trace_variable(db, name, members, project_id):
+    if project_id and project_id not in members:
+        raise Failure("invalid_project", "Choose a project ID from status")
+    candidates = rows(db, """SELECT id, member AS project_id, file, line FROM definitions
+        WHERE kind='variable' AND name=? AND (? IS NULL OR member=?)
+        ORDER BY member, ordinal DESC""", name, project_id, project_id)
+    if not candidates:
+        unavailable = any("lineage" in v for k, v in members.items() if not project_id or k == project_id)
+        return {"status": "unavailable" if unavailable else "unknown"}
+    if candidates[0]["project_id"] != candidates[-1]["project_id"]:
+        return {"status": "ambiguous", "matches": candidates}
+    evidence = rows(db, """
+        WITH RECURSIVE chain(id) AS (
+            SELECT ? UNION SELECT s.target FROM sites s JOIN chain c ON s.owner=c.id
+            WHERE s.kind='DERIVES_FROM' AND s.target IS NOT NULL
+        )
+        SELECT d.name AS variable, d.file, d.line, d.ordinal AS version, s.spelling AS input,
+               t.ordinal AS input_version, s.origin, s.reason
+        FROM chain c JOIN definitions d ON c.id=d.id
+        LEFT JOIN sites s ON d.id=s.owner AND s.kind='DERIVES_FROM'
+        LEFT JOIN definitions t ON t.id=s.target ORDER BY d.ordinal, s.occurrence
+    """, candidates[0]["id"])
+    external = {s["input"] for s in evidence if (s["reason"] or "").startswith("external")}
+    return {"lineage": evidence, "external": sorted(external)}

@@ -17,7 +17,7 @@ def parse(argv):
     parser = Parser(prog="syndesmos")
     parser.set_defaults(root=None, name=None)
     commands = parser.add_subparsers(required=True)
-    for command in ("index", "status", "callers"):
+    for command in ("index", "status", "callers", "trace"):
         sub = commands.add_parser(command)
         if command == "index":
             sub.add_argument("root", type=Path)
@@ -54,6 +54,8 @@ def main():
             print("No resolved callers")
         for item in result["diagnostics"]:
             print(item.get("file", ""), item.get("line", ""), item["reason"])
+        for edge in result.get("lineage", []):
+            print(f"{edge['file']}:{edge['line']} {edge['variable']} <- {edge['input']} (declared)")
         for match in result.get("matches", []):
             print(match["file"], match["line"])
         for site in result.get("callers", []):

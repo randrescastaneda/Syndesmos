@@ -41,3 +41,34 @@ class StataTests(unittest.TestCase):
         ).fetchall(), [("clean.do",), ("deflate.do",)])
         (self.root / "clean.do").unlink()
         self.assertEqual(store.run(self.db)["status"], "stale")
+
+    @unittest.skipUnless(REGISTRY and TRACER, "needs do2screen and registry")
+    def test_lineage(self):
+        store.run(self.db, self.root)
+        result = store.run(self.db, trace="real_welfare")
+        self.assertEqual(result["external"], ["cpi", "labor", "transfers"])
+        self.assertEqual({(r["file"], r["variable"]) for r in result["lineage"]},
+                         {("clean.do", "welfare"), ("deflate.do", "real_welfare")})
+        (self.root / "clean.do").write_bytes(b"gen welfare = labor\nreplace welfare = welfare + extra\n")
+        store.run(self.db, self.root)
+        result = store.run(self.db, trace="real_welfare")
+        self.assertEqual(result["external"], ["cpi", "extra", "labor"])
+        self.assertEqual(len(result["lineage"]), 5)
+        (self.root / "deflate.do").write_bytes(b"use other, clear\ngen real_welfare = welfare / cpi\n")
+        store.run(self.db, self.root)
+        result = store.run(self.db, trace="real_welfare")
+        self.assertEqual(result["external"], ["cpi", "welfare"])
+        (self.root / "manifest.json").write_bytes(b'{"version":1,"files":["../private.do"]}')
+        with self.assertRaises(Failure):
+            store.run(self.db, self.root)
+        self.assertEqual(store.run(self.db)["status"], "stale")
+
+    @unittest.skipUnless(REGISTRY and TRACER, "needs do2screen and registry")
+    def test_repeated_includes(self):
+        (self.root / "manifest.json").write_bytes(b'{"version":1,"files":["driver.do"]}')
+        (self.root / "driver.do").write_bytes(b"gen x=a\ndo clean.do\ndo clean.do\ngen z=x\n")
+        (self.root / "clean.do").write_bytes(b"replace x=x+b\n")
+        store.run(self.db, self.root)
+        trace = store.run(self.db, trace="z")
+        self.assertEqual(trace["external"], ["a", "b"])
+        self.assertEqual([r["input_version"] for r in trace["lineage"] if r["input"] == "x"], [1, 2, 3])

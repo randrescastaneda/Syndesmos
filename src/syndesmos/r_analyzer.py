@@ -62,7 +62,7 @@ def rscript():
     for directory in os.get_exec_path():
         path = Path(directory)
         if path.is_absolute():
-            found = shutil.which(str(path / "Rscript"))
+            found = shutil.which(str(path / ("Rscript.exe" if os.name == "nt" else "Rscript")))
             if found:
                 return found
     return None

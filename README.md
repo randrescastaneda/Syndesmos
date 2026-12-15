@@ -2,7 +2,7 @@
 
 **Understand what holds your code together.**
 
-Syndesmos gives Codex and Claude Code a current, source-linked map of functions and selected data transformations across Python, R and Stata projects. A folder of scripts is enough. Git history adds context when it exists.
+Syndesmos gives Codex and Claude Code a current, source-linked map of functions and selected data transformations across Python, R and Stata projects. A folder of scripts is enough.
 
 **Stage · Private agent preview.** The [workspace guide](docs/DEVELOPMENT.md) covers Python, native R package analysis, Stata programs and ordered variable lineage, polling refresh, read-only MCP tools and opt-in hooks for both clients. See [decision and run evidence](docs/EVIDENCE.md) to review attributed assumptions and compare scenario-specific events separately from static predictions. The [pilot](docs/PILOT.md) tested specific approaches independently.
 
@@ -103,4 +103,4 @@ The foundation check validates reference data. The test suite exercises the [SYN
 
 ## Name and distribution
 
-The Greek *syndesmos* (σύνδεσμος) means [a bond that holds things together](https://www.billmounce.com/greek-dictionary/syndesmos). Keep development private until the release review. The project is independent of GitNexus. Its public license and distribution names remain open decisions.
+The Greek *syndesmos* (σύνδεσμος) means [a bond that holds things together](https://www.billmounce.com/greek-dictionary/syndesmos). See the [private preview assessment](docs/RELEASE.md) for installation results and release gates. The project is independent of GitNexus. Its public license and distribution names remain open decisions.

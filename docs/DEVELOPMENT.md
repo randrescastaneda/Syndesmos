@@ -2,15 +2,32 @@
 
 ## Install
 
-Python 3.11+ with SQLite runs the core. Use a trusted environment outside the indexed directories. The [Cloud guide](CODEX_CLOUD.md) describes offline installation. The following optional setup steps require network access only during installation.
+Start with the [installation and two-caller demo](../README.md#install-and-try-it). Python 3.11+ with SQLite runs the core. A source installation normally downloads build tools. The wheel installs offline. For editable development using preinstalled build tools, see the [Cloud guide](CODEX_CLOUD.md). Keep the environment trusted and outside the projects you plan to analyze.
 
-- For R install R 4.5.0 with `Rscript` on PATH. The parser runs in a temporary directory with `--vanilla`. It uses base R and never loads the indexed packages.
-- For Stata run `python -m pip install -e ".[stata]"` from the checkout. This installs the [pinned](../pyproject.toml) registry 0.6.0 and do2screen-py 1.1.0. No licensed runtime is used. The registry and tracer supply command metadata and variable provenance respectively.
-- Without an optional analyzer, check `projects[].missing` and diagnostics before interpreting empty results. An unavailable analyzer can yield `unavailable` on a query. Reindex after changing tooling.
+### Choose language support
+
+- Python works immediately. Run `syndesmos doctor` from the project directory to check the installation. The separate optional entries can be absent on a healthy core installation.
+- For R install base R with `Rscript` on PATH. Check `Rscript --version` in the same terminal. CI tests 4.5.0. The parser runs in a temporary directory with `--vanilla` and never loads the indexed packages.
+- For Stata, install Git and run `python -m pip install ".[stata]"` in the same virtual environment from the checkout. On Windows use `.\.venv\Scripts\python.exe` in place of `python`. With uv, use `uv tool install --force ".[stata]"` from the checkout. Initial setup fetches the [pinned](../pyproject.toml) registry 0.6.0 and do2screen-py 1.1.0 from GitHub. No licensed runtime is used. The registry and tracer supply command metadata and variable provenance respectively.
+- After changing tools, repeat the original index command. Check `projects[].missing` in JSON or read the coverage warnings in `status`. A missing analyzer can yield `unavailable` on a query.
+
+### Diagnose, upgrade or remove
+
+| Symptom | What to do |
+|---|---|
+| Command missing | Reactivate the virtual environment, or use its Python executable with `-I -m syndesmos demo`. Run `syndesmos --version` to confirm the selected install. |
+| No index here | Run `syndesmos index .` in a project. Use the same directory for queries. If you set `--db`, supply it every time. |
+| Stale results | Repeat your index command with the same project list. Fix any reported syntax error, then retry. |
+| Unexpected callers | Check `status --json` and narrow by language or project ID. Unresolved diagnostics signal limits on coverage. |
+| No client context | Run `syndesmos doctor --db PATH --home HOME` using the same interpreter and home as installation. Only an explicit `--home` inspects hook files. Configured means matching commands exist for all events. Check client trust separately. |
+
+For an upgrade in place, update the trusted checkout and run `python -m pip install --upgrade .` or repeat the Stata installation command. For uv use `uv tool install --force .`. Back up local databases first. If the database format is incompatible, keep the original and select a new path. There is no automatic migration of notes and run history to a new database.
+
+To remove the tool, stop watchers and [uninstall hooks](#codex-and-claude-code) before changing interpreters or removing the environment. Run `python -m pip uninstall syndesmos` in the same environment or `uv tool uninstall syndesmos`. This leaves databases in place. Use the path printed by `status` to identify the right one before deleting any private state.
 
 ## Create and query a workspace
 
-Use an explicit external database per group. The following examples use a temporary folder in a POSIX shell. In PowerShell assign a fresh directory under the system temporary folder to `$state`. The CLI creates missing database parents.
+For a single root the CLI defaults to `~/.syndesmos/<project-id>.sqlite`. The first root of an index command determines the default. Later commands use the current directory. For groups, choose an explicit external database per group. The following examples use a temporary folder in a POSIX shell. In PowerShell assign a fresh directory under the system temporary folder to `$state`. The CLI creates missing database parents.
 
 ```sh
 state=$(mktemp -d)
@@ -50,6 +67,7 @@ Install only for a trusted workspace. To try both clients without changing your 
 demo_home=$(mktemp -d)
 syndesmos install --client codex --home "$demo_home" --db "$db"
 syndesmos install --client claude --home "$demo_home" --db "$db"
+syndesmos doctor --home "$demo_home" --db "$db"
 export CODEX_HOME="$demo_home/.codex"
 export CLAUDE_CONFIG_DIR="$demo_home/.claude"
 ```

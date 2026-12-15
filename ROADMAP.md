@@ -16,7 +16,7 @@ The [workspace guide](docs/DEVELOPMENT.md) describes the private preview through
 | SYN-009 | **Complete** · Workflow notes and decision history | 007 | [Tests](tests/test_notes.py) cover attribution, conflicting revisions, evidence hashes and indirect dependencies. |
 | SYN-010 | **Complete** · Scenario-specific observations | 007 | [Tests](tests/test_runs.py) cover ordered Python, R and Stata events, CPI-present and CPI-absent scenarios, partial coverage, rejection of raw fields and historical snapshots. |
 | SYN-011 | **Complete** · Optional GitNexus comparison | 002 | [Six reference pairs](docs/GITNEXUS.md) yielded five native matches and six with optional candidates. Provider tests use synthetic output without Node. |
-| SYN-012 | Release assessment | 008–010 | Reproducible benchmark report, packaging and privacy checks, user decision on visibility |
+| SYN-012 | **Assessment complete** · Release readiness | 008–010 | [Installation checks, benchmark results and privacy review](docs/RELEASE.md). Keep private pending license, distribution and visibility decisions. |
 
 ## Delivery gates
 

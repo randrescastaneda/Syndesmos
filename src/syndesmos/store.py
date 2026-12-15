@@ -256,7 +256,7 @@ def run(
             validate(path, database)
             if any(parent in roots for parent in path.parents):
                 raise Failure("invalid_path", "Project roots must be disjoint")
-        database.parent.mkdir(parents=True, exist_ok=True)
+        database.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     elif not database.is_file():
         raise Failure("missing", "Run index first")
 

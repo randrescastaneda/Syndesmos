@@ -6,6 +6,66 @@ Syndesmos gives Codex and Claude Code a current, source-linked map of functions 
 
 **Stage · Private agent preview.** The [workspace guide](docs/DEVELOPMENT.md) covers Python, native R package analysis, Stata programs and ordered variable lineage, polling refresh, read-only MCP tools and opt-in hooks for both clients. See [decision and run evidence](docs/EVIDENCE.md) to review attributed assumptions and compare scenario-specific events separately from static predictions. The [pilot](docs/PILOT.md) tested specific approaches independently.
 
+## Install and try it
+
+Use **Python 3.11 or later** with SQLite. From a trusted copy of this repository, run these commands. The core needs no R, Stata, GitNexus, API key or background service.
+
+**macOS or Linux**
+
+```sh
+python3 -m venv .venv
+. .venv/bin/activate
+python -m pip install .
+syndesmos demo
+```
+
+**Windows PowerShell** (no activation script needed)
+
+```powershell
+py -3 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install .
+$syndesmos = (Resolve-Path .\.venv\Scripts\syndesmos.exe).Path
+& $syndesmos demo
+```
+
+The demo uses a temporary project, finds `report` and `baseline` calling `total`, then cleans up. Run `syndesmos doctor` to see which optional analyzers are available. In PowerShell use `& $syndesmos` in place of `syndesmos` in the examples below.
+
+**Already use uv?** Run `uv tool install .` from the checkout for a persistent isolated command. If the command is missing from PATH, run `uv tool update-shell` and reopen the terminal.
+
+**Installing offline?** Download and extract the private `syndesmos-wheel` artifact from a successful [Tests run](https://github.com/randrescastaneda/Syndesmos/actions/workflows/tests.yml) on a trusted revision. From the extracted folder, use the virtual environment steps above and replace `install .` with `install --no-index --find-links . syndesmos`. See the [workspace guide](docs/DEVELOPMENT.md) for R, Stata, updates and removal.
+
+## Map a project
+
+Change into a small project directory. To try the included example from this checkout, run the following commands.
+
+```sh
+cd examples/python
+syndesmos index .
+syndesmos callers total
+syndesmos status
+```
+
+Expect four definitions, three static call sites and these two possible callers.
+
+```text
+survey.py:13  report -> total
+survey.py:20  baseline -> total
+```
+
+Return to the checkout with `cd ../..`. The default database lives under `~/.syndesmos`. Its name depends on the absolute project directory. Run queries from that same directory, including after `index PATH`. The index command prints the database path. Use `--db PATH` on each command to select another database or work from anywhere. Keep databases outside the indexed directories and private, especially if you store notes or run histories.
+
+- After edits, repeat `syndesmos index .` to refresh a stale map. A failed parse leaves the previous snapshot intact.
+- For missing tools, run `syndesmos doctor`. For a list of commands use `syndesmos --help`. Add `--json` to obtain machine-readable results.
+- Only run Python from a trusted environment. Inside an unfamiliar project use the installed command with a trusted PATH and no project entries in PYTHONPATH, or `python -I -m syndesmos` from your trusted virtual environment. Isolated mode excludes the working directory and ignores PYTHONPATH.
+
+### Reading results
+
+JSON includes `schema_version`, `status`, `digest` and `diagnostics`. A stale digest identifies the stored snapshot. Errors without a snapshot result use null. Only `ok` exits zero. A known function can have an empty `callers` list. An unknown name returns `unknown`, and multiple definitions return `ambiguous` with candidate locations. Locations use relative paths and one-based lines.
+
+- Static sites indicate possible calls. The analyzer reads source without importing it. It resolves bare calls in top-level function bodies to definitions in the same file, including async functions. Each occurrence counts separately.
+- Check diagnostics for unresolved calls and unsupported scopes. The map excludes nested scopes, methods, comprehensions, decorators, defaults and import resolution. Dynamic dispatch and arbitrary rebinding remain outside its model. Counts of unresolved items include scope diagnostics. Results cover the selected subset only.
+- Select a small project. Each query scans eligible files. Use `--limit` and `--offset` to page through matches and diagnostics. Discovery skips hidden entries, symlinks, common build and environment directories, and conventional credential names such as `secrets.py` and `credentials.py`. Filename filters cannot identify arbitrary private data. Keep sensitive inputs out of the selected folder. The database holds paths, hashes, identifiers and locations without source bodies.
+
 ## What should an agent know before it edits?
 
 Suppose you ask it to change the way a survey adjusts for prices. The agent should be able to tell you which calculations use the adjustment, when a program skips it and what to test. Every answer should point back to a definition, a call site, a documented decision or a recorded run.
@@ -18,38 +78,9 @@ Suppose you ask it to change the way a survey adjusts for prices. The agent shou
 
 These examples describe the same idea in three languages. A shared concept alone does not establish that one program calls another.
 
-## Try the Python caller map
-
-Use Python 3.11+ with SQLite. From the checkout, activate a development environment with pip and setuptools (64+ with wheel support). The runtime uses only the standard library. These shell commands install from local build tools and keep the demo project and database in a temporary directory.
-
-```sh
-python -m pip install --no-index --no-build-isolation -e .
-demo=$(mktemp -d)
-mkdir "$demo/sample project"
-cp examples/python/survey.py "$demo/sample project/"
-db="$demo/state/map.sqlite"
-syndesmos index "$demo/sample project" --db "$db" --json
-syndesmos status --db "$db" --json
-syndesmos callers total --db "$db" --json
-```
-
-Expect four definitions and three static call sites. The two callers of `total` are `report` at line 13 and `baseline` at line 20. Use a writable database outside the selected projects. Choose a fresh path if an older development build created your index or if the CLI reports `incompatible`. SQLite may need to recover an interrupted transaction on the first query.
-
-Run `python -m syndesmos` only from a trusted directory. Python can import a local file such as `ast.py` before the CLI starts. Inside an unfamiliar project, use `python -I -m syndesmos` from a trusted virtual environment with Syndesmos installed. Isolated mode excludes the working directory and ignores `PYTHONPATH`.
-
-Change the copy and run `status` or `callers` again. Both rehash the selected paths and bytes and return `stale` until you repeat `index`. Each full rebuild replaces the snapshot in a single transaction after a second digest check. A parse failure reports the relative file and available line, leaving the previous snapshot intact.
-
-### Reading results
-
-JSON includes `schema_version`, `status`, `digest` and `diagnostics`. A stale digest identifies the stored snapshot. Errors without a snapshot result use null. Only `ok` exits zero. A known function can have an empty `callers` list. An unknown name returns `unknown`, and multiple definitions return `ambiguous` with candidate locations. Locations use relative paths and one-based lines.
-
-- Static sites indicate possible calls. The analyzer reads source without importing it. It resolves bare calls in top-level function bodies to definitions in the same file, including async functions. Each occurrence counts separately.
-- Check diagnostics for unresolved calls and unsupported scopes. The map excludes nested scopes, methods, comprehensions, decorators, defaults and import resolution. Dynamic dispatch and arbitrary rebinding remain outside its model. Counts of unresolved items include scope diagnostics. Results cover the selected subset only.
-- Select a small project. Each query scans eligible files. Use `--limit` and `--offset` to page through matches and diagnostics. Discovery skips hidden entries, symlinks, common build and environment directories, and conventional credential names such as `secrets.py` and `credentials.py`. Filename filters cannot identify arbitrary private data. Keep sensitive inputs out of the selected folder. The database holds paths, hashes, identifiers and locations without source bodies.
-
 ## Start development
 
-Read [AGENTS.md](AGENTS.md) and the [Codex Cloud guide](docs/CODEX_CLOUD.md). After the editable install, run both checks from the checkout.
+Read [AGENTS.md](AGENTS.md) and the [Codex Cloud guide](docs/CODEX_CLOUD.md). For development use `python -m pip install -e .` in the active environment, then run both checks from the checkout.
 
 ```sh
 python scripts/check_foundation.py

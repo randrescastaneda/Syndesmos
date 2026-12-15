@@ -3,35 +3,64 @@ import json
 import sqlite3
 import sys
 from functools import partial
+from importlib.metadata import version
 from pathlib import Path
 
 from .query import COMMANDS, query, schema
 from .sources import Failure
-from .store import SCHEMA_VERSION, run
+from .store import SCHEMA_VERSION, member_id, run
 
 
 class Parser(argparse.ArgumentParser):
     def error(self, message):
-        raise Failure("usage", "Invalid arguments. See syndesmos --help")
+        raise Failure("usage", f"Invalid arguments. See {self.prog} --help")
 
 
 def parse(argv):
-    parser = Parser(prog="syndesmos")
-    commands = parser.add_subparsers(required=True, dest="command")
-    for command in (
-        "index",
-        "import-run",
-        "note",
-        "review",
-        *COMMANDS,
-        "watch",
-        "mcp",
-        "hook",
-        "install",
-        "uninstall",
-    ):
-        sub = commands.add_parser(command, argument_default=argparse.SUPPRESS)
-        if command == "index":
+    parser = Parser(
+        prog="syndesmos",
+        description="Explore Python, R and Stata projects locally.",
+        epilog="Try syndesmos demo, then run syndesmos index . from a project directory.",
+    )
+    parser.add_argument(
+        "--version", action="version", version="%(prog)s " + version("syndesmos")
+    )
+    commands = parser.add_subparsers(required=True, dest="command", metavar="COMMAND")
+    descriptions = {
+        "demo": "Find two callers in a temporary Python example",
+        "doctor": "Check runtimes, workspace freshness and optional hook settings",
+        "index": "Build or refresh a map of a project directory",
+        "status": "Check freshness, counts and analyzer coverage",
+        "callers": "Find possible callers of a symbol",
+        "callees": "List calls and file drivers from a symbol",
+        "impact": "Follow incoming calls and file drivers",
+        "trace": "Trace a Stata variable using a manifest",
+        "explain": "Read workflow notes and evidence",
+        "note": "Propose a decision with supporting evidence",
+        "review": "Approve a draft by ID",
+        "import-run": "Import a normalized event summary",
+        "runs": "List recorded runs",
+        "events": "Read events for a run ID",
+        "watch": "Refresh the workspace until interrupted",
+        "mcp": "Serve read-only queries over stdio",
+        "install": "Add client hooks to an explicit home",
+        "uninstall": "Remove matching client hooks",
+        "hook": "Handle a client event on stdin",
+    }
+    for command, description in descriptions.items():
+        sub = commands.add_parser(
+            command,
+            help=description,
+            description=description,
+            argument_default=argparse.SUPPRESS,
+        )
+        if command == "doctor":
+            sub.add_argument(
+                "--home",
+                type=Path,
+                help="Inspect Codex and Claude hook settings under this home",
+            )
+        elif command == "index":
             sub.add_argument("root", type=Path)
             sub.add_argument("--project", type=Path, action="append", dest="projects")
         elif command == "import-run":
@@ -41,7 +70,9 @@ def parse(argv):
             sub.add_argument("--claim", required=True)
             sub.add_argument("--author", required=True)
             sub.add_argument("--author-type", choices=["human", "agent"])
-            sub.add_argument("--kind", choices=["decision", "assumption", "purpose", "workflow"])
+            sub.add_argument(
+                "--kind", choices=["decision", "assumption", "purpose", "workflow"]
+            )
             sub.add_argument("--evidence", action="append")
             sub.add_argument("--depends-on", action="append", type=int)
             sub.add_argument("--replaces", type=int)
@@ -58,19 +89,34 @@ def parse(argv):
             for field, spec in schema(command)["properties"].items():
                 flag = field if field == "name" else "--" + field.replace("_", "-")
                 sub.add_argument(flag, type=int if spec["type"] == "integer" else str)
-        sub.add_argument("--db", required=True, type=Path)
+        if command != "demo":
+            sub.add_argument(
+                "--db",
+                type=Path,
+                help="External SQLite path. Defaults to a per-directory map under ~/.syndesmos",
+            )
         if command != "mcp":
             sub.add_argument("--json", action="store_true")
     return vars(parser.parse_args(argv))
 
 
+def display(value):
+    # Paths and identifiers can contain terminal control characters.
+    return json.dumps(str(value))[1:-1] if not str(value).isprintable() else str(value)
+
+
 def main():
+    command = None
     result = {"schema_version": SCHEMA_VERSION, "digest": None, "diagnostics": []}
     try:
         args = parse(sys.argv[1:])
-        db = args.pop("db")
+        db = args.pop("db", None)
+        explicit = db is not None
         command = args.pop("command")
         as_json = args.pop("json", False)
+        if not explicit and command != "demo":
+            root = args.get("root", Path.cwd()).expanduser().resolve()
+            db = Path.home() / ".syndesmos" / (member_id(root) + ".sqlite")
         if command == "mcp":
             from .mcp import serve
 
@@ -85,7 +131,15 @@ def main():
 
             hook(db)
             return 0
-        if command in ("install", "uninstall"):
+        if command == "demo":
+            from .setup_checks import demo
+
+            result = demo()
+        elif command == "doctor":
+            from .setup_checks import doctor
+
+            result.update(doctor(db, explicit=explicit, **args))
+        elif command in ("install", "uninstall"):
             from .hooks import configure
 
             result.update(configure(db, install=command == "install", **args))
@@ -96,7 +150,9 @@ def main():
         elif command in ("note", "review"):
             from .notes import propose, review
 
-            result.update(run(db, write=partial(propose if command == "note" else review, **args)))
+            result.update(
+                run(db, write=partial(propose if command == "note" else review, **args))
+            )
         elif command == "index":
             result.update(run(db, **args))
         else:
@@ -104,14 +160,69 @@ def main():
     except Failure as error:
         result.update(status=error.status, diagnostics=[error.detail])
     except ValueError:
-        result.update(status="usage", diagnostics=[{"reason": "Check query arguments or bounds"}])
+        result.update(
+            status="usage", diagnostics=[{"reason": "Check query arguments or bounds"}]
+        )
     except (OSError, sqlite3.Error, RuntimeError):
-        result.update(status="error", diagnostics=[{"reason": "Check paths and database access"}])
+        result.update(
+            status="error", diagnostics=[{"reason": "Check paths and database access"}]
+        )
     except KeyboardInterrupt:
         return 130
 
     if "--json" in sys.argv:
         print(json.dumps(result, sort_keys=True))
+    elif command == "doctor" and "runtime" in result:
+        print("Workspace", result["workspace_check"])
+        for group in ("runtime", "optional", "hooks"):
+            for key, value in result.get(group, {}).items():
+                print(group, key, "-", display(value))
+        for item in result["diagnostics"][:5]:
+            print(display(item["reason"]))
+    elif command in ("callers", "demo") and result["status"] == "ok":
+        for item in result["callers"]:
+            prefix = f"[{item['project_id']}] " if len(result["projects"]) > 1 else ""
+            print(
+                prefix
+                + display(
+                    f"{item['file']}:{item['line']}  {item['caller']} -> {item['target']}"
+                )
+            )
+        if not result["callers"]:
+            print("No resolved callers")
+        if "next_offset" in result:
+            print("Continue with --offset", result["next_offset"])
+        if result["counts"]["unresolved"] or any(
+            p["missing"] for p in result["projects"]
+        ):
+            print("Coverage is incomplete. Check syndesmos status for diagnostics.")
+        if command == "demo":
+            print("Demo complete. Run syndesmos index . inside your own project.")
+    elif command in ("index", "status") and result["status"] == "ok":
+        print("Database", display(db.expanduser().resolve()))
+        print(", ".join(f"{value} {key}" for key, value in result["counts"].items()))
+        for project in result["projects"]:
+            print(
+                display(project["label"]),
+                "missing " + ", ".join(project["missing"])
+                if project["missing"]
+                else "ready",
+            )
+        for item in result["diagnostics"][:5]:
+            print(display(f"{item['file']}:{item['line'] or '?'}  {item['reason']}"))
+        if len(result["diagnostics"]) > 5 or "next_offset" in result:
+            print("Use status --json for details and pagination.")
+        if result.get("needs_review"):
+            print("Notes needing review", result["needs_review"])
+    elif command in ("install", "uninstall") and result["status"] == "ok":
+        print(
+            result["client"], "hooks", "updated" if result["changed"] else "unchanged"
+        )
+    elif result["status"] in ("stale", "missing"):
+        print(
+            result["status"],
+            "- Run syndesmos index . from the project root, or repeat your original index command.",
+        )
     else:
         print(result["status"], result["digest"] or "")
         for key in (
@@ -136,6 +247,4 @@ def main():
         ):
             if key in result and result[key] != []:
                 print(key, json.dumps(result[key], indent=2))
-        if result.get("callers") == []:
-            print("No resolved callers")
     return 0 if result["status"] == "ok" else 1

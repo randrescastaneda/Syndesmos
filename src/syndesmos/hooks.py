@@ -30,12 +30,12 @@ def command(database):
     return shlex.join(args)
 
 
-def configure(database, client, home, install):
+def configure(database, client, home, install, *, inspect=False):
     database = database.expanduser().resolve()
     path = home.expanduser().resolve() / SETTINGS[client]
     if path.is_symlink() or path.parent.is_symlink():
         raise Failure("invalid_path", "Refusing redirected client settings")
-    if install:
+    if install and not inspect:
         with connect(database) as db:
             for row in db.execute("SELECT root FROM members"):
                 if path.is_relative_to(Path(row[0])):
@@ -46,6 +46,7 @@ def configure(database, client, home, install):
         raise Failure("invalid_settings", "Expected a JSON object with a hooks object")
     hooks = config.get("hooks", {})
     entry = {"type": "command", "command": command(database), "timeout": 10}
+    matched = 0
     changed = False
     for event in EVENTS:
         groups = hooks.get(event, [])
@@ -71,6 +72,7 @@ def configure(database, client, home, install):
                 found |= ours
             if keep or not existing["hooks"]:
                 updated.append({**existing, "hooks": keep})
+        matched += found
         if install and not found:
             updated.append(group)
         if updated != groups:
@@ -79,6 +81,10 @@ def configure(database, client, home, install):
                 hooks[event] = updated
             else:
                 del hooks[event]
+    if inspect:
+        if not matched:
+            return "absent"
+        return "partial" if changed else "configured"
     if changed:
         if hooks:
             config["hooks"] = hooks

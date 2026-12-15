@@ -27,10 +27,14 @@ python -m unittest discover -s tests -v
 
 The [SYN-001 tests](../tests/test_cli.py) invoke the installed commands from outside the checkout. See the [README](../README.md) for a manual example and [first task](FIRST_TASK.md) for the acceptance criteria. No background service is needed. Check the [roadmap](../ROADMAP.md) before starting the next task.
 
+## Workspace preview
+
+Follow the [workspace guide](DEVELOPMENT.md) for R 4.5.0, the optional Stata dependencies and explicit refresh. CI runs the offline suite on three operating systems, an adapter job with the optional dependencies, and separate disposable client checks. Review skipped tests when running locally.
+
 ## Later tasks
 
-- Use separate tasks for independent adapters after SYN-002. Agree on the shared data contract before concurrent implementation. Integrate schema changes in one branch first.
-- Add a pinned R runtime for the R adapter and pinned registry and tracer dependencies for Stata analysis. Use a licensed local installation for actual Stata execution tests. Keep synthetic samples in this project.
+- Use the [shared contract](SYN-002.md) when adding adapters. Integrate schema changes in one branch first.
+- Keep the runtime, registry and tracer pins reproducible. Use a licensed local installation for actual Stata execution tests. Keep synthetic samples in this project.
 - Cloud tasks have isolated working files. Commit the evidence and instructions needed for the next task. Rebuild local indexes when a new environment lacks them.
 - Simulate hook event input and output in cloud tests. Verify actual prompt injection, trust review, watcher lifecycle and uninstall on local macOS and Windows in both clients.
 

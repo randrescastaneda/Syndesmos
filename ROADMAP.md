@@ -1,18 +1,18 @@
 # Roadmap
 
-The [SYN-001 caller map](docs/FIRST_TASK.md) is complete. Next up is SYN-002. These are backlog identifiers, independent of GitHub issue numbers. Each row is a reviewable change or a small sequence of related changes. Move a task to complete only with a reproducible check.
+The [workspace guide](docs/DEVELOPMENT.md) describes the private preview through SYN-008. SYN-009 and SYN-010 remain separate tasks. These are backlog identifiers, independent of GitHub issue numbers. Each row is a reviewable change or a small sequence of related changes. Move a task to complete only with a reproducible check.
 
 | ID | Work | Depends on | Evidence of completion |
 |---|---|---|---|
 | SYN-000 | Design and reference examples | — | Foundation check passes and the first task has explicit acceptance criteria |
 | SYN-001 | **Complete** · Python calls, persistence and fresh queries | 000 | [17 offline tests](tests/test_cli.py) passed with `python -m unittest discover -s tests -v` on Linux, Python 3.12.14 and SQLite 3.53.1. B01 matched lines 13, 16 and 20. Rebuilds matched fresh databases after edits, additions, renames and deletions. Parse and compile errors, forced writer exit and concurrent edits preserved the last snapshot. |
-| SYN-002 | Shared adapter contract and scoped identities | 001 | Multiple projects, same-name symbols and simultaneous worktrees stay separate |
-| SYN-003 | Native R package analysis | 002 | Namespaces and shorthand definitions work. Compare with the 53 pinned PIP sites |
-| SYN-004 | Stata command and program resolution | 002 | Literal calls, file drivers and unknown macros reported with locations |
-| SYN-005 | Stata lineage through do2screen-py and the registry | 004 | Ordered and unordered tests preserve distinct evidence and unresolved blocks |
-| SYN-006 | Refresh across sibling projects | 003, 005 | Watcher, startup reconciliation and metadata changes match a clean rebuild |
-| SYN-007 | Query service, CLI and read-only MCP | 006 | Caller, impact, trace and status responses agree across clients |
-| SYN-008 | Codex and Claude Code integration | 007 | Relevant context reaches both agents without explicit prompting. Setup and removal verified |
+| SYN-002 | **Complete** · Shared adapter contract and scoped identities | 001 | [Contract](docs/SYN-002.md) and [workspace tests](tests/test_workspace.py) cover actual Git worktrees, package collisions, stable snapshots and rollback. |
+| SYN-003 | **Complete** · Native R package analysis | 002 | [Synthetic tests](tests/test_r.py) and [pinned comparison](scripts/check_r_sites.py) with R 4.5.0 matched 53/53 sites, 45 pairs and 13 targets. |
+| SYN-004 | **Complete** · Stata command and program resolution | 002 | [Program tests](tests/test_stata.py) verify two literal file destinations, local program calls and unresolved macros against registry 0.6.0. |
+| SYN-005 | **Complete** · Stata lineage | 004 | [Lineage tests](tests/test_stata.py) verify the three external inputs, replacements, repeated includes and dataset boundaries with do2screen-py 1.1.0. |
+| SYN-006 | **Complete** · Refresh across sibling projects | 003, 005 | [Watcher test](tests/test_watch.py) reconciles startup edits, invalid syntax, additions and deletion with a fresh rebuild. Polling is explicit. |
+| SYN-007 | **Complete** · Query service, CLI and read-only MCP | 006 | [Query tests](tests/test_query.py) compare CLI and stdio results, cycle handling, pagination, stale detection and forbidden writes. |
+| SYN-008 | **Complete** · Codex and Claude Code integration | 007 | [Hook tests](tests/test_hooks.py) and [client checks](scripts/check_clients.py) cover disposable installation, prompt context, refresh and uninstall. Trust simulation uses a local model fixture. |
 | SYN-009 | Workflow notes and decision history | 007 | Reviewed notes retain attribution. Evidence changes trigger review |
 | SYN-010 | Scenario-specific observations | 007 | Import synthetic Python, R and Stata traces and retain order without raw data |
 | SYN-011 | Optional GitNexus comparison | 002 | Compare the same cases with and without enrichment. Native tests pass without it |

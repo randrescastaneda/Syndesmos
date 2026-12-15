@@ -236,10 +236,54 @@ def setup(args):
         args.action in ("upgrade", "repair") and receipt.read_bytes() != b"{}"
     ):
         report["clients"] = integrations(python, args)
-        report["next"] = (
-            "Restart the client. Ask Syndesmos to check workspace coverage."
-        )
+        report["next"] = "Restart the client to load the skill."
+        if any(report["clients"].values()):
+            report["next"] += " Ask Syndesmos to check workspace coverage."
     return report
+
+
+def display(report):
+    sys.stdout.reconfigure(errors="backslashreplace")
+    if "error" in report:
+        print("Setup stopped.", report["error"])
+        return
+    if "retained" in report:
+        print(
+            "Managed installation removed. Workspace data retained in",
+            report["retained"],
+        )
+        return
+    launcher = "py -3" if os.name == "nt" else "python3"
+    print(f"Python {report['python']} with SQLite {report['sqlite']}")
+    if "demo" not in report:
+        print("Optional tools on PATH")
+        for name, path in report["tools"].items():
+            print(" ", name, "-", path or "not found")
+        if not report["installed"]:
+            print(f"Ready to install. Run {launcher} -I scripts/setup_agent.py install")
+            return
+    print("Syndesmos executable", report["executable"])
+    if "demo" in report:
+        print("Demo passed. Found report and baseline calling total.")
+        optional = report["optional"]
+        if optional["r"].startswith("Install"):
+            print("For R support install R with Rscript on PATH.")
+        if not report["stata_requested"]:
+            print(
+                f"For Stata support run {launcher} -I scripts/setup_agent.py install --stata"
+            )
+    if "workspace" in report:
+        print(
+            f"Registered {report['workspace']} with {report['counts']['files']} files."
+        )
+    for target, maps in report.get("clients", {}).items():
+        print(
+            target,
+            "skill ready.",
+            "Managed workspaces " + ", ".join(maps) if maps else "",
+        )
+    if report.get("next"):
+        print(report["next"])
 
 
 def main():
@@ -280,8 +324,7 @@ def main():
     if args.json:
         print(json.dumps(result))
     else:
-        for key, value in result.items():
-            print(key, value)
+        display(result)
     return int(result["status"] != "ok")
 
 

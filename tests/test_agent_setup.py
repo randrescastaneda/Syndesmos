@@ -38,6 +38,17 @@ class Setup(unittest.TestCase):
         self.assertIn("sqlite", result)
         self.assertFalse((self.home / ".syndesmos").exists())
 
+    def test_readable_check(self):
+        result = subprocess.check_output(
+            [sys.executable, "-I", SCRIPT, "check"],
+            cwd=self.home,
+            env=dict(os.environ, HOME=str(self.home), USERPROFILE=str(self.home)),
+            text=True,
+        )
+        self.assertIn("Ready to install", result)
+        self.assertIn("scripts/setup_agent.py install", result)
+        self.assertNotIn("{", result)
+
     def test_unowned_runtime(self):
         runtime = self.home / ".syndesmos" / "agent"
         runtime.mkdir(parents=True)

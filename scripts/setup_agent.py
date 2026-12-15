@@ -26,6 +26,14 @@ def invoke(command, hint, timeout=120, cwd=ROOT):
 def isolated(python, env):
     if not python.is_file() or not (env / "pyvenv.cfg").is_file():
         return False
+    cfg = (env / "pyvenv.cfg").read_text(encoding="utf8").lower().splitlines()
+    flags = [
+        line.partition("=")[2].strip()
+        for line in cfg
+        if line.partition("=")[0].strip() == "include-system-site-packages"
+    ]
+    if flags != ["false"]:
+        return False
     try:
         invoke(
             [
@@ -35,7 +43,7 @@ def isolated(python, env):
                 "-c",
                 "import pip,sys,pathlib; sys.exit(sys.prefix == sys.base_prefix or "
                 "pathlib.Path(sys.prefix).resolve() != pathlib.Path(sys.argv[1]) or "
-                "sys.base_prefix in sys.path or not pathlib.Path(pip.__file__).resolve().is_relative_to(sys.prefix))",
+                "not pathlib.Path(pip.__file__).resolve().is_relative_to(sys.prefix))",
                 env,
             ],
             "Invalid environment",
@@ -79,22 +87,38 @@ def setup(args):
     app = base / "agent"
     marker = app / "owner"
     receipt = app / "clients.json"
+    extra = app / "stata"
     env = app / "venv"
     windows = os.name == "nt"
     bin_dir = env / ("Scripts" if windows else "bin")
     python = bin_dir / ("python.exe" if windows else "python")
     command = bin_dir / ("syndesmos.exe" if windows else "syndesmos")
-    for path in (app, marker, env, bin_dir, env / "pyvenv.cfg", receipt, command):
+    for path in (
+        app,
+        marker,
+        env,
+        bin_dir,
+        env / "pyvenv.cfg",
+        receipt,
+        command,
+        extra,
+    ):
         if path.is_symlink() or path.resolve() != path:
             raise ValueError(f"Refusing redirected installation path {path}")
     if app.exists() and (
         not marker.is_file() or marker.read_text(encoding="utf8") != MARKER
     ):
         raise ValueError("Refusing to change an unmanaged installation directory")
+    if app.exists() and not receipt.is_file():
+        raise ValueError(
+            f"Restore the missing installation record {receipt} before continuing"
+        )
     tools = {
         name: shutil.which(name) for name in ("git", "uv", "Rscript", "codex", "claude")
     }
     healthy = isolated(python, env)
+    if extra.exists() and (not extra.is_file() or extra.read_bytes() != b"stata"):
+        raise ValueError(f"Review unexpected file at {extra}")
     report = dict(
         status="ok",
         python=sys.version.split()[0],
@@ -103,34 +127,43 @@ def setup(args):
         venv=venv.__name__,
         tools=tools,
         executable=str(command),
-        installed=healthy and command.is_file(),
+        stata_requested=extra.exists(),
+        installed=healthy and command.is_file() and os.access(command, os.X_OK),
     )
     if args.action == "check":
         return report
     if args.action == "uninstall":
-        if receipt.exists():
+        if app.exists() and set(app.iterdir()) - {marker, receipt, env, extra}:
+            raise ValueError(f"Review extra files in {app} before removal")
+        if receipt.exists() and receipt.read_bytes() != b"{}":
             if not healthy:
                 raise ValueError("Run repair first to restore client management")
             integrations(python, args)
         if env.exists():
             shutil.rmtree(env)
         if app.exists():
+            receipt.unlink(missing_ok=True)
+            extra.unlink(missing_ok=True)
             if set(app.iterdir()) != {marker}:
                 raise ValueError(f"Review extra files left in {app}")
             marker.unlink()
             app.rmdir()
         report.update(installed=False, retained=str(base / "workspaces"))
         return report
+    stata = args.stata or extra.exists()
     if args.wheel:
         wheel = args.wheel.expanduser().resolve()
-        if not wheel.is_file() or not wheel.match("syndesmos-*.whl") or args.stata:
-            raise ValueError("Use a local Syndesmos core wheel without --stata")
-    if args.stata and not tools["git"]:
+        if not wheel.is_file() or not wheel.match("syndesmos-*.whl") or stata:
+            raise ValueError(
+                "Use a trusted core wheel only for installations without Stata"
+            )
+    if stata and not tools["git"]:
         raise ValueError("Install Git for Stata support or omit --stata")
     if not app.exists():
         base.mkdir(mode=0o700, exist_ok=True)
         app.mkdir(mode=0o700)
         marker.write_text(MARKER, encoding="utf8")
+        receipt.write_bytes(b"{}")
     if not healthy:
         if env.exists():
             shutil.rmtree(env)
@@ -149,7 +182,7 @@ def setup(args):
         source = (
             ["--no-index", "--no-deps", wheel]
             if args.wheel
-            else [".[stata]" if args.stata else "."]
+            else [".[stata]" if stata else "."]
         )
         invoke(
             [
@@ -171,11 +204,23 @@ def setup(args):
     with tempfile.TemporaryDirectory() as tmp:
         demo = json.loads(invoke([*cli, "demo", "--json"], hint, cwd=tmp))
         doctor = json.loads(invoke([*cli, "doctor", "--json"], hint, cwd=tmp))
-    if not command.is_file() or [row["caller"] for row in demo.get("callers", [])] != [
-        "report",
-        "baseline",
-    ]:
+    if (
+        not command.is_file()
+        or not os.access(command, os.X_OK)
+        or [row["caller"] for row in demo.get("callers", [])]
+        != [
+            "report",
+            "baseline",
+        ]
+    ):
         raise ValueError(hint)
+    if stata:
+        if doctor["optional"]["lineage"] != "1.1.0":
+            raise ValueError(
+                "Run repair --stata to restore the pinned Stata dependencies"
+            )
+        extra.write_bytes(b"stata")
+        report["stata_requested"] = True
     report.update(installed=True, demo="passed", optional=doctor["optional"])
     if args.project:
         paths = [path.expanduser().resolve() for path in args.project]
@@ -187,7 +232,9 @@ def setup(args):
             )
         )
         report.update(workspace=args.workspace, counts=data["counts"])
-    if args.client or receipt.exists():
+    if args.client or (
+        args.action in ("upgrade", "repair") and receipt.read_bytes() != b"{}"
+    ):
         report["clients"] = integrations(python, args)
         report["next"] = (
             "Restart the client. Ask Syndesmos to check workspace coverage."

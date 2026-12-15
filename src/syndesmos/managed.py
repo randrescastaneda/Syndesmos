@@ -16,6 +16,7 @@ def maintain(uninstall, client=None, workspace=None):
     receipt = Path.home().resolve() / ".syndesmos/agent/clients.json"
     before = original(receipt)
     records = json.loads(before) if before is not None else {}
+    previous = set(records)
     if client:
         for target in clients(client):
             record = records.setdefault(target, {"maps": []})
@@ -31,15 +32,17 @@ def maintain(uninstall, client=None, workspace=None):
         locations = [str(skill), str(path)]
         if record.setdefault("locations", locations) != locations:
             raise ValueError(f"Restore the original {target} settings location first")
-        existing = original(skill)
-        if existing is not None and existing != content:
-            if hashlib.sha256(existing).hexdigest() != record.get("digest"):
-                raise ValueError(
-                    f"Preserving modified skill at {skill}. Back it up and move it first"
-                )
-        if existing is None or "digest" in record:
-            changes.append((skill, existing, None if uninstall else content))
-            record["digest"] = hashlib.sha256(content).hexdigest()
+        if target not in previous or "digest" in record:
+            existing = original(skill)
+            if existing is not None and existing != content:
+                if hashlib.sha256(existing).hexdigest() != record.get("digest"):
+                    raise ValueError(
+                        f"Preserving modified skill at {skill}. Back it up and move it first"
+                    )
+            if existing is None or "digest" in record:
+                changes.append((skill, existing, None if uninstall else content))
+                # Keep the old digest until all skill updates have succeeded.
+                record.setdefault("digest", hashlib.sha256(content).hexdigest())
         if not record["maps"]:
             continue
         initial = updated = original(path)
@@ -68,10 +71,13 @@ def maintain(uninstall, client=None, workspace=None):
         changes.append((path, initial, updated))
     # Save ownership before writes so an interrupted install can be repaired.
     if not uninstall and records:
-        apply([(receipt, before, json.dumps(records, sort_keys=True).encode())])
+        pending = json.dumps(records, sort_keys=True).encode()
+        apply([(receipt, before, pending)])
+        for record in records.values():
+            if "digest" in record:
+                record["digest"] = hashlib.sha256(content).hexdigest()
+        changes.append((receipt, pending, json.dumps(records, sort_keys=True).encode()))
     apply(changes)
-    if uninstall:
-        apply([(receipt, before, None)])
     return {target: entry["maps"] for target, entry in records.items()}
 
 

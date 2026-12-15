@@ -16,11 +16,16 @@ def encoded(value):
 
 def package(database, workspace):
     check_interpreter()
-    with connect(database):
-        pass
     name = f"syndesmos-{workspace}"
     market = f"{name}-local"
-    root = Path.home().resolve() / ".syndesmos/plugins" / workspace
+    root = Path.home().resolve() / ".syndesmos/plugins" / name
+    with connect(database) as db:
+        for (member,) in db.execute("SELECT root FROM members"):
+            path = Path(member)
+            if root.is_relative_to(path) or path.is_relative_to(root):
+                raise Failure(
+                    "invalid_path", "Plugin files must be outside the workspace"
+                )
     source = "./plugins/" + name
     plugin = root / source
     description = f"Explore the {workspace} Syndesmos workspace with read-only tools"

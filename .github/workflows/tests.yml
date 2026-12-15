@@ -36,6 +36,7 @@ jobs:
       - name: Run offline tests
         shell: bash
         run: |
+          export SYNDESMOS_TEST_WHEEL="$(python -c 'import pathlib; print(next(pathlib.Path("dist").glob("*.whl")).resolve())')"
           if ! python -m unittest discover -s tests -v >test.log 2>&1; then
             cat test.log
             grep -E '^(FAIL:|ERROR:|[A-Za-z.]+Error:|[A-Za-z.]+Expired:)' test.log |

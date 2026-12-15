@@ -74,8 +74,22 @@ class Setup(unittest.TestCase):
         snapshot = db.read_bytes()
         skill = self.home / ".agents/skills/syndesmos/SKILL.md"
         content = skill.read_bytes()
+        receipt = state / "agent/clients.json"
+        records = receipt.read_bytes()
+        receipt.unlink()
+        self.setup_cli("uninstall", ok=False)
+        self.assertTrue(exe.is_file())
+        receipt.write_bytes(records)
         skill.unlink()
-        (state / "agent/venv/pyvenv.cfg").unlink()
+        self.setup_cli("install")
+        self.assertFalse(skill.exists())
+        if os.name != "nt":
+            exe.chmod(0o600)
+            self.assertFalse(self.setup_cli("check")["installed"])
+        cfg = state / "agent/venv/pyvenv.cfg"
+        cfg.write_text("include-system-site-packages = true", encoding="utf8")
+        self.assertFalse(self.setup_cli("check")["installed"])
+        cfg.unlink()
         self.assertFalse(self.setup_cli("check")["installed"])
         self.setup_cli("repair", *options)
         self.assertEqual(skill.read_bytes(), content)

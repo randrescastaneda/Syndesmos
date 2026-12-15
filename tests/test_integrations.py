@@ -147,3 +147,15 @@ class Integrations(unittest.TestCase):
         self.cli("register", "broken", folder, ok=False)
         self.assertEqual(self.cli("workspaces")["diagnostics"], [])
         self.assertIn("register", self.cli("workspaces")["messages"][0])
+
+    def test_plugin_boundaries(self):
+        base = self.home / ".syndesmos/plugins"
+        base.mkdir(parents=True)
+        self.cli("register", "conflict", base)
+        self.cli("plugin", "conflict", ok=False)
+        self.assertEqual(list(base.iterdir()), [])
+        project = self.home / "source"
+        project.mkdir()
+        self.cli("register", "con", project)
+        root = Path(self.cli("plugin", "con")["marketplace"])
+        self.assertNotEqual(root.name.lower(), "con")

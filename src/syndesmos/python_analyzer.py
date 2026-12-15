@@ -7,6 +7,7 @@ import symtable
 import warnings
 
 from .sources import Failure
+from .model import Definition, Reference
 
 VERSION = "python-ast/2"
 FUNCTIONS = (ast.FunctionDef, ast.AsyncFunctionDef)
@@ -15,7 +16,7 @@ FUNCTIONS = (ast.FunctionDef, ast.AsyncFunctionDef)
 @dataclass
 class Facts:
     definitions: list[tuple[str, int]] = field(default_factory=list)
-    calls: list[tuple[str, str, int]] = field(default_factory=list)
+    calls: list[tuple[str, int, str, int]] = field(default_factory=list)
     unresolved: list[tuple[str | None, int, str]] = field(default_factory=list)
 
 
@@ -67,6 +68,7 @@ class Body(ast.NodeVisitor):
         self.facts = facts
         self.names = names
         self.caller = function.name
+        self.start = function.lineno
         self.scope = scope
 
     def visit_TypeAlias(self, node):
@@ -96,7 +98,7 @@ class Body(ast.NodeVisitor):
             elif self.names[target] > 1 or symbol.is_assigned() or symbol.is_imported():
                 reason = "ambiguous definition"
             else:
-                self.facts.calls.append((self.caller, target, node.lineno))
+                self.facts.calls.append((self.caller, self.start, target, node.lineno))
                 reason = None
         if reason:
             self.facts.unresolved.append((self.caller, node.lineno, reason))
@@ -157,3 +159,17 @@ def extract(tree, module):
                 if isinstance(call, ast.Call):
                     facts.unresolved.append((None, call.lineno, "outside function body"))
     return facts
+
+
+def collect(files, result):
+    for file, data in files.items():
+        if not file.endswith(".py"):
+            continue
+        facts = analyze(file, data)
+        definitions = {(name, line): Definition("python", file, name, line)
+                       for name, line in facts.definitions}
+        result.definitions.extend(definitions.values())
+        for caller, start, target, line in facts.calls:
+            result.references.append(Reference(definitions[caller, start], target, line))
+        for caller, line, reason in facts.unresolved:
+            result.warn(file, line, reason, caller)

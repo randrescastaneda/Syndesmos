@@ -21,8 +21,11 @@ def parse(argv):
         sub = commands.add_parser(command)
         if command == "index":
             sub.add_argument("root", type=Path)
+            sub.add_argument("--project", type=Path, action="append", default=[], dest="projects")
         if command == "callers":
             sub.add_argument("name")
+            sub.add_argument("--project-id")
+            sub.add_argument("--language")
         sub.add_argument("--db", required=True, type=Path, dest="database")
         sub.add_argument("--json", action="store_true")
     return parser.parse_args(argv)
@@ -32,7 +35,8 @@ def main():
     result = {"schema_version": SCHEMA_VERSION, "digest": None, "diagnostics": []}
     try:
         args = parse(sys.argv[1:])
-        result.update(run(args.database, args.root, args.name))
+        del args.json
+        result.update(run(**vars(args)))
     except Failure as error:
         result.update(status=error.status, diagnostics=[error.detail])
     except (OSError, sqlite3.Error, RuntimeError, UnicodeError):

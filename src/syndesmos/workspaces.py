@@ -27,19 +27,24 @@ def named(name):
 
 
 def list_maps():
-    workspaces, messages = [], []
+    workspaces, messages, diagnostics = [], [], []
     for path in sorted(directory().glob("map-*.sqlite")):
         name = path.stem[4:]
         try:
-            with connect(named(name)) as db:
+            path = named(name)
+            if path.is_file() and path.stat().st_size == 0:
+                continue  # First registration rolled back before SQLite committed.
+            with connect(path) as db:
                 roots = sorted(row[0] for row in db.execute("SELECT root FROM members"))
         except (Failure, OSError, sqlite3.Error):
             messages.append(f"Cannot read {path}")
+            diagnostics.append(dict(reason=messages[-1]))
             continue
         workspaces.append(dict(name=name, roots=roots))
         messages.append(f"{name}  " + ", ".join(roots))
     return dict(
-        status="ok",
+        status="error" if diagnostics else "ok",
+        diagnostics=diagnostics,
         workspaces=workspaces,
         messages=messages or ["Try syndesmos register research ."],
     )

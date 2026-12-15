@@ -170,7 +170,7 @@ def display(value):
 
 
 def main():
-    command = None
+    command = workspace = None
     result = {"schema_version": SCHEMA_VERSION, "digest": None, "diagnostics": []}
     try:
         args = parse(sys.argv[1:])
@@ -255,6 +255,15 @@ def main():
     except KeyboardInterrupt:
         return 130
 
+    if workspace and result["status"] == "missing":
+        result["diagnostics"] = [
+            dict(
+                reason=f"Check syndesmos workspaces or run syndesmos register {workspace} PATH"
+            )
+        ]
+    status_hint = "syndesmos status" + (
+        " --workspace " + display(workspace) if workspace else ""
+    )
     if "--json" in sys.argv:
         print(json.dumps(result, sort_keys=True))
     elif "messages" in result:
@@ -291,7 +300,7 @@ def main():
         if result["counts"]["unresolved"] or any(
             p["missing"] for p in result["projects"]
         ):
-            print("Coverage is incomplete. Check syndesmos status for diagnostics.")
+            print(f"Coverage is incomplete. Check {status_hint} for diagnostics.")
         if command == "demo":
             print("Demo complete. Run syndesmos index . inside your own project.")
     elif (
@@ -337,21 +346,24 @@ def main():
             )
     elif result["status"] == "unknown":
         print(
-            "unknown - Check the exact name, project and language with syndesmos status."
+            f"unknown - Check the exact name, project and language with {status_hint}."
         )
     elif result["status"] == "unavailable":
-        if command == "install" and result["diagnostics"]:
+        if command in ("install", "connect", "plugin") and result["diagnostics"]:
             print("unavailable -", display(result["diagnostics"][0]["reason"]))
         else:
             print(
                 "unavailable - Run syndesmos doctor and check the optional analyzers."
             )
     elif result["status"] in ("stale", "missing") and workspace:
-        print(
-            result["status"],
-            "- Check syndesmos workspaces and run syndesmos refresh --workspace",
-            display(workspace),
-        )
+        print(result["status"])
+        for item in result["diagnostics"][:5]:
+            print(display(item["reason"]))
+        if result["status"] == "stale":
+            if command == "refresh":
+                print("Check registered project paths with syndesmos workspaces.")
+            else:
+                print("Run syndesmos refresh --workspace", display(workspace))
     elif result["status"] in ("stale", "missing"):
         print(
             result["status"],

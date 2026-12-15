@@ -123,3 +123,27 @@ class Integrations(unittest.TestCase):
         file.write_bytes(b"custom")
         self.cli("plugin", "research", ok=False)
         self.assertEqual(file.read_bytes(), b"custom")
+
+    def test_legacy_settings(self):
+        self.register()
+        legacy = self.home / ".claude/.config.json"
+        legacy.parent.mkdir()
+        legacy.write_bytes(b"{}")
+        self.cli("connect", "--workspace", "research", "--client", "claude")
+        self.assertIn("mcpServers", json.loads(legacy.read_bytes()))
+        self.assertFalse((self.home / ".claude.json").exists())
+
+    def test_bad_parent(self):
+        (self.home / ".claude").write_bytes(b"file")
+        self.cli("skill", "install", "--client", "both", ok=False)
+        self.assertFalse((self.home / ".agents").exists())
+
+    def test_missing_map(self):
+        failed = self.cli("refresh", "--workspace", "missing", ok=False)
+        self.assertIn("register", failed["diagnostics"][0]["reason"])
+        folder = self.home / "syntax"
+        folder.mkdir()
+        (folder / "bad.py").write_bytes(b"def bad(")
+        self.cli("register", "broken", folder, ok=False)
+        self.assertEqual(self.cli("workspaces")["diagnostics"], [])
+        self.assertIn("register", self.cli("workspaces")["messages"][0])

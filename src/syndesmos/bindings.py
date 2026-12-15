@@ -21,6 +21,9 @@ def server(database):
 def settings(target):
     if target == "codex":
         return client_dir(target) / "config.toml"
+    legacy = client_dir(target) / ".config.json"
+    if legacy.exists() or legacy.is_symlink():
+        return legacy
     if os.environ.get("CLAUDE_CONFIG_DIR"):
         return client_dir(target) / ".claude.json"
     return Path.home().resolve() / ".claude.json"

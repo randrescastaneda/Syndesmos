@@ -17,6 +17,10 @@ def clients(client):
 def original(path):
     if path.resolve() != path or path.is_symlink():
         raise Failure("invalid_path", f"Refusing redirected path {path}")
+    if any(parent.exists() and not parent.is_dir() for parent in path.parents):
+        raise Failure("invalid_path", f"Check parent directories for {path}")
+    if path.exists() and not path.is_file():
+        raise Failure("invalid_path", f"Expected a regular file at {path}")
     return path.read_bytes() if path.exists() else None
 
 

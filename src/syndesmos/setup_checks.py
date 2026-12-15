@@ -38,7 +38,7 @@ def doctor(database, *, explicit, home=None):
         "r": r or "Install R with Rscript on PATH",
         "stata": registry
         if registry == "0.6.0"
-        else 'Install the Stata extra from the checkout with python -m pip install ".[stata]"',
+        else 'Install or repair the Stata extra. Run python -m pip check and from the checkout python -m pip install ".[stata]"',
         "lineage": tracer
         if registry == "0.6.0" and tracer == "1.1.0"
         else "Install the Stata extra for registry 0.6.0 and do2screen-py 1.1.0",
@@ -65,7 +65,17 @@ def doctor(database, *, explicit, home=None):
                 results[client] = configure(
                     database, client, home, install=True, inspect=True
                 )
-            except (Failure, ValueError, OSError):
+            except Failure as exc:
+                results[client] = (
+                    "invalid" if exc.status != "unavailable" else exc.detail["reason"]
+                )
+                if result["status"] == "ok":
+                    result["status"] = (
+                        "invalid_settings"
+                        if exc.status != "unavailable"
+                        else "unavailable"
+                    )
+            except (ValueError, OSError):
                 results[client] = "invalid"
                 if result["status"] == "ok":
                     result["status"] = "invalid_settings"

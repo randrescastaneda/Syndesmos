@@ -61,8 +61,16 @@ def parse(argv):
                 help="Inspect Codex and Claude hook settings under this home",
             )
         elif command == "index":
-            sub.add_argument("root", type=Path)
-            sub.add_argument("--project", type=Path, action="append", dest="projects")
+            sub.add_argument(
+                "root", type=Path, help="Project directory. Use . for this directory"
+            )
+            sub.add_argument(
+                "--project",
+                type=Path,
+                action="append",
+                dest="projects",
+                help="Add a disjoint sibling directory. Repeat for each peer",
+            )
         elif command == "import-run":
             sub.add_argument("path", type=Path)
         elif command == "note":
@@ -88,7 +96,20 @@ def parse(argv):
         elif command in COMMANDS:
             for field, spec in schema(command)["properties"].items():
                 flag = field if field == "name" else "--" + field.replace("_", "-")
-                sub.add_argument(flag, type=int if spec["type"] == "integer" else str)
+                help_text = {
+                    "name": "Exact symbol, subject or run ID",
+                    "language": "python, r or stata",
+                    "project_id": "Project ID from status --json",
+                    "scenario": "Only include runs for this scenario",
+                    "offset": "Skip this many matches (default 0)",
+                    "limit": "Page size from 1 to 100 (default 50)",
+                    "depth": "Maximum distance from 1 to 8 (default 3)",
+                }
+                sub.add_argument(
+                    flag,
+                    type=int if spec["type"] == "integer" else str,
+                    help=help_text[field],
+                )
         if command != "demo":
             sub.add_argument(
                 "--db",
@@ -96,13 +117,19 @@ def parse(argv):
                 help="External SQLite path. Defaults to a per-directory map under ~/.syndesmos",
             )
         if command != "mcp":
-            sub.add_argument("--json", action="store_true")
-    return vars(parser.parse_args(argv))
+            sub.add_argument(
+                "--json", action="store_true", help="Print machine-readable JSON"
+            )
+    return vars(parser.parse_args(argv or ["--help"]))
 
 
 def display(value):
     # Paths and identifiers can contain terminal control characters.
-    return json.dumps(str(value))[1:-1] if not str(value).isprintable() else str(value)
+    text = str(value)
+    encoding = sys.stdout.encoding or "utf8"
+    if not text.isprintable():
+        return json.dumps(text)[1:-1]
+    return text.encode(encoding, "backslashreplace").decode(encoding)
 
 
 def main():
@@ -174,6 +201,8 @@ def main():
         print(json.dumps(result, sort_keys=True))
     elif command == "doctor" and "runtime" in result:
         print("Workspace", result["workspace_check"])
+        if "hooks" in result:
+            print("Checking hooks for this interpreter and database only.")
         for group in ("runtime", "optional", "hooks"):
             for key, value in result.get(group, {}).items():
                 print(group, key, "-", display(value))
@@ -181,7 +210,7 @@ def main():
             print(display(item["reason"]))
     elif command in ("callers", "demo") and result["status"] == "ok":
         for item in result["callers"]:
-            prefix = f"[{item['project_id']}] " if len(result["projects"]) > 1 else ""
+            prefix = f"[{item['project_id']}] " if "project_id" in item else ""
             print(
                 prefix
                 + display(
@@ -189,7 +218,11 @@ def main():
                 )
             )
         if not result["callers"]:
-            print("No resolved callers")
+            print(
+                "No more callers at this offset"
+                if args.get("offset")
+                else "No resolved callers"
+            )
         if "next_offset" in result:
             print("Continue with --offset", result["next_offset"])
         if result["counts"]["unresolved"] or any(
@@ -209,7 +242,8 @@ def main():
         )
         for project in result["projects"]:
             print(
-                display(project["label"]),
+                display(project["label"])
+                + (" [" + project["id"] + "]" if command == "status" else ""),
                 "missing " + ", ".join(project["missing"])
                 if project["missing"]
                 else "ready",
@@ -222,12 +256,28 @@ def main():
             print("Notes needing review", result["needs_review"])
     elif command in ("install", "uninstall") and result["status"] == "ok":
         print(
-            result["client"], "hooks", "updated" if result["changed"] else "unchanged"
+            result["client"],
+            "hooks",
+            "updated" if result["changed"] else "unchanged",
+            "for this interpreter and database",
         )
+        if result.get("other_hooks"):
+            print(
+                "Other Syndesmos hooks remain. Avoid overlapping workspaces to prevent duplicate context."
+            )
+    elif result["status"] == "unknown":
+        print(
+            "unknown - Check the exact name, project and language with syndesmos status."
+        )
+    elif result["status"] == "unavailable":
+        if command == "install" and result["diagnostics"]:
+            print("unavailable -", display(result["diagnostics"][0]["reason"]))
+        else:
+            print("unavailable - Run syndesmos doctor and check the optional analyzers.")
     elif result["status"] in ("stale", "missing"):
         print(
             result["status"],
-            "- Run syndesmos index . from the project root, or repeat your original index command.",
+            "- Run syndesmos index . from the project root, or repeat your original index command. Check --db if you selected a database.",
         )
     else:
         print(result["status"], result["digest"] or "")

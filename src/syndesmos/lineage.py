@@ -3,7 +3,7 @@
 import json
 import tempfile
 from graphlib import TopologicalSorter
-from importlib.metadata import PackageNotFoundError, version
+from importlib.metadata import version
 from pathlib import Path
 
 from .model import Definition, Reference
@@ -13,8 +13,11 @@ from .stata_analyzer import statements, unprefix
 
 def tracer_version():
     try:
-        return version("do2screen-py")
-    except PackageNotFoundError:
+        installed = version("do2screen-py")
+        if installed == "1.1.0":
+            from do2screen import trace_files  # noqa: F401 - check the optional runtime
+        return installed
+    except (ImportError, OSError):
         return None
 
 

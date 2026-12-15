@@ -6,7 +6,7 @@ Start with the [installation and two-caller demo](../README.md#install-and-try-i
 
 ### Choose language support
 
-- Python works immediately. Run `syndesmos doctor` from the project directory to check the installation. The separate optional entries can be absent on a healthy core installation.
+- Python works immediately. Run `syndesmos doctor` from the project directory to check the installation. The optional entries can be absent on a healthy core installation. If Stata is unexpectedly missing, run `python -m pip check` in the active environment and repeat the Stata install to repair missing dependencies.
 - For R install base R with `Rscript` on PATH. Check `Rscript --version` in the same terminal. CI tests 4.5.0. The parser runs in a temporary directory with `--vanilla` and never loads the indexed packages.
 - For Stata, install Git and run `python -m pip install ".[stata]"` in the same virtual environment from the checkout. On Windows use `.\.venv\Scripts\python.exe` in place of `python`. With uv, use `uv tool install --force ".[stata]"` from the checkout. Initial setup fetches the [pinned](../pyproject.toml) registry 0.6.0 and do2screen-py 1.1.0 from GitHub. No licensed runtime is used. The registry and tracer supply command metadata and variable provenance respectively.
 - After changing tools, repeat the original index command. Check `projects[].missing` in JSON or read the coverage warnings in `status`. A missing analyzer can yield `unavailable` on a query.
@@ -27,7 +27,7 @@ To remove the tool, stop watchers and [uninstall hooks](#codex-and-claude-code) 
 
 ## Create and query a workspace
 
-For a single root the CLI defaults to `~/.syndesmos/<project-id>.sqlite`. The first root of an index command determines the default. Later commands use the current directory. For groups, choose an explicit external database per group. The following examples use a temporary folder in a POSIX shell. In PowerShell assign a fresh directory under the system temporary folder to `$state`. The CLI creates missing database parents.
+For a single root the CLI defaults to `~/.syndesmos/<project-id>.sqlite`. The first root of an index command determines the default. Redirected default paths and databases missing the named project are rejected. Use an explicit external path for a custom location. Later commands use the current directory. For groups, choose an explicit external database per group. The following examples use a temporary folder in a POSIX shell. In PowerShell assign a fresh directory under the system temporary folder to `$state`. The CLI creates missing database parents.
 
 ```sh
 state=$(mktemp -d)
@@ -61,7 +61,7 @@ Start `syndesmos mcp --db "$db"` as a stdio server. In a client use the absolute
 
 ## Codex and Claude Code
 
-Install only for a trusted workspace. To try both clients without changing your own settings, use a disposable home and launch the clients with their respective configuration directory overrides in a separate shell.
+Install only for a trusted workspace. Use a virtual environment or uv. Hooks run under isolated Python, which excludes user-site installs. The installer checks that this interpreter can load the same copy of Syndesmos. Use one workspace per project for each client. Overlapping registrations can inject duplicate context. The doctor and uninstall commands match the selected database and interpreter only. To try both clients without changing your own settings, use a disposable home and launch the clients with their respective configuration directory overrides in a separate shell.
 
 ```sh
 demo_home=$(mktemp -d)

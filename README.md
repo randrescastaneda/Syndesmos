@@ -32,11 +32,13 @@ The demo uses a temporary project, finds `report` and `baseline` calling `total`
 
 **Already use uv?** Run `uv tool install .` from the checkout for a persistent isolated command. If the command is missing from PATH, run `uv tool update-shell` and reopen the terminal.
 
-**Installing offline?** Download and extract the private `syndesmos-wheel` artifact from a successful [Tests run](https://github.com/randrescastaneda/Syndesmos/actions/workflows/tests.yml) on a trusted revision. From the extracted folder, use the virtual environment steps above and replace `install .` with `install --no-index --find-links . syndesmos`. See the [workspace guide](docs/DEVELOPMENT.md) for R, Stata, updates and removal.
+**Installing offline?** Download and extract the private `syndesmos-wheel` artifact from a successful [Tests run](https://github.com/randrescastaneda/Syndesmos/actions/workflows/tests.yml) on a trusted revision. From the extracted folder, use the virtual environment steps above and replace `install .` with `install --no-index --find-links . syndesmos`. Keep the environment after installation. In a new terminal, reactivate it on macOS or Linux, or set `$syndesmos` to the full path of the executable on Windows. See the [workspace guide](docs/DEVELOPMENT.md) for R, Stata, updates and removal.
 
 ## Map a project
 
-Change into a small project directory. To try the included example from this checkout, run the following commands.
+For your own project, open a terminal in its directory, run `syndesmos index .` and then `syndesmos callers NAME` with an actual function name. Use `syndesmos status` to check coverage.
+
+The source checkout also includes a small example. The offline wheel includes the built-in demo only. From the checkout, run the following commands.
 
 ```sh
 cd examples/python

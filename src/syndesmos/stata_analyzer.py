@@ -1,7 +1,7 @@
 """Conservative, line-oriented Stata program and source-driver extraction."""
 
 import re
-from importlib.metadata import PackageNotFoundError, version
+from importlib.metadata import version
 from pathlib import PurePosixPath
 
 from .model import Definition, Reference
@@ -9,8 +9,11 @@ from .model import Definition, Reference
 
 def registry_version():
     try:
-        return version("stata-registry")
-    except PackageNotFoundError:
+        installed = version("stata-registry")
+        if installed == "0.6.0":
+            from stata_registry import is_command  # noqa: F401 - check the optional runtime
+        return installed
+    except (ImportError, OSError):
         return None
 
 

@@ -17,9 +17,9 @@ class FirstUse(unittest.TestCase):
         self.source = self.root / "sample.py"
         self.source.write_bytes(b"def total(): pass\ndef report(): total()\n")
 
-    def cli(self, *args, cwd=None, success=True):
+    def cli(self, *args, cwd=None, success=True, isolated=True):
         proc = subprocess.run(
-            [sys.executable, "-I", "-m", "syndesmos", *args],
+            [sys.executable, *(["-I"] if isolated else []), "-m", "syndesmos", *args],
             cwd=cwd or self.root,
             env=dict(os.environ, HOME=str(self.home), USERPROFILE=str(self.home)),
             capture_output=True,
@@ -72,7 +72,106 @@ class FirstUse(unittest.TestCase):
         self.assertEqual(info["hooks"], {"codex": "configured", "claude": "absent"})
         self.assertNotIn("hooks", json.loads(self.cli("doctor", "--db", db, "--json")))
         self.assertEqual(config.read_bytes(), before)
+        other = self.home / "different.sqlite"
+        output = self.cli(
+            "uninstall", "--home", self.home, "--client", "codex", "--db", other
+        )
+        self.assertIn("Other Syndesmos hooks remain", output)
+        self.assertEqual(config.read_bytes(), before)
         config.write_text("PRIVATE", encoding="utf8")
         error = self.cli("doctor", "--home", self.home, "--db", db, success=False)
         self.assertNotIn("PRIVATE", error)
         self.assertIn("invalid", error)
+
+    def test_default_database_cannot_be_swapped(self):
+        import shutil
+
+        from syndesmos.store import member_id
+
+        self.cli("index", ".")
+        peer = self.home / "peer"
+        peer.mkdir()
+        cache = self.home / ".syndesmos"
+        a = cache / (member_id(self.root) + ".sqlite")
+        b = cache / (member_id(peer) + ".sqlite")
+        shutil.copyfile(a, b)
+        for args in [
+            ("callers", "total"),
+            ("doctor",),
+            (
+                "note",
+                "total",
+                "--claim",
+                "incorrect",
+                "--author",
+                "test",
+                "--evidence",
+                "sample.py",
+            ),
+            ("install", "--client", "codex", "--home", self.home),
+        ]:
+            data = json.loads(self.cli(*args, "--json", cwd=peer, success=False))
+            self.assertEqual(data["status"], "root_mismatch")
+            self.assertNotIn("sample.py", str(data))
+        self.assertFalse((self.home / ".codex").exists())
+        self.assertIn("report", self.cli("callers", "total", "--db", a, cwd=peer))
+
+    def test_default_database_cannot_be_redirected(self):
+        cache = self.home / ".syndesmos"
+        target = self.home / "public"
+        target.mkdir()
+        try:
+            cache.symlink_to(target, target_is_directory=True)
+        except OSError:
+            self.skipTest("symlink creation unavailable")
+        self.assertIn("invalid_path", self.cli("index", ".", success=False))
+        self.assertEqual(list(target.iterdir()), [])
+
+    def test_paged_output_and_getting_started(self):
+        self.assertIn("syndesmos demo", self.cli())
+        peer = self.home / "peer"
+        peer.mkdir()
+        self.cli("index", ".", "--project", peer)
+        project = next(
+            p
+            for p in json.loads(self.cli("status", "--json"))["projects"]
+            if p["label"] == self.root.name
+        )
+        self.assertIn(project["id"], self.cli("status"))
+        self.assertIn(project["id"], self.cli("callers", "total", "--limit", "1"))
+        self.assertIn("offset", self.cli("callers", "total", "--offset", "1"))
+        self.assertIn("unknown", self.cli("callers", "none", success=False))
+
+    def test_install_errors_have_specific_guidance(self):
+        args = ("--client", "codex", "--home", self.home)
+        self.assertIn("syndesmos index", self.cli("install", *args, success=False))
+        self.cli("index", ".")
+        settings = self.home / ".codex/hooks.json"
+        settings.parent.mkdir()
+        settings.write_bytes(b"PRIVATE")
+        for action in ("install", "uninstall"):
+            error = self.cli(action, *args, success=False)
+            self.assertIn("invalid_settings", error)
+            self.assertNotIn("PRIVATE", error)
+            self.assertEqual(settings.read_bytes(), b"PRIVATE")
+
+    def test_unicode_paths_with_limited_console_encoding(self):
+        from unittest.mock import patch
+
+        self.source.rename(self.root / "数据.py")
+        with patch.dict(os.environ, PYTHONIOENCODING="ascii"):
+            self.cli("index", ".", isolated=False)
+            self.assertIn("report", self.cli("callers", "total", isolated=False))
+
+    def test_hook_install_checks_isolated_interpreter(self):
+        from unittest.mock import patch
+
+        from syndesmos import hooks, store
+        from syndesmos.sources import Failure
+
+        db = self.home / "test.db"
+        store.run(db, self.root)
+        with patch("syndesmos.hooks.sys.executable", str(self.home / "missing")):
+            with self.assertRaisesRegex(Failure, "virtual environment"):
+                hooks.configure(db, "claude", self.home, True)
+            self.assertFalse((self.home / ".claude").exists())

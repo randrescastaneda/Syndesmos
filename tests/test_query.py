@@ -82,3 +82,32 @@ class QueryTests(unittest.TestCase):
         from syndesmos.query import query
 
         self.assertTrue(query(self.db.parent / "missing", "status", offset=2)["diagnostics"])
+
+    def test_diagnostics_stay_bounded_on_late_pages_and_unknown_names(self):
+        from syndesmos.query import query
+
+        self.file.write_text("def f():\n" + "    missing()\n" * 120, encoding="utf8")
+        original = store.run(self.db, self.file.parent)["diagnostics"]
+        self.assertEqual(len(original), 120)
+        late = query(self.db, "status", offset=110, limit=6)
+        self.assertEqual(late["diagnostics"], original[110:116])
+        self.assertEqual(late["next_offset"], 116)
+        unknown = query(self.db, "callers", name="absent", limit=2, offset=10)
+        self.assertEqual(unknown["status"], "unknown")
+        self.assertEqual(unknown["diagnostics"], original[:2])
+        self.assertIn("more_context", unknown)
+
+    def test_next_offset_respects_the_schema_ceiling(self):
+        from unittest.mock import patch
+
+        from syndesmos.query import FIELDS, query
+
+        self.file.write_text("def f():\n" + "    missing()\n" * 8, encoding="utf8")
+        store.run(self.db, self.file.parent)
+        with patch.dict(FIELDS["offset"], maximum=4):
+            page = query(self.db, "status", limit=2, offset=2)
+            self.assertEqual(page["next_offset"], 4)
+            end = query(self.db, "status", limit=2, offset=4)
+            self.assertNotIn("next_offset", end)
+            self.assertTrue(end["truncated"])
+            self.assertIn("offset", end["more_context"])

@@ -4,9 +4,11 @@
 
 Syndesmos gives Codex and Claude Code a current, source-linked map of functions and selected data transformations across Python, R and Stata projects. A folder of scripts is enough.
 
-**Stage · Private agent preview.** The [workspace guide](docs/DEVELOPMENT.md) covers Python, native R package analysis, Stata programs and ordered variable lineage, polling refresh, read-only MCP tools and opt-in hooks for both clients. See [decision and run evidence](docs/EVIDENCE.md) to review attributed assumptions and compare scenario-specific events separately from static predictions. The [pilot](docs/PILOT.md) tested specific approaches independently.
+**Stage · Private agent preview.** The [workspace guide](docs/DEVELOPMENT.md) covers Python, native R package analysis, Stata programs and ordered variable lineage, polling refresh, read-only MCP tools and opt-in hooks for both clients. See [decision and run evidence](docs/EVIDENCE.md) to review attributed assumptions and compare scenario-specific events separately from static predictions. See the [private pilot](docs/PRIVATE_PILOT.md) for results on four pinned projects.
 
 ## Install and try it
+
+**First time?** Follow the [step-by-step installation and test guide](docs/GETTING_STARTED.md) for Windows, macOS or Linux. It starts with a ZIP download and includes expected results for Python, R and Stata.
 
 Use **Python 3.11 or later** with SQLite. From a trusted copy of this repository, run these commands. The core needs no R, Stata, GitNexus, API key or background service.
 

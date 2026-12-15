@@ -269,6 +269,7 @@ def run(
     write=None,
     direction="callers",
     depth=3,
+    diagnostic_page=(-1, 0),
 ):
     database, expected = database_path(database)
     building = root is not None
@@ -321,7 +322,8 @@ def run(
         diagnostics = rows(
             db,
             """SELECT member AS project_id, file, line, caller, reason
-            FROM unresolved ORDER BY file, line, caller, reason, member""",
+            FROM unresolved ORDER BY file, line, caller, reason, member LIMIT ? OFFSET ?""",
+            *diagnostic_page,
         )
         counts = {
             table: db.execute(f"SELECT count(*) FROM {table}").fetchone()[0]

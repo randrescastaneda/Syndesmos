@@ -58,12 +58,15 @@ def query(db, command, **arguments):
         arguments["trace"] = arguments.pop("name")
     result = dict(schema_version=SCHEMA_VERSION, digest=None, diagnostics=[])
     try:
-        result.update(run(db, direction=command, **arguments))
+        # Only status pages through diagnostics. Other tools need the first page for
+        # context, even on a later page of matches. Fetch one extra row to detect more.
+        page = (limit + 1, offset if command == "status" else 0)
+        result.update(run(db, direction=command, diagnostic_page=page, **arguments))
     except Failure as exc:
         result.update(status=exc.status, diagnostics=[exc.detail])
     except (OSError, sqlite3.Error, RuntimeError, UnicodeError):
         result.update(status="error", diagnostics=[{"reason": "Cannot read workspace"}])
-    if result["status"] not in ("ok", "ambiguous"):
+    if "counts" not in result:
         return result
     for key in (
         "runs",
@@ -81,13 +84,20 @@ def query(db, command, **arguments):
         if key not in result:
             continue
         values = result[key]
-        start = offset if key not in ("diagnostics", "projects") or command == "status" else 0
+        pageable = key not in ("diagnostics", "projects") or command == "status"
+        start = offset if pageable and key != "diagnostics" else 0
         if len(values) > start + limit:
-            if start == offset and (key not in ("diagnostics", "projects") or command == "status"):
+            if pageable:
                 result["next_offset"] = offset + limit
             else:
                 result["more_context"] = (
                     "Use status with --offset to page through diagnostics and projects"
                 )
         result[key] = values[start : start + limit]
+    if result.get("next_offset", 0) > FIELDS["offset"]["maximum"]:
+        del result["next_offset"]
+        result["truncated"] = True
+        result["more_context"] = (
+            "Reached the offset limit. Narrow the query or index a smaller workspace."
+        )
     return result

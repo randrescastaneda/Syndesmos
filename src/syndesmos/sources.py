@@ -53,7 +53,7 @@ def sources(root):
         for name in sorted(files):
             if not allowed(name):
                 continue
-            if not (name.endswith(".py") or name.lower().endswith(".r")
+            if not (name.endswith(".py") or name.lower().endswith((".r", ".do", ".ado"))
                     or name in {"NAMESPACE", "DESCRIPTION"}):
                 continue
             path = base / name

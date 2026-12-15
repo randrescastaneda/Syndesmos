@@ -1,0 +1,86 @@
+"""Conservative, line-oriented Stata program and source-driver extraction."""
+
+from importlib.metadata import PackageNotFoundError, version
+from pathlib import PurePosixPath
+import re
+
+from .model import Definition, Reference
+
+
+def registry_version():
+    try:
+        return version("stata-registry")
+    except PackageNotFoundError:
+        return None
+
+
+def collect(files, result):
+    sources = {p: b for p, b in files.items() if p.lower().endswith((".ado", ".do"))}
+    if not sources:
+        return
+    if registry_version() != "0.6.0":
+        result.missing.add("stata")
+        result.warn(min(sources), None, "requires stata-registry 0.6.0")
+        return
+    import stata_registry as registry
+
+    for path, data in sources.items():
+        script = Definition("stata", path, path, 1, "file")
+        result.definitions.append(script)
+        owner = script
+        block = False
+        for number, raw in enumerate(data.decode("utf8", "replace").splitlines(), 1):
+            line = raw.strip()
+            if block:
+                block = "*/" not in line
+                continue
+            if line.startswith("/*"):
+                block = "*/" not in line
+                continue
+            if not line or line.startswith(("*", "//")):
+                continue
+            if "///" in line or "/*" in line or line.startswith("#"):
+                result.warn(path, number, "unsupported Stata continuation or directive")
+                continue
+            words = line.split()
+            while words and registry.is_prefix(words[0].rstrip(":")):
+                words.pop(0)
+            if not words:
+                continue
+            first = words.pop(0)
+            if not re.fullmatch(r"[A-Za-z_]\w*", first):
+                result.warn(path, number, "dynamic or unsupported command", owner.name)
+                continue
+            if not registry.is_command(first):
+                result.references.append(Reference(owner, first, number, scope="project",
+                                                   target_kind="program"))
+                continue
+            command = registry.canonical_command(first)
+            if command == "program" and words:
+                if words[0] in ("define", "def"):
+                    words.pop(0)
+                if words and words[0] not in {"drop", "list", "dir"}:
+                    name = words[0].rstrip(",")
+                    if re.fullmatch(r"[A-Za-z_]\w*", name):
+                        owner = Definition("stata", path, name, number, "program")
+                        result.definitions.append(owner)
+                    else:
+                        result.warn(path, number, "dynamic program name")
+            elif command == "end":
+                owner = script
+            elif registry.is_include(command):
+                match = re.match(r'(?:"([^"]+)"|([^\s,]+))', " ".join(words))
+                literal = (match[1] or match[2]).replace("\\", "/") if match else ""
+                target = PurePosixPath(literal)
+                if not literal or re.search(r"[$\x60:]", literal) or target.is_absolute() or ".." in target.parts:
+                    result.warn(path, number, "dynamic or external source driver", owner.name)
+                    continue
+                if not target.suffix:
+                    target = target.with_suffix(".do")
+                local = PurePosixPath(path).parent / target
+                if str(target) not in sources and str(local) in sources:
+                    target = local
+                result.references.append(Reference(owner, str(target), number, "EXECUTES_FILE",
+                                                   scope="project", target_kind="file"))
+        if owner != script:
+            result.warn(path, owner.line, "unterminated program")

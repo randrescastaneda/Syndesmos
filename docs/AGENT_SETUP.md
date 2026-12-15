@@ -1,32 +1,97 @@
-# Set up Syndesmos with a coding agent
+# Install Syndesmos with a coding agent
 
-Open a trusted checkout or extracted ZIP in a local coding agent with terminal access. A cloud session installs only on that cloud machine. Paste this request.
+Paste the prompt below into **local Codex or Claude Code** with terminal access. Start in any folder. The agent downloads the source, installs the engine, adds the skill and connects the sample through a read-only MCP server. You can also use another coding agent for the CLI alone.
 
-> From the Syndesmos root, run `python3 -I scripts/setup_agent.py check --json` (on Windows use `py -3`). If Python 3.11+ and SQLite are available, run the same command with `install` in place of `check`. Report the executable, demo result and optional analyzer availability. Leave PATH, projects, hooks and client settings alone.
+The private preview requires GitHub access to [randrescastaneda/Syndesmos](https://github.com/randrescastaneda/Syndesmos). Sign in through GitHub if prompted. A cloud session installs on the cloud machine. Close other client sessions that may write settings. The MCP server is user-scoped and results can reach your agent's provider.
 
-## Try it with your agent
+## Copy this prompt
 
-For a complete first test, choose **one** client. Close other sessions that might write its settings. From the Syndesmos folder run this command for Codex on macOS or Linux.
+<!-- install-prompt -->
+```text
+Install Syndesmos locally from https://github.com/randrescastaneda/Syndesmos
+using my GitHub access. Handle the download and setup. Never request tokens in chat.
+Use the latest stable GitHub Release unless I specify an exact tag.
+Only for the default request, if GitHub confirms no published releases, use commit
+896f2924afb90f4bcf8f1e3771693fcf03730957. Stop on access errors or missing tags.
+Resolve the version to a commit. Download its GitHub ZIP, check the ZIP comment
+matches that commit and extract safely to a new folder under ~/.syndesmos/sources.
+From the extracted root use Python 3.11+ with -I to run scripts/setup_agent.py check --json.
+If already installed, report the version and stop. Otherwise run with the same Python and -I
+scripts/setup_agent.py install --workspace survey --project examples/python --json
+Add --client codex in Codex or --client claude in Claude Code. Configure only this client.
+Leave my projects, PATH, hooks and trust settings alone.
+Use the returned executable to run callers total --workspace survey.
+Verify report at survey.py:13 and baseline at survey.py:20.
+Report version, commit, paths, test results and any restart or trust step.
+```
+
+**For a specific version**, add `Use exact tag vX.Y.Z. Stop if it is unavailable.` Substitute a real tag from [GitHub Releases](https://github.com/randrescastaneda/Syndesmos/releases). The preview commit is only for the default request before the first release. It is a tested snapshot from PR #6.
+
+**For the engine alone**, add “Omit the client, workspace and project options. Verify with the built-in demo and leave client settings untouched.”
+
+## After installation
+
+Restart the client and review its trust prompts. Ask “Use the syndesmos skill and the survey workspace. Check status, then find callers of total with file and line.” Expect **report** at `survey.py:13` and **baseline** at `survey.py:20`. If tools are missing, check `codex mcp get syndesmos-survey` or `claude mcp get syndesmos-survey` and confirm the client home and folder trust.
+
+Keep the source folder. It contains the maintenance script and the files backing the sample. The managed executable lives separately under `~/.syndesmos/agent`. To add your own project later, follow [Register projects once](#register-projects-once). Choose a new workspace name.
+
+## How an agent retrieves a private ZIP
+
+A GitHub connector with file download access or an authenticated GitHub CLI can do this. No Git checkout is required. Here is the equivalent CLI procedure for an agent using `gh`.
+
+1. Confirm repository access with `gh repo view randrescastaneda/Syndesmos`. If needed, let the user sign in via the official GitHub flow. Keep credentials out of commands, URLs and chat.
+2. For the default request, read GitHub's designated latest stable release with `gh api repos/randrescastaneda/Syndesmos/releases/latest --jq .tag_name`. If GitHub returns 404, check `gh api --paginate repos/randrescastaneda/Syndesmos/releases`. Use the preview commit only after a successful listing with no published releases. If only prereleases exist, request an explicit tag. Stop on other errors.
+3. For a release or an explicit tag, resolve the tag through `gh api repos/randrescastaneda/Syndesmos/commits/refs/tags/TAG --jq .sha` using the exact tag with URL encoding as needed. Check that its tag reference exists with `gh api repos/randrescastaneda/Syndesmos/git/ref/tags/TAG`. Never fall back from a specific version.
+4. Download by the full 40-character commit ID. Use a binary-safe stream, especially in Windows PowerShell. The following Python snippet runs with Python 3.11+ in isolated mode. Save it as `fetch.py` in a temporary directory and run `python3 -I fetch.py COMMIT_ID` with the resolved commit or preview ID. On Windows use `py -3`. It prints the directory to use for setup.
+
+```python
+import io
+import re
+import subprocess
+import sys
+import tempfile
+import zipfile
+from pathlib import Path
+
+sha = sys.argv[1]
+if not re.fullmatch("[0-9a-f]{40}", sha):
+    raise ValueError("Expected a full GitHub commit ID")
+repo = "repos/randrescastaneda/Syndesmos"
+data = subprocess.check_output(["gh", "api", "--hostname", "github.com", f"{repo}/zipball/{sha}"], timeout=120)
+with zipfile.ZipFile(io.BytesIO(data)) as archive:
+    if archive.comment != sha.encode("ascii"):
+        raise ValueError("GitHub archive does not match the selected commit")
+    base = Path.home().resolve() / ".syndesmos" / "sources"
+    if base.resolve() != base:
+        raise ValueError("Refusing a redirected source directory")
+    base.mkdir(mode=0o700, parents=True, exist_ok=True)
+    dest = Path(tempfile.mkdtemp(prefix=sha[:12] + "-", dir=base))
+    for entry in archive.infolist():
+        path = dest / entry.filename
+        if not path.resolve().is_relative_to(dest) or ".." in path.parts:
+            raise ValueError("Unexpected archive path")
+    archive.extractall(dest)
+    (root,) = dest.iterdir()
+    if not (root / "scripts/setup_agent.py").is_file():
+        raise ValueError("This version lacks the agent installer")
+    print(root)
+```
+
+The ZIP comment checks which revision GitHub supplied. Authentication and the official GitHub HTTPS endpoint establish the source. A ZIP comment alone cannot authenticate an archive from a third party. For an existing installation compare `--version` on the returned executable with the selected `pyproject.toml`. Use the [maintenance procedure](#upgrade-repair-or-uninstall) for an intentional version change. Leave existing sample paths in place.
+
+## Manual setup from a local copy
+
+If you already have a trusted copy, open its root and use the command for your platform. These commands configure Codex and the bundled sample. Replace `codex` with `claude` for Claude Code or `both` for both clients.
 
 ```sh
 python3 -I scripts/setup_agent.py install --client codex --workspace survey --project examples/python
 ```
 
-For Windows PowerShell use the same options with the Windows Python launcher.
-
 ```powershell
 py -3 -I scripts/setup_agent.py install --client codex --workspace survey --project examples/python
 ```
 
-Replace `codex` with `claude` for Claude Code, or `both` to configure both. The command installs the skill, registers only the bundled Python sample and adds a user-level read-only MCP server. It leaves hooks, watchers and trust decisions alone. Results can reach your agent's model provider. Use only projects you are authorized to share in this way.
-
-Restart your client, review its trust prompts and ask this question.
-
-> Use the syndesmos skill and the survey workspace. Check status, then find the callers of total. Give the file and line for each.
-
-Expect **report** at `survey.py:13` and **baseline** at `survey.py:20`. If your agent cannot find the tools, run `codex mcp get syndesmos-survey` or `claude mcp get syndesmos-survey`. Check the client home, folder trust and whether the client needs restarting.
-
-For your own project, use a new workspace name, replace the sample path with the quoted folder and repeat `--project` for each sibling. Omit the project flag for a previously registered name. Use `--client` alone for skill guidance without connecting a project.
+Replace the sample path with a quoted project path and use a new name for your own workspace. Repeat `--project` for each sibling. Omit the project flag for a previously registered name. Use `--client` alone for skill guidance without connecting a project.
 
 ## Where it lives
 
@@ -36,12 +101,12 @@ The source install may download build tools. For a disconnected machine, supply 
 
 ## Upgrade, repair or uninstall
 
-Close the clients and run from a trusted checkout. On Windows substitute `py -3` for `python3`.
+Close the clients and run from the source folder the agent kept. For an upgrade, ask the agent to download the desired version to a fresh folder using the same GitHub checks and run the upgrade command there. On Windows substitute `py -3` for `python3`.
 
 | Goal | Command |
 |---|---|
 | Inspect the environment | `python3 -I scripts/setup_agent.py check` |
-| Install code from an updated checkout | `python3 -I scripts/setup_agent.py upgrade` |
+| Install code from a new version | `python3 -I scripts/setup_agent.py upgrade` |
 | Reinstall and restore missing managed files | `python3 -I scripts/setup_agent.py repair` |
 | Remove managed client entries, skill and Python environment | `python3 -I scripts/setup_agent.py uninstall` |
 

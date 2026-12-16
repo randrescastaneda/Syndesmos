@@ -1,4 +1,4 @@
-"""Resolve direct calls only inside top-level Python function bodies."""
+"""Extract syntax once, then link within the selected Python project."""
 
 import ast
 import symtable
@@ -8,27 +8,38 @@ from dataclasses import dataclass, field
 
 from .model import Definition, Reference
 from .sources import Failure
+from .search import summary
 
-VERSION = "python-ast/2"
+VERSION = "python-ast/8"
 FUNCTIONS = (ast.FunctionDef, ast.AsyncFunctionDef)
 
 
 @dataclass
 class Facts:
-    definitions: list[tuple[str, int]] = field(default_factory=list)
-    calls: list[tuple[str, int, str, int]] = field(default_factory=list)
-    unresolved: list[tuple[str | None, int, str]] = field(default_factory=list)
+    definitions: list = field(default_factory=list)
+    calls: list = field(default_factory=list)
+    unresolved: list = field(default_factory=list)
+    imports: dict = field(default_factory=dict)
+    modules: dict = field(default_factory=dict)
+    bound: list = field(default_factory=list)
+    unsafe: list = field(default_factory=list)
 
 
 class ModuleBindings(ast.NodeVisitor):
     """Count bindings of candidate names without crossing a lexical scope."""
 
-    def __init__(self, functions):
-        self.counts = Counter({node.name: 0 for node in functions})
+    def __init__(self):
+        self.counts = Counter()
 
     def bind(self, name):
-        if name in self.counts:
+        if name:
             self.counts[name] += 1
+
+    def visit_Import(self, node):
+        for item in node.names:
+            self.bind(item.asname or item.name.split(".")[0])
+
+    visit_ImportFrom = visit_Import
 
     def visit_FunctionDef(self, node):
         self.bind(node.name)
@@ -63,11 +74,31 @@ class ModuleBindings(ast.NodeVisitor):
         self.generic_visit(node)
 
 
+def dotted(expr):
+    parts = []
+    while isinstance(expr, ast.Attribute):
+        parts.append(expr.attr)
+        expr = expr.value
+    if isinstance(expr, ast.Name):
+        return ".".join([expr.id, *reversed(parts)])
+    return ""
+
+
 class Body(ast.NodeVisitor):
-    def __init__(self, facts, names, function, scope):
+    def __init__(self, facts, owner, function, scope):
         self.facts = facts
-        self.names = names
-        self.caller = function.name
+        self.caller = owner
+        args = function.args.posonlyargs + function.args.args
+        self.receiver = None
+        static = any(
+            isinstance(d, ast.Name) and d.id == "staticmethod"
+            for d in function.decorator_list
+        )
+        if not static and "." in owner and args and args[0].arg in ("self", "cls"):
+            name = args[0].arg
+            symbol = scope.lookup(name)
+            if not symbol.is_assigned() and not symbol.is_imported():
+                self.receiver = name
         self.start = function.lineno
         self.scope = scope
 
@@ -77,7 +108,9 @@ class Body(ast.NodeVisitor):
     def unsupported(self, node):
         self.facts.unresolved.append((self.caller, node.lineno, "unsupported scope"))
 
-    visit_FunctionDef = visit_AsyncFunctionDef = visit_ClassDef = visit_Lambda = unsupported
+    visit_FunctionDef = visit_AsyncFunctionDef = visit_ClassDef = visit_Lambda = (
+        unsupported
+    )
     visit_ListComp = visit_SetComp = visit_DictComp = visit_GeneratorExp = unsupported
 
     def visit_AnnAssign(self, node):
@@ -87,25 +120,29 @@ class Body(ast.NodeVisitor):
             self.visit(node.value)
 
     def visit_Call(self, node):
-        reason = "dynamic or qualified target"
-        if isinstance(node.func, ast.Name):
-            target = node.func.id
-            symbol = self.scope.lookup(target)
-            if not symbol.is_global():
-                reason = "local binding"
-            elif not self.names[target]:
-                reason = "no same-module definition"
-            elif self.names[target] > 1 or symbol.is_assigned() or symbol.is_imported():
-                reason = "ambiguous definition"
+        target = dotted(node.func) or "<dynamic>"
+        reason = "dynamic dispatch"
+        if target != "<dynamic>":
+            name, _, attr = target.partition(".")
+            if name == self.receiver and attr and "." not in attr:
+                target = self.caller.split(".")[0] + "." + attr
+                reason = ""
+            elif name not in self.scope.get_identifiers():
+                # The compiler can rename private names in class scopes.
+                reason = "unrecognized binding"
             else:
-                self.facts.calls.append((self.caller, self.start, target, node.lineno))
-                reason = None
-        if reason:
-            self.facts.unresolved.append((self.caller, node.lineno, reason))
+                symbol = self.scope.lookup(name)
+                if not symbol.is_global():
+                    reason = "local binding"
+                elif symbol.is_assigned() or symbol.is_imported():
+                    reason = "global rebinding"
+                else:
+                    reason = ""
+        self.facts.calls.append((self.caller, self.start, target, node.lineno, reason))
         self.generic_visit(node)
 
 
-def analyze(path, data):
+def analyze(path, data, documentation="hash"):
     try:
         # Do not let parser warnings echo lines from a private project.
         with warnings.catch_warnings():
@@ -115,9 +152,11 @@ def analyze(path, data):
             # Discard the code object without executing any project code.
             compile(tree, path, "exec", dont_inherit=True)
             module = symtable.symtable(data, path, "exec")
-            return extract(tree, module)
+            return extract(tree, module, documentation)
     except RecursionError as error:
-        raise Failure("parse_error", "Python source too deeply nested", file=path) from error
+        raise Failure(
+            "parse_error", "Python source too deeply nested", file=path
+        ) from error
     except (SyntaxError, ValueError, OverflowError) as error:
         raise Failure(
             "parse_error",
@@ -127,54 +166,202 @@ def analyze(path, data):
         ) from error
 
 
-def extract(tree, module):
-
+def extract(tree, module, documentation):
     facts = Facts()
-    functions = [node for node in tree.body if isinstance(node, FUNCTIONS)]
-    facts.definitions = [(node.name, node.lineno) for node in functions]
-    bindings = ModuleBindings(functions)
+    bindings = ModuleBindings()
     bindings.visit(tree)
-    names = bindings.counts
-    for name in names:
-        if module.lookup(name).is_imported():
-            names[name] += 1
-
-    scopes = {(s.get_name(), s.get_lineno()): s for s in module.get_children()}
+    facts.bound = list(bindings.counts)
     for node in tree.body:
-        if isinstance(node, FUNCTIONS):
-            headers = [*node.decorator_list, node.args]
-            if node.returns:
-                headers.append(node.returns)
+        if isinstance(node, ast.Import):
+            for item in node.names:
+                root = item.asname or item.name.split(".")[0]
+                facts.modules.setdefault(root, []).append(item.name)
+                if item.asname:
+                    facts.imports[root] = [0, item.name]
+        elif isinstance(node, ast.ImportFrom):
+            for item in node.names:
+                path = ".".join(filter(None, [node.module, item.name]))
+                facts.imports[item.asname or item.name] = [node.level, path]
+    for key, count in bindings.counts.items():
+        # Repeated imports of sibling modules bind the same package.
+        if key == "*" or (
+            count > 1
+            and (key in facts.imports or count != len(facts.modules.get(key, ())))
+        ):
+            facts.unsafe.append(key)
+    for node in tree.body:
+        for item in ast.walk(node):
+            if isinstance(item, ast.Attribute) and isinstance(
+                item.ctx, (ast.Store, ast.Del)
+            ):
+                path = dotted(item)
+                root, _, rest = path.partition(".")
+                if isinstance(node, ast.ClassDef) and root in ("self", "cls"):
+                    path = node.name + "." + rest
+                if path:
+                    facts.unsafe.append(path)
+            if isinstance(item, ast.Global):
+                facts.unsafe.extend(item.names)
+
+    def visit(body, table, prefix=""):
+        scopes = {(s.get_name(), s.get_lineno()): s for s in table.get_children()}
+        for node in body:
+            if not isinstance(node, (*FUNCTIONS, ast.ClassDef)):
+                for call in ast.walk(node):
+                    if isinstance(call, ast.Call):
+                        facts.unresolved.append(
+                            (None, call.lineno, "outside function body")
+                        )
+                continue
+            name = prefix + node.name
+            scope = scopes.get((node.name, node.lineno))
+            is_class = isinstance(node, ast.ClassDef)
+            kind = "class" if is_class else "method" if prefix else "function"
+            doc = ast.get_docstring(node, clean=False)
+            meta = (
+                summary(doc or "", node.body[0].lineno)
+                if documentation == "hash"
+                else {"documentation": "off"}
+            )
+            if meta.get("doc_line", 0) > node.body[0].end_lineno:
+                # Escaped newlines need not correspond to physical source lines.
+                meta["doc_line"] = node.body[0].lineno
+            if not is_class:
+                args = node.args
+                meta["parameters"] = [
+                    a.arg
+                    for a in (
+                        *args.posonlyargs,
+                        *args.args,
+                        args.vararg,
+                        *args.kwonlyargs,
+                        args.kwarg,
+                    )
+                    if a
+                ][:32]
+            facts.definitions.append((name, node.lineno, kind, node.end_lineno, meta))
+            headers = [*node.decorator_list]
+            if is_class:
+                headers.extend([*node.bases, *node.keywords])
+            else:
+                headers.append(node.args)
+                if node.returns:
+                    headers.append(node.returns)
             for header in headers:
                 for call in ast.walk(header):
                     if isinstance(call, ast.Call):
-                        facts.unresolved.append((None, call.lineno, "outside function body"))
-            scope = scopes.get((node.name, node.lineno))
+                        facts.unresolved.append(
+                            (None, call.lineno, "outside function body")
+                        )
             if scope is None or getattr(node, "type_params", None):
-                facts.unresolved.append((node.name, node.lineno, "unsupported generic scope"))
-                continue
-            visitor = Body(facts, names, node, scope)
-            for statement in node.body:
-                visitor.visit(statement)
-        elif isinstance(node, ast.ClassDef):
-            facts.unresolved.append((None, node.lineno, "unsupported class scope"))
-        else:
-            for call in ast.walk(node):
-                if isinstance(call, ast.Call):
-                    facts.unresolved.append((None, call.lineno, "outside function body"))
+                facts.unresolved.append(
+                    (name, node.lineno, "unsupported generic scope")
+                )
+            elif is_class:
+                if prefix:
+                    facts.unresolved.append((name, node.lineno, "nested class"))
+                    continue
+                bound = ModuleBindings()
+                for statement in node.body:
+                    bound.visit(statement)
+                facts.unsafe.extend(
+                    name + "." + k for k, v in bound.counts.items() if v > 1
+                )
+                visit(node.body, scope, name + ".")
+            else:
+                visitor = Body(facts, name, node, scope)
+                for statement in node.body:
+                    visitor.visit(statement)
+
+    visit(tree.body, module)
     return facts
 
 
-def collect(files, result):
+def collect(files, result, extract_file=None):
+    modules = {}
+    definitions = {}
+    parsed = {}
     for file, data in files.items():
         if not file.endswith(".py"):
             continue
-        facts = analyze(file, data)
-        definitions = {
-            (name, line): Definition("python", file, name, line) for name, line in facts.definitions
-        }
-        result.definitions.extend(definitions.values())
-        for caller, start, target, line in facts.calls:
-            result.references.append(Reference(definitions[caller, start], target, line))
+        facts = parsed[file] = (extract_file or analyze)(file, data)
+        path = file[:-3].split("/")
+        if path[-1] == "__init__":
+            path.pop()
+        modules.setdefault(".".join(path), set()).add(file)
+        if path[:1] == ["src"]:
+            modules.setdefault(".".join(path[1:]), set()).add(file)
+        for name, line, kind, end, meta in facts.definitions:
+            definition = Definition("python", file, name, line, kind)
+            result.definitions.append(definition)
+            result.metadata[definition] = meta
+            result.ends[definition] = end
+            definitions[file, name, line] = definition
         for caller, line, reason in facts.unresolved:
             result.warn(file, line, reason, caller)
+
+    by_name = {(d.file, d.name): d.kind for d in definitions.values()}
+    for file, facts in parsed.items():
+        for caller, start, spelling, line, reason in facts.calls:
+            owner = definitions[file, caller, start]
+            root, dot, rest = spelling.partition(".")
+            target, destination = spelling, file
+            if not reason and any(
+                k == "*" or spelling == k or spelling.startswith(k + ".")
+                for k in facts.unsafe
+            ):
+                reason = "ambiguous binding"
+            if not reason and (root in facts.imports or root in facts.modules):
+                level, path = facts.imports.get(root, (0, root))
+                pieces = path.split(".")
+                if level:
+                    parents = file.split("/")[:-level]
+                    if not parents and (
+                        level != len(file.split("/")) or "__init__.py" not in parsed
+                    ):
+                        reason = "relative import outside package"
+                    pieces = parents + pieces
+                # A from-import fixes the module prefix preceding the imported name.
+                minimum = len(pieces) - 1
+                if dot:
+                    pieces.extend(rest.split("."))
+                choices = [
+                    (p, ".".join(pieces[i:]))
+                    for i in range(max(0 if level else 1, minimum), len(pieces))
+                    for p in sorted(modules.get(".".join(pieces[:i]), ()))
+                    if len(pieces) - i <= 2
+                    and (
+                        root not in facts.modules
+                        or ".".join(pieces[:i]) in facts.modules[root]
+                    )
+                ]
+                # An initializer is a competing owner only if it actually binds this name.
+                choices = [
+                    (p, n)
+                    for p, n in choices
+                    if "." not in n or n.split(".")[0] in parsed[p].bound
+                ]
+                if len(choices) == 1:
+                    destination, target = choices[0]
+                elif not reason:
+                    reason = (
+                        "ambiguous module" if choices else "external or missing module"
+                    )
+            unsafe = parsed[destination].unsafe
+            if not reason and any(
+                k in unsafe for k in ("*", target, target.split(".")[0])
+            ):
+                reason = "ambiguous definition"
+            kind = by_name.get((destination, target))
+            if not reason and not kind:
+                reason = "dynamic or missing attribute" if dot else "unresolved target"
+            result.references.append(
+                Reference(
+                    owner,
+                    target if not reason else spelling,
+                    line,
+                    target_kind=kind or "function",
+                    reason=reason,
+                    target_file=destination,
+                )
+            )

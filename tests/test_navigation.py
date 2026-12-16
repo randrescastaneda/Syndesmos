@@ -1,0 +1,448 @@
+import tempfile
+import unittest
+from pathlib import Path
+
+from syndesmos import store
+from syndesmos.query import query
+
+
+class Navigation(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name).resolve() / "src"
+        self.db = self.root.parent / "map"
+        self.put("pkg/model.py", "def resolve(): pass")
+        self.put("pkg/store.py", "from .model import resolve\ndef refresh(): resolve()")
+
+    def put(self, file, text):
+        path = self.root / file
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf8")
+        return path
+
+    def test_relative(self):
+        store.run(self.db, self.root)
+        self.assertEqual(
+            [x["caller"] for x in query(self.db, "callers", name="resolve")["callers"]],
+            ["refresh"],
+        )
+
+    def test_imports_and_methods(self):
+        self.put(
+            "test_flow.py",
+            """import pkg.model as m
+from pkg.model import resolve as run
+from pkg import model
+import pkg.model
+class Suite:
+    def helper(self): m.resolve()
+    def test_flow(self):
+        self.helper()
+        run()
+        model.resolve()
+        pkg.model.resolve()
+    def bad(self, run):
+        run()
+        self = other
+        self.helper()
+""",
+        )
+        store.run(self.db, self.root)
+        self.assertEqual(len(query(self.db, "callers", name="resolve")["callers"]), 5)
+        self.assertEqual(
+            len(query(self.db, "callers", name="Suite.helper")["callers"]), 1
+        )
+
+    def test_collision_and_rebinding(self):
+        self.put("pkg/model/__init__.py", "")
+        self.put(
+            "unsafe.py",
+            "from pkg.model import resolve\nresolve = other\ndef bad(): resolve()",
+        )
+        self.put(
+            "missing.py",
+            "import external\ndef bad(obj): external.resolve(); obj.resolve()",
+        )
+        result = store.run(self.db, self.root)
+        self.assertEqual(query(self.db, "callers", name="resolve")["callers"], [])
+        self.assertGreaterEqual(result["counts"]["unresolved"], 4)
+        (self.root / "pkg/model/__init__.py").unlink()
+        self.put("pkg/model.py", "def resolve(): pass\nresolve = other")
+        store.run(self.db, self.root)
+        self.assertEqual(query(self.db, "callers", name="resolve")["callers"], [])
+
+    def test_context(self):
+        from unittest.mock import patch
+
+        self.put(
+            "test_a.py", "from pkg.store import refresh\ndef test_case(): refresh()"
+        )
+        self.put("other.py", "def resolve(): missing()")
+        store.run(self.db, self.root)
+        matches = query(self.db, "context", name="resolve")["matches"]
+        with patch.object(store, "inventory", wraps=store.inventory) as reads:
+            result = query(self.db, "context", name="@" + matches[1]["id"], depth=2)
+            self.assertEqual(reads.call_count, 1)
+        self.assertEqual(result["definition"]["qualified_name"], "pkg.model.resolve")
+        self.assertEqual(result["definition"]["end_line"], 1)
+        self.assertEqual(result["tests"][0]["file"], "test_a.py")
+        self.assertEqual(result["callers"][0]["caller"], "refresh")
+        self.assertFalse(result["diagnostics"])
+        self.assertTrue(query(self.db, "context")["overview"])
+
+    def test_lexical(self):
+        file = self.put(
+            "prices.py",
+            '''def realIncome(priceIndex="PRIVATE_MARKER"):
+    """Household purchasing power.
+    password=PRIVATE_MARKER"""
+    return 1
+''',
+        )
+        store.run(self.db, self.root)
+
+        def find(words):
+            return query(self.db, "search", name=words)["results"]
+
+        self.assertEqual(find("household purchasing power")[0]["name"], "realIncome")
+        self.assertEqual(
+            find("income index")[0]["why"],
+            {"identifier": ["income"], "signature": ["index"]},
+        )
+        self.assertEqual(find("deflate CPI"), [])
+        self.assertNotIn(b"PRIVATE_MARKER", self.db.read_bytes())
+        self.assertNotIn(b"purchasing", self.db.read_bytes())
+        file.write_bytes(file.read_bytes().replace(b"purchasing", b"spending"))
+        self.assertEqual(query(self.db, "search", name="spending")["status"], "stale")
+        store.run(self.db, reconcile=True)
+        self.assertFalse(find("purchasing"))
+        self.assertTrue(find("spending"))
+        store.run(self.db, reconcile=True, documentation="off")
+        self.assertFalse(find("spending"))
+        self.assertTrue(find("income"))
+
+    def test_optional_docs(self):
+        self.put("cost.R", "#' Household consumption\ncost <- function(x) x")
+        self.put("cost.ado", "/// Household spending\nprogram define budget\nend")
+        index = store.run(self.db, self.root)
+        matches = query(self.db, "search", name="household")["results"]
+        for lang in ("r", "stata"):
+            if lang not in index["missing"]:
+                self.assertIn(lang, [item["language"] for item in matches])
+        self.assertTrue(all(item["doc_line"] == 1 for item in matches))
+
+    def test_incremental_matches_rebuild(self):
+        from unittest.mock import patch
+        from syndesmos import python_analyzer
+        import os
+        import sqlite3
+        from contextlib import closing
+
+        path = self.root / "pkg/model.py"
+        store.run(self.db, self.root)
+
+        def check(parses):
+            with patch.object(
+                python_analyzer, "analyze", wraps=python_analyzer.analyze
+            ) as parse:
+                store.run(self.db, reconcile=True)
+                self.assertEqual(parse.call_count, parses)
+            clean = self.db.with_name("clean")
+            clean.unlink(missing_ok=True)
+            store.run(clean, self.root)
+            for command in ("context", "callers", "callees", "impact", "search"):
+                self.assertEqual(
+                    query(self.db, command, name="resolve"),
+                    query(clean, command, name="resolve"),
+                )
+            with (
+                closing(sqlite3.connect(self.db)) as a,
+                closing(sqlite3.connect(clean)) as b,
+            ):
+                for table in (*store.TABLES, "details"):
+                    sql = f"SELECT * FROM {table} ORDER BY rowid"
+                    self.assertEqual(list(a.execute(sql)), list(b.execute(sql)))
+
+        check(0)
+        previous = path.stat()
+        path.write_bytes(b"def resolve(): ... ")
+        os.utime(path, ns=(previous.st_atime_ns, previous.st_mtime_ns))
+        self.assertEqual(query(self.db, "context")["status"], "stale")
+        check(1)
+        extra = self.put("pkg/model/__init__.py", "def resolve(): pass")
+        check(1)
+        extra.unlink()
+        check(0)
+        path.rename(path.with_name("renamed.py"))
+        check(1)
+        self.put("pkg/model.py", "def resolve(): pass")
+        check(1)
+
+    def test_graph(self):
+        self.put("pkg/model.py", "def resolve(): resolve(); resolve()")
+        self.put("bad[click].py", "def x(): missing()")
+        store.run(self.db, self.root)
+        graph = query(self.db, "graph", names=["resolve"], flow="both", depth=2)
+        self.assertEqual(sorted(edge["count"] for edge in graph["edges"]), [1, 2])
+        self.assertEqual(
+            sum(edge["count"] for edge in graph["edges"]),
+            len(query(self.db, "callers", name="resolve")["callers"]),
+        )
+        downstream = query(self.db, "callees", name="resolve")["callees"]
+        self.assertEqual(max(e["count"] for e in graph["edges"]), len(downstream))
+        upstream = query(self.db, "impact", name="resolve")["impact"]
+        self.assertEqual(
+            {node["name"] for node in graph["nodes"]},
+            {"resolve", *(item["name"] for item in upstream)},
+        )
+        self.assertEqual(
+            len(query(self.db, "graph", names=["resolve"], flow="downstream")["nodes"]),
+            1,
+        )
+        self.assertEqual(
+            len(query(self.db, "graph", names=["refresh", "resolve"])["nodes"]), 2
+        )
+        self.assertTrue(query(self.db, "graph", limit=1)["truncated"])
+        overview = query(self.db, "graph")
+        self.assertNotIn("[click]", overview["mermaid"])
+        self.assertIn("unresolved", overview["mermaid"])
+
+    def test_package_root_and_attribute_rebinding(self):
+        self.put("__init__.py", "")
+        self.put("prices.py", "def cost(): pass")
+        self.put("api.py", "from .prices import cost\ndef report(): cost()")
+        self.put(
+            "override.py",
+            "import prices\nprices.cost = custom\ndef wrong(): prices.cost()",
+        )
+        store.run(self.db, self.root)
+        self.assertEqual(
+            [
+                item["caller"]
+                for item in query(self.db, "callers", name="cost")["callers"]
+            ],
+            ["report"],
+        )
+
+    def test_overview_offset_and_documentation(self):
+        self.put("a.py", "def a():\n    '''Adjust inflation'''\n    missing()")
+        store.run(self.db, self.root)
+        first = query(self.db, "context", limit=1)
+        second = query(self.db, "context", limit=1, offset=1)
+        self.assertNotEqual(first["overview"][0]["file"], second["overview"][0]["file"])
+        result = query(self.db, "context", name="a")
+        self.assertEqual(result["definition"]["doc_line"], 2)
+        self.assertEqual(result["diagnostics"][0]["reason"], "unresolved target")
+
+    def test_directory_reader_matches_portable_scan(self):
+        from syndesmos import sources
+        from unittest.mock import patch
+
+        self.put("pkg/hidden/pyvenv.cfg", "")
+        self.put("pkg/hidden/bad.py", "invalid")
+        self.put("pkg/credentials/token.py", "secret")
+        self.put("pkg/other.R", "cost <- function(x) x")
+        normal = list(sources.sources(self.root))
+        self.assertEqual(len(normal), 3)
+        with patch.object(sources, "DIRECTORY_READS", False):
+            self.assertEqual(normal, list(sources.sources(self.root)))
+
+    def test_focused_uncertainty(self):
+        self.put("dependent.py", "def check(resolve): resolve()")
+        store.run(self.db, self.root)
+        result = query(self.db, "context", name="resolve")
+        self.assertEqual(result["uncertain_callers"][0]["file"], "dependent.py")
+        self.assertEqual(result["uncertain_callers"][0]["reason"], "local binding")
+        self.assertEqual(len(result["callers"]), 1)
+
+    def test_cli_navigation(self):
+        import json
+        import subprocess
+        import sys
+
+        store.run(self.db, self.root)
+
+        def cli(*args):
+            return subprocess.check_output(
+                [sys.executable, "-I", "-m", "syndesmos", *args, "--db", self.db],
+                text=True,
+            )
+
+        overview = json.loads(cli("context", "--json"))
+        found = json.loads(cli("search", "resolve", "--json"))
+        graph = json.loads(
+            cli(
+                "graph",
+                "refresh",
+                "resolve",
+                "--direction",
+                "both",
+                "--depth",
+                "2",
+                "--json",
+            )
+        )
+        self.assertEqual(graph["snapshot"], overview["snapshot"])
+        self.assertEqual(found["results"][0]["id"], graph["nodes"][1]["id"])
+        self.assertEqual(
+            cli(
+                "graph", "refresh", "resolve", "--depth", "2", "--format", "mermaid"
+            ).strip(),
+            graph["mermaid"],
+        )
+
+    def test_private_binding_is_uncertain_but_arguments_are_visited(self):
+        self.put(
+            "private_calls.py",
+            """def value(): pass
+class Box:
+    def run(self, __callback): __callback(value())
+""",
+        )
+        store.run(self.db, self.root)
+        result = query(self.db, "callees", name="Box.run")
+        self.assertEqual(
+            [s["target"] for s in result["callees"] if not s["reason"]], ["value"]
+        )
+        self.assertTrue(result["callees"][0]["reason"])
+
+    def test_imports_require_the_actual_module_and_unmodified_path(self):
+        self.put("wrong.py", "import pkg.missing\ndef wrong(): pkg.model.resolve()")
+        self.put(
+            "patched.py",
+            "import pkg.model\npkg.model.resolve = other\ndef patched(): pkg.model.resolve()",
+        )
+        self.put(
+            "swapped.py",
+            "import pkg.model\npkg.model = other\ndef swapped(): pkg.model.resolve()",
+        )
+        self.put(
+            "valid.py",
+            "import pkg.model\nimport pkg.store\ndef valid(): pkg.model.resolve()",
+        )
+        self.put("from_pkg.py", "from pkg import model\ndef user(): model.resolve()")
+        self.put("pkg/__init__.py", "model = other")
+        store.run(self.db, self.root)
+        callers = query(self.db, "callers", name="resolve")["callers"]
+        self.assertEqual(sorted(c["caller"] for c in callers), ["refresh", "valid"])
+
+    def test_instance_assignment_is_scoped_to_one_class(self):
+        self.put(
+            "classes.py",
+            """class One:
+    def helper(self): pass
+    def run(self): self.helper()
+class Two:
+    def helper(self): pass
+    def set(self): self.helper = custom
+    def run(self): self.helper()
+""",
+        )
+        store.run(self.db, self.root)
+        self.assertEqual(
+            len(query(self.db, "callers", name="One.helper")["callers"]), 1
+        )
+        self.assertFalse(query(self.db, "callers", name="Two.helper")["callers"])
+
+    def test_damaged_cache_is_rebuilt(self):
+        import sqlite3
+        from contextlib import closing
+
+        store.run(self.db, self.root)
+        for i, payload in enumerate(("{}", "[]", "invalid")):
+            with closing(sqlite3.connect(self.db)) as db, db:
+                db.execute(
+                    "UPDATE python_facts SET payload=? WHERE file=?",
+                    (payload, "pkg/store.py"),
+                )
+            self.put(f"added{i}.py", "")
+            store.run(self.db, reconcile=True)
+            self.assertEqual(
+                query(self.db, "callers", name="resolve")["callers"][0]["caller"],
+                "refresh",
+            )
+
+    def test_documentation_privacy_and_citations(self):
+        self.put(
+            "summary.py",
+            'def a(): """Bearer abcdefghijklmnop"""\ndef b(): """\\n\\nAdjusted income"""',
+        )
+        store.run(self.db, self.root)
+        self.assertFalse(query(self.db, "search", name="abcdefghijklmnop")["results"])
+        self.assertEqual(
+            query(self.db, "context", name="a")["definition"]["documentation"],
+            "filtered",
+        )
+        self.assertEqual(
+            query(self.db, "search", name="adjusted")["results"][0]["doc_line"], 2
+        )
+
+    def test_r_documentation_and_arguments_do_not_bleed(self):
+        self.put(
+            "report.R",
+            """#' Purchasing adjustments
+f <- function(x, transform=function(secretDefault) secretDefault, z=0) lapply(x, function(hiddenArg) hiddenArg); g <- function(y) y
+""",
+        )
+        result = store.run(self.db, self.root)
+        if "r" in result["missing"]:
+            self.assertTrue(result["diagnostics"])
+            return
+        self.assertEqual(
+            query(self.db, "context", name="f")["definition"]["parameters"],
+            ["x", "transform", "z"],
+        )
+        self.assertEqual(
+            [r["name"] for r in query(self.db, "search", name="purchasing")["results"]],
+            ["f"],
+        )
+
+    def test_graph_gap_counts_and_ambiguous_selection(self):
+        self.put("flow.py", "def outer():\n    def inner(): pass\n    unknown()\n")
+        self.put("second.py", "def refresh(): pass")
+        store.run(self.db, self.root)
+        graph = query(self.db, "graph", names=["outer"])
+        self.assertEqual(graph["nodes"][0]["unresolved"], 2)
+        self.assertEqual(
+            query(self.db, "context", limit=1)["omitted"]["diagnostics"], 1
+        )
+        ambiguous = query(self.db, "graph", names=["refresh"], limit=1)
+        self.assertNotIn("next_offset", ambiguous)
+        self.assertTrue(ambiguous["truncated"])
+        self.assertIn("symbols", ambiguous["more_context"])
+
+    def test_missing_analyzer_is_visible(self):
+        from unittest.mock import patch
+
+        self.put("input.R", "income <- function(x) x")
+        with patch("syndesmos.r_analyzer.version", return_value=None):
+            store.run(self.db, self.root)
+            for command, args in (
+                ("context", {}),
+                ("graph", {}),
+                ("search", {"name": "income"}),
+            ):
+                result = query(self.db, command, language="r", **args)
+                self.assertEqual(result["status"], "unavailable")
+                self.assertTrue(result["diagnostics"])
+            self.assertTrue(query(self.db, "search", name="resolve")["results"])
+
+    def test_machine_readable_graph_errors_and_terminal_ids(self):
+        import json
+        import subprocess
+        import sys
+
+        store.run(self.db, self.root)
+        cli = [sys.executable, "-I", "-m", "syndesmos"]
+        for flags in (
+            ["--format", "json", "--direction", "invalid"],
+            ["--format=json", "--workspace", "INVALID"],
+        ):
+            result = subprocess.run(
+                [*cli, "graph", *flags], capture_output=True, text=True
+            )
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("status", json.loads(result.stdout))
+        text = subprocess.check_output([*cli, "symbols", "--db", self.db], text=True)
+        self.assertIn("@" + query(self.db, "symbols")["symbols"][0]["id"], text)

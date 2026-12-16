@@ -76,7 +76,7 @@ def resolve_event(db, event, position):
         """
         SELECT id, member, language, file, line, name FROM definitions
         WHERE name=:symbol AND file=:file AND language=:language
-        AND kind IN ('function','program','file')
+        AND kind IN ('function','program','file','class','method')
         AND (:project_id IS NULL OR member=:project_id)
         AND (:line IS NULL OR line=:line) LIMIT 2
     """,

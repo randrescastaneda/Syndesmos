@@ -54,7 +54,7 @@ def runtime(executable, modified):
                 stderr=subprocess.DEVNULL,
                 text=True,
             )
-        return "r-parse/3-" + version if version else None
+        return "r-parse/4-" + version if version else None
     except (OSError, subprocess.SubprocessError):
         return None
 
@@ -155,6 +155,8 @@ def collect(files, result):
             continue
         definition = Definition("r", file, tokens[0][3], tokens[0][0], ordinal=tokens[0][1])
         result.definitions.append(definition)
+        result.ends[definition] = int(tokens[2][3].split(":")[0])
+        result.metadata[definition] = {"parameters": []}
         functions.append((definition, tokens))
 
     local = {d.name for d, _ in functions}
@@ -180,6 +182,9 @@ def collect(files, result):
             if (line, col) > callback_end:
                 if kind == "SYMBOL_FORMALS":
                     bound.add(target)
+                    parameters = result.metadata[owner]["parameters"]
+                    if target != "-" and len(parameters) < 32:
+                        parameters.append(target)
                 if i > 2 and kind in ("LEFT_ASSIGN", "EQ_ASSIGN") and tokens[i - 1][2] == "SYMBOL":
                     bound.add(tokens[i - 1][3])
             if kind != "SYMBOL_FUNCTION_CALL":

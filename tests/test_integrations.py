@@ -98,3 +98,9 @@ class Integrations(unittest.TestCase):
             self.skipTest("Symlinks unavailable")
         for args in (("--workspace", "research"), ("--db", path)):
             self.assertEqual(self.cli("status", *args, ok=False)["status"], "invalid_path")
+
+    def test_discovery_policy(self):
+        self.cli("skill", "install", "--client", "codex")
+        guide = (self.home / ".agents/skills/syndesmos/SKILL.md").read_text(encoding="utf8")
+        for phrase in ("ordinary coding", "before broad", "code question", "after edits"):
+            self.assertIn(phrase, guide)

@@ -13,3 +13,49 @@ The new version uses the terminal commands for both people and agents. It leaves
 5. Repeat check. Run `python3 -I scripts/setup_agent.py upgrade` from the new source folder. For a standalone environment run `python -m pip install --upgrade .` there and reinstall any wanted skill. Restart the client. Use the new executable for `syndesmos workspaces` and `syndesmos status --workspace research`. Refresh if stale. No map conversion is needed.
 
 For a rollback keep the old source, private backups and matching installer. Remove the new managed installation first, then reinstall the old version and explicitly restore only the connections you need.
+
+## Managed updates after v0.2.0
+
+Use a trusted copy of the new installer outside mapped folders. Close running
+clients and use the system Python, since the managed Python may be replaced.
+On Windows substitute `py -3` for `python3`. Check first, then preview.
+
+```sh
+python3 -I scripts/setup_agent.py check --json
+python3 -I scripts/setup_agent.py update --json
+python3 -I scripts/setup_agent.py update --apply SHA --json
+```
+
+Replace SHA with the full commit printed by the preview. Latest means the
+official stable release. Repeat `--source v0.2.0` or, by explicit choice only,
+`--source main` on both update commands to select another source. Downgrades
+are blocked. The updater checks GitHub's tag or branch and commit ZIP comment
+over HTTPS, validates paths, checks package metadata and runs the selected
+installer in a private folder. This trusts GitHub and the publisher. There
+is no separate signing key. A matching version without a recorded commit
+needs one verified replacement. An unreadable source record also requires
+verification. The check compares the launcher, Python modules and packaged
+skill with the file hashes recorded at installation. Missing or changed
+modules require repair even when the demo works. A healthy repeat skips
+installation. Modified client skills block replacement.
+
+The updater keeps the old environment until dependency, Stata revision (when
+enabled), demo, doctor and skill checks pass. A failed upgrade restores it.
+After a hard interruption check `recovery_available` and run
+`python3 -I scripts/setup_agent.py recover` with no other installer running.
+Recovery restores the previous Python environment first. It checks saved
+skills against the original locations and contents and preserves later
+user edits. If it reports a conflict, keep the backup, check the reported
+paths and retry recovery once the original locations are available.
+If the interruption happened before replacement began, recovery simply
+clears the pending backup. Run check again before retrying the update.
+
+The direct `upgrade --wheel PATH` route remains available for
+trusted offline core wheels. It does not establish a GitHub commit or use the
+online updater's rollback. Standalone installations stay in their original
+environment. Old connections still need the v0.1 procedure above.
+
+Default and named map paths are listed for review. Custom paths require
+`--db PATH`. Run status, then refresh only the selected authorized map. Changed
+analyzer versions make old maps stale on their next query. Refresh rebuilds
+derived data in place and retains notes, reviews and observed runs.

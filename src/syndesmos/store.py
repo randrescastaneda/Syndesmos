@@ -5,10 +5,11 @@ import os
 import re
 import sqlite3
 from contextlib import closing
-from dataclasses import astuple
+from dataclasses import astuple, asdict
 from pathlib import Path
+from functools import partial
 
-from . import adapters
+from . import adapters, search
 from .model import identity, resolve
 from .sources import Failure, fingerprint, validate
 
@@ -27,8 +28,10 @@ TABLES = {
 }
 
 
-def versions(db):
-    return adapters.versions(row[0] for row in db.execute("SELECT file FROM files"))
+def versions(db, config):
+    current = adapters.versions(row[0] for row in db.execute("SELECT file FROM files"))
+    current["documentation"] = config.get("documentation", "hash")
+    return current
 
 
 def member_id(path):
@@ -74,7 +77,7 @@ def inventory(roots, ingest=None):
     return identity(hashes)
 
 
-def refresh(db, roots, previous=None):
+def refresh(db, roots, previous=None, documentation=None):
     hashes = []
     files = {member_id(root): {} for root in roots}
 
@@ -87,19 +90,64 @@ def refresh(db, roots, previous=None):
 
     digest = inventory(roots, ingest)
     config = adapters.versions(path for _, path, _ in hashes)
-    if (
-        previous
-        and previous["digest"] == digest
-        and json.loads(previous["analyzer"]) == config
-    ):
+    prior = json.loads(previous["analyzer"]) if previous else {}
+    documentation = documentation or prior.get("documentation", "hash")
+    config["documentation"] = documentation
+    if previous and previous["digest"] == digest and prior == config:
         verify_inputs(db, roots, digest, config)
         return
+    if prior.get("python") != config["python"]:
+        db.execute("DROP TABLE IF EXISTS details")
+    db.execute(
+        "CREATE TABLE IF NOT EXISTS details (id TEXT PRIMARY KEY, qualified_name TEXT, end_line INTEGER, metadata TEXT)"
+    )
+    db.execute("DELETE FROM details")
     for table in TABLES:
         db.execute(f"DELETE FROM {table}")
     db.executemany("INSERT INTO files VALUES (?, ?, ?)", hashes)
     workspace = identity(sorted(files))
     snapshot = identity(workspace, digest, config, DB_VERSION)
-    graph = {pid: adapters.analyze(data) for pid, data in files.items()}
+
+    # Persist extraction only. Even an unchanged caller can gain or lose a target.
+    db.execute("""CREATE TABLE IF NOT EXISTS python_facts (
+        member TEXT, file TEXT, fingerprint TEXT, payload TEXT, PRIMARY KEY(member,file))""")
+    keys = {
+        (pid, path): identity(pid, path, digest, config["python"], documentation)
+        for pid, path, digest in hashes
+        if path.endswith(".py")
+    }
+    prior_keys = {
+        (pid, path): key
+        for pid, path, key in db.execute(
+            "SELECT member,file,fingerprint FROM python_facts"
+        )
+    }
+    db.executemany(
+        "DELETE FROM python_facts WHERE member=? AND file=?",
+        prior_keys.keys() - keys.keys(),
+    )
+
+    def extract(member, path, data):
+        key = keys[member, path]
+        if (member, path) in prior_keys:
+            raw = db.execute(
+                "SELECT payload FROM python_facts WHERE member=? AND file=?",
+                (member, path),
+            ).fetchone()[0]
+            if isinstance(raw, str) and prior_keys[member, path] == identity(key, raw):
+                return adapters.python_analyzer.Facts(**json.loads(raw))
+        facts = adapters.python_analyzer.analyze(path, data, documentation)
+        raw = json.dumps(asdict(facts), separators=(",", ":"))
+        db.execute(
+            "INSERT OR REPLACE INTO python_facts VALUES (?,?,?,?)",
+            (member, path, identity(key, raw), raw),
+        )
+        return facts
+
+    graph = {
+        pid: adapters.analyze(data, partial(extract, pid))
+        for pid, data in files.items()
+    }
     ids = {}
     for root in roots:
         pid = member_id(root)
@@ -108,9 +156,41 @@ def refresh(db, roots, previous=None):
             "INSERT INTO members VALUES (?, ?, ?)",
             (pid, str(root), json.dumps(sorted(facts.missing))),
         )
+        lines = {}
         for symbol in facts.definitions:
             key = identity(snapshot, pid, astuple(symbol))
             ids[pid, symbol] = key
+            if symbol.language == "python":
+                prefix = symbol.file[:-3].removesuffix("/__init__").replace("/", ".")
+            elif symbol.language == "r":
+                prefix = next(iter(facts.packages), symbol.file)
+            else:
+                prefix = symbol.file
+            meta = facts.metadata.get(symbol, {})
+            if (
+                documentation == "hash"
+                and symbol.kind in ("function", "program")
+                and symbol.language != "python"
+            ):
+                if symbol.file not in lines:
+                    lines[symbol.file] = (
+                        files[pid][symbol.file].decode("utf8", "replace").splitlines()
+                    )
+                meta.update(search.attached(symbol, lines[symbol.file]))
+            meta.setdefault(
+                "documentation", "off" if documentation == "off" else "missing"
+            )
+            db.execute(
+                "INSERT INTO details VALUES (?,?,?,?)",
+                (
+                    key,
+                    symbol.file
+                    if symbol.kind == "file"
+                    else prefix + "." + symbol.name,
+                    facts.ends.get(symbol, symbol.line),
+                    json.dumps(meta),
+                ),
+            )
             db.execute(
                 "INSERT INTO definitions VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
                 (key, pid, *astuple(symbol)),
@@ -149,7 +229,7 @@ def refresh(db, roots, previous=None):
 
 
 def verify_inputs(db, roots, digest, config):
-    if digest != inventory(roots) or versions(db) != config:
+    if digest != inventory(roots) or versions(db, config) != config:
         raise Failure(
             "stale", "Sources or analyzers changed during indexing. Retry index"
         )
@@ -166,19 +246,27 @@ def check_scope(members, project_id, language):
         raise Failure("unsupported_language", "Unknown analyzer")
 
 
+SYMBOL = """SELECT d.id, d.member AS project_id, d.language, d.file, d.line,
+            d.name, d.kind, CASE WHEN d.kind='variable' THEN d.ordinal END AS version,
+            m.qualified_name, m.end_line
+            FROM definitions d JOIN details m ON m.id=d.id"""
+
+
 def lookup(db, name, members, project_id, language, direction, depth):
     check_scope(members, project_id, language)
     missing = set().union(
         *(v for k, v in members.items() if not project_id or k == project_id)
     )
-    if language in missing:
-        return {"status": "unavailable"}
+    by_id = name.startswith("@")
+    column = "d.id" if by_id else "d.name"
     matches = rows(
         db,
-        """SELECT id, member AS project_id, language, file, line FROM definitions
-        WHERE name=? AND kind IN ('function','program','file') AND (? IS NULL OR member=?)
-        AND (? IS NULL OR language=?) ORDER BY file, line, member, id""",
-        name,
+        SYMBOL
+        + f"""
+        WHERE {column}=? AND (d.kind!='variable' OR ? ) AND (? IS NULL OR member=?)
+        AND (? IS NULL OR language=?) ORDER BY file,line,member,d.id""",
+        name[1:] if by_id else name,
+        direction == "definition",
         project_id,
         project_id,
         language,
@@ -187,13 +275,25 @@ def lookup(db, name, members, project_id, language, direction, depth):
     if not matches:
         return {
             "status": "unavailable"
-            if missing & adapters.LANGUAGES and not language
+            if language in missing or (missing & adapters.LANGUAGES and not language)
             else "unknown"
         }
     if len(matches) > 1:
         return {"status": "ambiguous", "matches": matches}
+    definition = matches[0]
+    if direction == "definition":
+        return {"definition": definition}
+    if direction == "context":
+        return context(db, definition, depth)
+    return {
+        "definition": definition,
+        **relationships(db, definition, direction, depth, len(members) == 1),
+    }
+
+
+def relationships(db, definition, direction, depth, single=False):
     if direction == "impact":
-        return impact(db, matches[0]["id"], depth)
+        return impact(db, definition["id"], depth)
     if direction == "callees":
         return {
             "callees": rows(
@@ -206,7 +306,7 @@ def lookup(db, name, members, project_id, language, direction, depth):
             LEFT JOIN definitions t ON t.id=s.target
             WHERE s.owner=? AND s.kind IN ('CALLS','EXECUTES_FILE') ORDER BY s.line, s.spelling, s.occurrence
         """,
-                matches[0]["id"],
+                definition["id"],
             )
         }
     sites = rows(
@@ -216,9 +316,9 @@ def lookup(db, name, members, project_id, language, direction, depth):
                d.member AS project_id, d.language FROM sites s JOIN definitions d ON s.owner=d.id
         WHERE s.target=? AND s.kind='CALLS'
         ORDER BY d.file, s.line, d.name, d.member, s.occurrence""",
-        matches[0]["id"],
+        definition["id"],
     )
-    if len(members) == 1 and matches[0]["language"] == "python":
+    if single and definition["language"] == "python":
         for site in sites:
             del site["project_id"], site["language"]
     return {"callers": sites}
@@ -340,7 +440,10 @@ def run(
     trace=None,
     scenario=None,
     reconcile=False,
+    documentation=None,
     write=None,
+    names=(),
+    flow="both",
     direction="callers",
     depth=3,
     page=(-1, 0),
@@ -385,7 +488,7 @@ def run(
                 )
             if direction == "refresh":
                 before = file_hashes(db)
-            refresh(db, roots, previous)
+            refresh(db, roots, previous, documentation)
             snapshot = open_snapshot(db, False, expected)
         else:
             snapshot = previous
@@ -394,7 +497,8 @@ def run(
                     return stale(snapshot)
                 validate(path, database)
             if (
-                json.loads(snapshot["analyzer"]) != versions(db)
+                json.loads(snapshot["analyzer"])
+                != versions(db, json.loads(snapshot["analyzer"]))
                 or inventory(stored) != snapshot["digest"]
             ):
                 return stale(snapshot)
@@ -439,6 +543,19 @@ def run(
             "counts": counts,
             "diagnostics": diagnostics,
         }
+        if language and direction in ("context", "graph", "search", "symbols"):
+            check_scope(members, project_id, language)
+            selected = [
+                v for k, v in members.items() if not project_id or k == project_id
+            ]
+            if (
+                any(language in gaps for gaps in selected)
+                and not db.execute(
+                    "SELECT 1 FROM definitions WHERE language=? AND (? IS NULL OR member=?) LIMIT 1",
+                    (language, project_id, project_id),
+                ).fetchone()
+            ):
+                return dict(result, status="unavailable")
         if direction == "refresh":
             result["changes"] = changes(
                 before, file_hashes(db), previous["analyzer"] != snapshot["analyzer"]
@@ -447,13 +564,53 @@ def run(
             result.update(write(db, snapshot))
             if inventory(stored) != snapshot["digest"]:
                 raise Failure("stale", "Workspace changed while recording evidence")
+        elif direction == "graph":
+            from .graph import project, mermaid
+
+            result.update(
+                project(
+                    db, members, names, flow, depth, page[0] - 1, project_id, language
+                )
+            )
+            if "nodes" in result:
+                result["mermaid"] = mermaid(result)
+        elif direction == "search":
+            check_scope(members, project_id, language)
+            records = rows(
+                db,
+                SYMBOL.replace("m.end_line", "m.end_line,m.metadata")
+                + """
+              WHERE (? IS NULL OR member=?) AND (? IS NULL OR language=?)
+              ORDER BY member,file,line,d.id""",
+                project_id,
+                project_id,
+                language,
+                language,
+            )
+            result.update(search.rank(records, name))
+        elif direction == "context" and name is None:
+            check_scope(members, project_id, language)
+            result.update(
+                overview=rows(
+                    db,
+                    """SELECT member AS project_id,language,file,count(*) AS definitions
+              FROM definitions WHERE (? IS NULL OR member=?) AND (? IS NULL OR language=?)
+              GROUP BY member,language,file ORDER BY definitions DESC,member,file LIMIT ? OFFSET ?""",
+                    project_id,
+                    project_id,
+                    language,
+                    language,
+                    *page,
+                ),
+                expand="Use symbols, then context NAME",
+            )
         elif direction == "symbols":
             check_scope(members, project_id, language)
             result["symbols"] = rows(
                 db,
-                """SELECT name, kind, member AS project_id, language, file, line
-                FROM definitions WHERE (? IS NULL OR member=?) AND (? IS NULL OR language=?)
-                ORDER BY member, file, line, name, id LIMIT ? OFFSET ?""",
+                SYMBOL
+                + """ WHERE (? IS NULL OR member=?) AND (? IS NULL OR language=?)
+                ORDER BY member, file, line, name, d.id LIMIT ? OFFSET ?""",
                 project_id,
                 project_id,
                 language,
@@ -574,3 +731,86 @@ def impact(db, symbol, depth):
         if not frontier:
             break
     return {"impact": found, "depth": depth}
+
+
+def context(db, definition, depth):
+    from .notes import explain
+
+    meta = json.loads(
+        db.execute(
+            "SELECT metadata FROM details WHERE id=?", (definition["id"],)
+        ).fetchone()[0]
+    )
+    meta.pop("terms", None)
+    definition.update(meta)
+    result = {"definition": definition}
+    for direction in ("callers", "callees", "impact"):
+        result.update(relationships(db, definition, direction, depth))
+    # Unresolved calls have their own location in diagnostics.
+    result["callees"] = [s for s in result["callees"] if not s["reason"]]
+    # Keep project identity on the definition, omit repeated local IDs and empty fields.
+    for key in ("impact", "callers", "callees"):
+        result[key] = [
+            {
+                k: v
+                for k, v in row.items()
+                if v not in ("", None)
+                and k not in ("id", "target_id")
+                and not (k == "project_id" and v == definition["project_id"])
+            }
+            for row in result[key]
+        ]
+    result["tests"] = [
+        {
+            k: item[k]
+            for k in ("file", "line", "name", "project_id", "distance")
+            if k in item
+        }
+        for item in result["impact"]
+        if Path(item["file"]).stem.startswith("test_")
+        or Path(item["file"]).stem.endswith("_test")
+    ]
+    pid, name = definition["project_id"], definition["name"]
+    result["uncertain_callers"] = rows(
+        db,
+        """SELECT d.file,s.line,d.name AS caller,s.reason
+        FROM sites s JOIN definitions d ON d.id=s.owner WHERE s.target IS NULL AND s.kind='CALLS'
+        AND s.spelling=? AND d.member=? AND d.language=? ORDER BY d.file,s.line,s.occurrence""",
+        name,
+        pid,
+        definition["language"],
+    )
+    result["diagnostics"] = symbol_gaps(db, definition)
+    result["intent"] = [
+        {k: n[k] for k in ("id", "state", "stale")}
+        for n in explain(db, name, pid).get("notes", [])
+    ]
+    if db.execute(
+        "SELECT 1 FROM sqlite_master WHERE type='table' AND name='events'"
+    ).fetchone():
+        result["observations"] = rows(
+            db,
+            """SELECT e.run_id,r.coverage,count(*) AS events
+          FROM events e JOIN runs r ON e.run_id=r.run_id WHERE e.symbol_id=?
+          GROUP BY e.run_id ORDER BY e.run_id""",
+            definition["id"],
+        )
+    result["expand"] = (
+        "Use callers, callees, impact, explain or events for detail. Check status for other gaps."
+    )
+    return result
+
+
+def symbol_gaps(db, definition):
+    return rows(
+        db,
+        """SELECT file,line,caller,reason FROM unresolved
+        WHERE member=? AND file=? AND (caller=? OR (? AND caller IS NULL))
+        AND line BETWEEN ? AND ? ORDER BY line,reason""",
+        definition["project_id"],
+        definition["file"],
+        definition["name"],
+        definition["kind"] == "file",
+        definition["line"],
+        definition["end_line"],
+    )

@@ -18,6 +18,9 @@ COMMANDS = {
     "demo": "Find two callers in a temporary Python example",
     "doctor": "Check runtimes, workspace freshness and optional analyzers",
     "index": "Build or refresh a map of a project directory",
+    "graph": "Show file groups or a bounded graph of selected names",
+    "search": "Rank names, parameters and attached documentation by matching words",
+    "context": "Summarize a project or a name, possible calls, affected tests and gaps",
     "symbols": "List mapped names, kinds and source locations",
     "status": "Check freshness, counts and analyzer coverage",
     "callers": "Find possible callers of a symbol",
@@ -57,6 +60,12 @@ def parse(argv):
             argument_default=argparse.SUPPRESS,
             allow_abbrev=False,
         )
+        if command in ("register", "index", "refresh"):
+            sub.add_argument(
+                "--documentation",
+                choices=("hash", "off"),
+                help="Keep word hashes only (default hash). Remembered on refresh",
+            )
         if command == "register":
             sub.add_argument("workspace", metavar="NAME")
             sub.add_argument("root", type=Path)
@@ -98,9 +107,27 @@ def parse(argv):
             sub.add_argument("--interval", type=float, default=2.0)
         elif command in OPTIONS:
             for field in OPTIONS[command] + ("limit", "offset"):
+                if command == "graph":
+                    if field == "names":
+                        sub.add_argument(
+                            "names", nargs="*", default=[], help="Names or @symbol-IDs"
+                        )
+                        sub.add_argument(
+                            "--format", choices=("mermaid", "json"), default="mermaid"
+                        )
+                        continue
+                    if field == "flow":
+                        sub.add_argument(
+                            "--direction",
+                            dest="flow",
+                            choices=("upstream", "downstream", "both"),
+                        )
+                        continue
+                    if field == "offset":
+                        continue
                 flag = field if field == "name" else "--" + field.replace("_", "-")
                 help_text = {
-                    "name": "Exact symbol, subject or run ID",
+                    "name": "Exact name, @symbol-ID for calls/context, subject or run ID",
                     "language": "python, r or stata",
                     "project_id": "Project ID from workspaces or status --json",
                     "scenario": "Only include runs for this scenario",
@@ -111,7 +138,18 @@ def parse(argv):
                 sub.add_argument(
                     flag,
                     type=int if field in BOUNDS else str,
-                    help=help_text[field],
+                    help=(
+                        "Search words"
+                        if command == "search" and field == "name"
+                        else "Page size (default 3)"
+                        if command in ("context", "search") and field == "limit"
+                        else help_text[field]
+                    ),
+                    **(
+                        {"nargs": "?"}
+                        if field == "name" and command == "context"
+                        else {}
+                    ),
                 )
         if command not in (
             "demo",
@@ -145,6 +183,10 @@ def display(value):
 def main():
     command = workspace = None
     selector = ""
+    graph_json = sys.argv[1:2] == ["graph"] and (
+        "--format=json" in sys.argv
+        or any(a == "--format" and b == "json" for a, b in zip(sys.argv, sys.argv[1:]))
+    )
     result = {"schema_version": SCHEMA_VERSION, "digest": None, "diagnostics": []}
     try:
         args = parse(sys.argv[1:])
@@ -157,6 +199,7 @@ def main():
             db = named(workspace)
         explicit = db is not None
         command = args.pop("command")
+        args.pop("format", None)
         as_json = args.pop("json", False)
         reuse = False
         if not explicit and command not in ("demo", "skill", "workspaces"):
@@ -167,7 +210,7 @@ def main():
                 raise Failure("invalid_path", "Choose an existing project directory")
             db, workspace, reuse = select(root, args.get("projects", ()))
             if command == "index" and reuse:
-                args.clear()
+                args = {k: v for k, v in args.items() if k == "documentation"}
         if command == "watch":
             from .watch import watch
 
@@ -241,8 +284,10 @@ def main():
             else "Check the project directory and run syndesmos index ." + selector
         )
         result["diagnostics"] = [dict(reason=reason)]
-    if "--json" in sys.argv:
+    if "--json" in sys.argv or graph_json:
         print(json.dumps(result, sort_keys=True))
+    elif "mermaid" in result:
+        print(result["mermaid"])
     elif "messages" in result:
         for message in result["messages"]:
             print(display(message))
@@ -325,9 +370,10 @@ def main():
             print("Notes needing review", result["needs_review"])
     elif command == "symbols" and result["status"] == "ok":
         for item in result["symbols"]:
+            version = f" v{item['version']}" if item.get("version") is not None else ""
             print(
                 display(
-                    f"[{item['project_id']}] {item['file']}:{item['line']}  {item['language']} {item['kind']} {item['name']}"
+                    f"[{item['project_id']}] {item['file']}:{item['line']}  {item['language']} {item['kind']} {item['name']}{version} @{item['id']}"
                 )
             )
         if not result["symbols"]:
@@ -365,6 +411,16 @@ def main():
     else:
         print(result["status"], result["digest"] or "")
         for key in (
+            "definition",
+            "results",
+            "retrieval",
+            "overview",
+            "tests",
+            "intent",
+            "observations",
+            "snapshot",
+            "expand",
+            "omitted",
             "note",
             "notes",
             "run",
@@ -375,6 +431,7 @@ def main():
             "projects",
             "missing",
             "matches",
+            "uncertain_callers",
             "callers",
             "callees",
             "impact",

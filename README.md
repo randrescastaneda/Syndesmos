@@ -22,6 +22,19 @@ Restart your agent if needed. Open your project and ask “Use Syndesmos to map 
 
 A skill is a guide an agent follows. Other agents with terminal access can read the [same guide](src/syndesmos/SKILL.md). A cloud session installs on the cloud machine. Results shared with an agent may reach its provider.
 
+### Ask ordinary questions
+
+With a current map, try “What breaks if I change resolve?” or “Where do we
+adjust household income for inflation?” The development skill asks agents
+to check for a matching map first. For clients that miss the skill, copy
+the [optional project instruction](docs/DEVELOPMENT.md#optional-project-guidance).
+Clients decide which guidance to follow. No project files are installed.
+Each clone and cloud session needs its own local map outside the project.
+
+With the development version, try the [new queries and diagram](docs/DEVELOPMENT.md#find-evidence)
+and [managed update preview](docs/MIGRATION.md#managed-updates-after-v020).
+These additions are unavailable in v0.2.0. See the [verification checklist](docs/MAP_FIRST.md).
+
 ## Use the terminal
 
 Download **Source code (zip)** from the [release page](https://github.com/randrescastaneda/Syndesmos/releases/latest). Extract it and open the folder containing `pyproject.toml`. Use Python 3.11 or newer. No agent or Git account is required.
@@ -54,10 +67,14 @@ syndesmos status
 syndesmos symbols
 ```
 
-Expect a map outside the project, counts, any missing language tools and a list of names. Replace NAME with one of those names.
+Expect a map outside the project, counts, any missing language tools and a list of names. Replace NAME with one of those names. The first four questions below use the development version. With v0.2.0, start with callers, callees or impact.
 
 | Ask your agent | Terminal |
 |---|---|
+| Where should I start? | `syndesmos context` |
+| What could a change affect? | `syndesmos context NAME --depth 2` |
+| Where are price adjustments? | `syndesmos search "deflate CPI real income"` |
+| Can I see the links? | `syndesmos graph NAME --direction both --depth 2 --format mermaid` |
 | Which functions use NAME? | `syndesmos callers NAME` |
 | What does NAME call? | `syndesmos callees NAME` |
 | What would happen if I changed NAME? | `syndesmos impact NAME` |

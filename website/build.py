@@ -61,6 +61,9 @@ def launcher_options():
             '</select></label>')
 
 PROMPTS = {
+    "context": "What could break if I change NAME? Show the nearest calls, tests and gaps.",
+    "search": "Where do we adjust household income for inflation? Check the matching source.",
+    "graph": "Show a diagram of callers and dependencies of NAME.",
     "register": "Group my analysis and helpers folders as research.",
     "workspaces": "Which maps include this folder?",
     "index": "Map my current project.",

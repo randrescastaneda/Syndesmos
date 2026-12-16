@@ -7,6 +7,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from syndesmos import store
+from syndesmos.query import query
 from syndesmos.sources import Failure
 
 REGISTRY = find_spec("stata_registry")
@@ -102,6 +103,26 @@ class StataTests(unittest.TestCase):
         self.assertEqual(
             [r["input_version"] for r in trace["lineage"] if r["input"] == "x"], [1, 2, 3]
         )
+
+        graph = query(self.db, "graph", names=["z"])
+        versions = [n for n in graph["nodes"] if n["name"] == "x"]
+        self.assertEqual(sorted(n["version"] for n in versions), [1, 2, 3])
+        self.assertIn("x v2", graph["mermaid"])
+        self.assertIn("x v3", graph["mermaid"])
+        self.assertIn("graph", query(self.db, "search", name="x")["expand"])
+
+    @unittest.skipUnless(REGISTRY, "needs registry")
+    def test_mixed_project_graph(self):
+        (self.root/"DESCRIPTION").write_bytes(b"Package: prices")
+        (self.root/"mixed.R").write_bytes(b"f <- function() 1")
+        store.run(self.db,self.root)
+        graph = query(self.db, "graph", names=["dynamic.do"])
+        gaps = query(self.db, "context", name="dynamic.do", limit=100)["diagnostics"]
+        self.assertTrue(any("dynamic" in item["reason"] for item in gaps))
+        self.assertEqual(graph["nodes"][0]["unresolved"], len(gaps))
+        self.assertEqual(graph["nodes"][0]["qualified_name"], "dynamic.do")
+        program = query(self.db, "context", name="price_report")["definition"]
+        self.assertEqual(program["qualified_name"], "price_report.ado.price_report")
 
     @unittest.skipUnless(REGISTRY and TRACER, "needs do2screen and registry")
     def test_ignore_comment_body(self):

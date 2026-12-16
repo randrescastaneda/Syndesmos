@@ -261,6 +261,19 @@ class Setup(unittest.TestCase):
         package = next(
             (state / "agent/venv").glob("**/site-packages/syndesmos/__main__.py")
         )
+        provenance = state / "agent/source.json"
+        linked = self.home / "unrelated"
+        linked.write_bytes(b"keep")
+        provenance.hardlink_to(linked)
+        self.setup_cli("check", ok=False)
+        provenance.unlink()
+        self.assertEqual(linked.read_bytes(), b"keep")
+        for invalid in (b"null", b"{", b'{"commit": "invalid"}'):
+            provenance.write_bytes(invalid)
+            self.assertEqual(self.setup_cli("check")["provenance"], {})
+        package.with_name("graph.py").unlink()
+        self.assertFalse(self.setup_cli("check")["installed"])
+        self.assertEqual(self.setup_cli("repair", *options)["provenance"], {})
         package.unlink()
         self.assertFalse(self.setup_cli("check")["installed"])
         self.setup_cli("upgrade", *options)

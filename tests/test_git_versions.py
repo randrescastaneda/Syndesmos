@@ -7,6 +7,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from contextlib import chdir, closing
 from pathlib import Path
 from unittest.mock import patch
 
@@ -69,7 +70,7 @@ class GitVersions(unittest.TestCase):
         self.assertEqual(saved["commit"], self.first)
         self.assertIs(saved["dirty"], False)
         self.assertNotIn(str(self.root), str(saved))
-        with sqlite3.connect(self.db) as conn:
+        with closing(sqlite3.connect(self.db)) as conn, conn:
             conn.execute("UPDATE git_versions SET data='{}'")
         self.assertIn("warning", store.run(self.db)["projects"][0]["git"])
         self.assertEqual(store.run(self.db, reconcile=True), result)
@@ -131,7 +132,7 @@ class GitVersions(unittest.TestCase):
 
     def test_legacy_and_missing_git(self):
         original = store.run(self.db, self.root)
-        with sqlite3.connect(self.db) as conn:
+        with closing(sqlite3.connect(self.db)) as conn, conn:
             conn.execute("DROP TABLE git_versions")
         self.assertEqual(store.run(self.db)["status"], "ok")
         self.assertEqual(store.run(self.db, reconcile=True), original)
@@ -233,7 +234,6 @@ class GitVersions(unittest.TestCase):
         self.assertEqual(store.run(self.db)["status"], "stale")
 
     def test_only_use_absolute_program_locations(self):
-        from contextlib import chdir
         from syndesmos.git_versions import checkout
 
         other = self.home / "other"

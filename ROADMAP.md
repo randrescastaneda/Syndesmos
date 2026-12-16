@@ -15,6 +15,7 @@
 | SYN-024 · Cross-language checks | [93 public call sites, five diagrams and four refreshed maps](BENCHMARKS.md#recheck-93-public-call-sites), [offline examples](tests/test_audit.py) |
 | SYN-025 · Stata program punctuation | [Literal command and ambiguity checks](tests/test_stata.py), [ten cacheit calls and seven drivers](BENCHMARKS.md#recheck-93-public-call-sites) |
 | SYN-026 · Python imports and nested functions | [Re-exports, local bindings and nested ownership](tests/test_navigation.py), [26 links and one named lead](BENCHMARKS.md#recheck-93-public-call-sites) |
+| SYN-027 · R package and pipeline callers | [Internal calls and targets steps](tests/test_r.py), [supported forms and limits](docs/DEVELOPMENT.md) |
 
 ## Release verification
 

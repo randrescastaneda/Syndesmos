@@ -27,6 +27,18 @@ class Audit(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Regression"):
             audit.require_progress(all_found)
         stata["status"] = "resolved"
+        imported = next(r for r in all_found if r["file"] == "tests/test_trace.py")
+        nested = next(
+            r for r in all_found if r["file"] == "tests/test_derivation_evidence.py"
+        )
+        nested["status"] = "uncertain"
+        audit.require_progress(all_found)
+        for row, state in ((imported, "uncertain"), (nested, "missing")):
+            old = row["status"]
+            row["status"] = state
+            with self.assertRaisesRegex(ValueError, "Regression"):
+                audit.require_progress(all_found)
+            row["status"] = old
         all_found[0]["status"] = "uncertain"
         with self.assertRaisesRegex(ValueError, "Regression"):
             audit.require_progress(all_found)

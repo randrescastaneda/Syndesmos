@@ -230,6 +230,72 @@ def only_in_handler():
                     query(clean, "graph", names=[name], flow=flow),
                 )
 
+    def test_nested_candidates_have_their_own_location_and_owner(self):
+        source = self.put(
+            "factories.py",
+            """from pkg.model import resolve
+def make_one():
+    def inspect():
+        resolve()
+    return inspect
+def make_two(resolve):
+    @decorator
+    def inspect(resolve):
+        resolve()
+def make_three():
+    resolve = other
+    async def inspect():
+        resolve()
+""",
+        )
+        store.run(self.db, self.root)
+        seen = []
+        for offset in range(3):
+            page = query(self.db, "context", name="resolve", limit=1, offset=offset)
+            self.assertEqual(len(page["uncertain_callers"]), 1)
+            item = page["uncertain_callers"][0]
+            self.assertEqual(item["file"], "factories.py")
+            self.assertTrue(item["project_id"])
+            self.assertIn("nested", item["reason"])
+            seen.append((item["caller"], item["line"]))
+            if offset < 2:
+                self.assertEqual(page["next_offset"], offset + 1)
+        self.assertEqual(
+            seen,
+            [
+                ("make_one.<locals>.inspect", 4),
+                ("make_two.<locals>.inspect", 9),
+                ("make_three.<locals>.inspect", 13),
+            ],
+        )
+        self.assertEqual(
+            [r["caller"] for r in query(self.db, "callers", name="resolve")["callers"]],
+            ["refresh"],
+        )
+        self.assertEqual(
+            [r["name"] for r in query(self.db, "impact", name="resolve")["impact"]],
+            ["refresh"],
+        )
+        for name, _ in seen:
+            graph = query(self.db, "graph", names=[name], flow="downstream")
+            self.assertEqual(graph["edges"], [])
+            self.assertEqual(graph["nodes"][0]["unresolved"], 1)
+        source.write_text(
+            source.read_text(encoding="utf8").replace("resolve()", "changed()"),
+            encoding="utf8",
+        )
+        self.assertEqual(query(self.db, "status")["status"], "stale")
+        store.run(self.db, reconcile=True)
+        self.assertEqual(
+            query(self.db, "context", name="resolve")["uncertain_callers"], []
+        )
+        clean = self.db.with_name("clean")
+        store.run(clean, self.root)
+        self.assertEqual(
+            query(self.db, "context", name="resolve"),
+            query(clean, "context", name="resolve"),
+        )
+
     def test_imports_and_methods(self):
         self.put(
             "test_flow.py",

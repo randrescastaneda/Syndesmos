@@ -10,7 +10,7 @@ from .model import Definition, Reference
 from .sources import Failure
 from .search import summary
 
-VERSION = "python-ast/10"
+VERSION = "python-ast/11"
 FUNCTIONS = (ast.FunctionDef, ast.AsyncFunctionDef)
 
 
@@ -99,8 +99,35 @@ def import_names(node):
             yield item.asname or item.name, [node.level, path], None
 
 
+def metadata(node, documentation):
+    doc = ast.get_docstring(node, clean=False)
+    meta = (
+        summary(doc or "", node.body[0].lineno)
+        if documentation == "hash"
+        else {"documentation": "off"}
+    )
+    if meta.get("doc_line", 0) > node.body[0].end_lineno:
+        # Escaped newlines need not correspond to physical source lines.
+        meta["doc_line"] = node.body[0].lineno
+    if isinstance(node, FUNCTIONS):
+        args = node.args
+        meta["parameters"] = [
+            a.arg
+            for a in (
+                *args.posonlyargs,
+                *args.args,
+                args.vararg,
+                *args.kwonlyargs,
+                args.kwarg,
+            )
+            if a
+        ][:32]
+    return meta
+
+
 class Body(ast.NodeVisitor):
-    def __init__(self, facts, owner, function, scope):
+    def __init__(self, facts, owner, function, scope, documentation):
+        self.documentation = documentation
         self.facts = facts
         self.caller = owner
         args = function.args.posonlyargs + function.args.args
@@ -109,7 +136,13 @@ class Body(ast.NodeVisitor):
             isinstance(d, ast.Name) and d.id == "staticmethod"
             for d in function.decorator_list
         )
-        if not static and "." in owner and args and args[0].arg in ("self", "cls"):
+        if (
+            scope is not None
+            and not static
+            and "." in owner
+            and args
+            and args[0].arg in ("self", "cls")
+        ):
             name = args[0].arg
             symbol = scope.lookup(name)
             if not symbol.is_assigned() and not symbol.is_imported():
@@ -151,9 +184,28 @@ class Body(ast.NodeVisitor):
     def unsupported(self, node):
         self.facts.unresolved.append((self.caller, node.lineno, "unsupported scope"))
 
-    visit_FunctionDef = visit_AsyncFunctionDef = visit_ClassDef = visit_Lambda = (
-        unsupported
-    )
+    def visit_FunctionDef(self, node):
+        # A nested body has its own identity. Preserve leads without claiming
+        # which enclosing binding is captured or whether the body runs.
+        name = f"{self.caller}.<locals>.{node.name}"
+        self.facts.unresolved.append(
+            (self.caller, node.lineno, "nested function scope")
+        )
+        self.facts.definitions.append(
+            (
+                name,
+                node.lineno,
+                "function",
+                node.end_lineno,
+                metadata(node, self.documentation),
+            )
+        )
+        nested = Body(self.facts, name, node, None, self.documentation)
+        for statement in node.body:
+            nested.visit(statement)
+
+    visit_AsyncFunctionDef = visit_FunctionDef
+    visit_ClassDef = visit_Lambda = unsupported
     visit_ListComp = visit_SetComp = visit_DictComp = visit_GeneratorExp = unsupported
 
     def visit_AnnAssign(self, node):
@@ -168,7 +220,9 @@ class Body(ast.NodeVisitor):
         reason = "dynamic dispatch"
         if target != "<dynamic>":
             name, _, attr = target.partition(".")
-            if name == self.receiver and attr and "." not in attr:
+            if self.scope is None:
+                reason = "nested function binding"
+            elif name == self.receiver and attr and "." not in attr:
                 target = self.caller.split(".")[0] + "." + attr
                 reason = ""
             elif name not in self.scope.get_identifiers():
@@ -261,28 +315,7 @@ def extract(tree, module, documentation):
             scope = scopes.get((node.name, node.lineno))
             is_class = isinstance(node, ast.ClassDef)
             kind = "class" if is_class else "method" if prefix else "function"
-            doc = ast.get_docstring(node, clean=False)
-            meta = (
-                summary(doc or "", node.body[0].lineno)
-                if documentation == "hash"
-                else {"documentation": "off"}
-            )
-            if meta.get("doc_line", 0) > node.body[0].end_lineno:
-                # Escaped newlines need not correspond to physical source lines.
-                meta["doc_line"] = node.body[0].lineno
-            if not is_class:
-                args = node.args
-                meta["parameters"] = [
-                    a.arg
-                    for a in (
-                        *args.posonlyargs,
-                        *args.args,
-                        args.vararg,
-                        *args.kwonlyargs,
-                        args.kwarg,
-                    )
-                    if a
-                ][:32]
+            meta = metadata(node, documentation)
             facts.definitions.append((name, node.lineno, kind, node.end_lineno, meta))
             headers = [*node.decorator_list]
             if is_class:
@@ -313,7 +346,7 @@ def extract(tree, module, documentation):
                 )
                 visit(node.body, scope, name + ".")
             else:
-                visitor = Body(facts, name, node, scope)
+                visitor = Body(facts, name, node, scope, documentation)
                 visitor.statements(node.body)
 
     visit(tree.body, module)

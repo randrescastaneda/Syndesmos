@@ -156,10 +156,11 @@ def require_progress(results):
         raise ValueError("Reference sites missing or repeated")
     for row in results:
         allowed = {"resolved"}
-        if row["group"] == "python" and row["file"].startswith("tests/"):
+        if (
+            row["group"] == "python"
+            and row["file"] == "tests/test_derivation_evidence.py"
+        ):
             allowed.add("uncertain")
-            if row["file"] == "tests/test_derivation_evidence.py":
-                allowed.add("missing")
         if row["status"] not in allowed:
             raise ValueError(
                 f"Regression at {row['file']}:{row['line']} ({row['status']})"

@@ -773,7 +773,7 @@ def context(db, definition, depth):
     pid, name = definition["project_id"], definition["name"]
     result["uncertain_callers"] = rows(
         db,
-        """SELECT d.file,s.line,d.name AS caller,s.reason
+        """SELECT d.member AS project_id,d.file,s.line,d.name AS caller,s.reason
         FROM sites s JOIN definitions d ON d.id=s.owner WHERE s.target IS NULL AND s.kind='CALLS'
         AND s.spelling=? AND d.member=? AND d.language=? ORDER BY d.file,s.line,s.occurrence""",
         name,

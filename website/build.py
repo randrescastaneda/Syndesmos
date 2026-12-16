@@ -16,7 +16,7 @@ ROOT = HERE.parent
 OUT = ROOT / "dist/site"
 REPO = "https://github.com/randrescastaneda/Syndesmos"
 PAGES = {"index": "Overview", "docs": "Documentation", "examples": "Examples",
-         "use-cases": "Use cases", "reference": "CLI reference"}
+         "use-cases": "Use cases", "reference": "Reference"}
 search = []
 
 def read(path):
@@ -33,28 +33,23 @@ def cli(*args, home=None):
 
 def block(code, label="Terminal", copy=True):
     button = f'<button class="copy" aria-label="Copy {esc(label)}">Copy</button>' if copy else ""
-    if copy and code.startswith("syndesmos ") and "POSIX shell" not in label:
+    if copy and code.startswith(("syndesmos ", "python3 -I scripts/")):
         button = launcher_options() + button
         label = ""
-    return (f'<div class="snippet"><div class="cap">{esc(label)}{button}</div>'
+    mode = "agent" if label == "Agent" else "terminal"
+    attr = "" if label == "Output" else f' data-mode="{mode}"'
+    return (f'<div class="snippet"{attr}><div class="cap">{esc(label)}{button}</div>'
             f'<pre tabindex="0"><code>{esc(code.strip(),quote=False)}</code></pre></div>')
 
 def install_prompt():
     marker = "<!-- install-prompt -->\n```text\n"
-    def extract(path):
-        tail = read(ROOT/path).split(marker, 1)[1]
-        content, closing, _ = tail.partition("\n```")
-        assert closing and content.strip(), "Missing installation instructions"
-        return content.strip()
-    prompt = extract("README.md")
-    assert prompt == extract("docs/AGENT_SETUP.md"), "Installation prompts differ"
-    return prompt
+    return read(ROOT/"README.md").split(marker, 1)[1].split("\n```", 1)[0].strip()
 
 def starter():
-    template = read(HERE / "start.html")
-    return (template.replace(":::PROMPT:::", block(install_prompt(), "Installation prompt"))
-            .replace(":::CHECK:::", block("python3 -I scripts/setup_agent.py check", "Check"))
-            .replace(":::INSTALL:::", block("python3 -I scripts/setup_agent.py install --client codex --sample", "Install")))
+    return (read(HERE / "start.html")
+            .replace(":::PROMPT:::", block(install_prompt(), "Agent"))
+            .replace(":::INSTALL:::", block("python3 -I scripts/setup_agent.py check", "Setup")
+                     + block("python3 -I scripts/setup_agent.py install", "Setup")))
 
 def launcher_options():
     return ('<label class="launcher"><span>Command format</span><select aria-label="Command format">'
@@ -62,6 +57,29 @@ def launcher_options():
             '<option value="unix">Managed · Mac/Linux</option>'
             '<option value="windows">Managed · PowerShell</option>'
             '</select></label>')
+
+PROMPTS = {
+    "register": "Group my analysis and helpers folders as research.",
+    "workspaces": "Which maps include this folder?",
+    "index": "Map my current project.",
+    "refresh": "Update this map and summarize the changes.",
+    "symbols": "List functions and programs with their file names and lines.",
+    "status": "Is my map current and what does it cover?",
+    "skill": "Check whether the Syndesmos skill is installed for this agent.",
+    "doctor": "Check which language tools are missing.",
+    "demo": "Verify Syndesmos with its temporary demo.",
+    "callers": "Who calls this function? Cite each location.",
+    "callees": "Which functions and scripts does this one call?",
+    "impact": "Which calculations might change if I edit this function?",
+    "trace": "Where does this Stata variable come from?",
+    "note": "Draft a note explaining this decision with supporting evidence.",
+    "review": "Show me the draft. Wait for my explicit approval and reviewer name before recording approval.",
+    "explain": "Why was this decision made? Check whether its evidence is current.",
+    "import-run": "Import the sanitized event summary in run.json.",
+    "runs": "List recorded scenarios and flag outdated runs.",
+    "events": "Show the events in the run called present.",
+    "watch": "Keep this map fresh until the end of this session."
+}
 
 def reference():
     commands = re.findall(r"^    ([a-z][a-z-]*) +([^\n]+)", cli("--help"), re.M)
@@ -71,16 +89,13 @@ def reference():
     sections = [("setup-agent", "setup_agent.py",
         '<p>Use this script in the extracted release folder to install or maintain the engine. '
         'The <a href="docs.html#agent-install">installation guide</a> provides the exact command for each platform.</p>'
-        + block(help_text, "Managed installer", False))]
+        + block(install_prompt(), "Agent") + block(help_text, "Managed installer", False))]
     for cmd, summary in commands:
         help_text = cli(cmd, "--help")
-        hint = ""
-        if cmd in ("install","uninstall"):
-            hint = ('<p>This command manages <a href="docs.html#hooks">optional hooks</a> only. '
-                    'For the engine, use <a href="#setup-agent">setup_agent.py</a>.</p>')
         sections.append(("cmd-"+cmd, "syndesmos "+cmd,
-                         f"<p>{esc(summary)}.</p>" + hint + block(help_text, f"syndesmos {cmd} --help", False)))
-    return "CLI reference", "Look up a command, its arguments, and its options. Each build reads the installed command’s own help.", sections
+                         f"<p>{esc(summary)}.</p>" + block(PROMPTS[cmd], "Agent")
+                         + block(help_text, f"syndesmos {cmd} --help", False)))
+    return "Reference", "Find a request to give your agent or see the exact options from the installed program.", sections
 
 def guide(name, values):
     source = read(HERE / (name + ".txt"))
@@ -99,6 +114,8 @@ def guide(name, values):
             elif paragraph.startswith(":::"):
                 label, code = paragraph[3:].split("\n", 1)
                 out.append(block(code, label, label != "Output"))
+            elif paragraph.startswith("Terminal only: "):
+                out.append('<p data-mode="terminal">'+paragraph[15:]+'</p>')
             elif paragraph.startswith("### "):
                 out.append("<h3>"+esc(paragraph[4:])+"</h3>")
             else:
@@ -181,6 +198,8 @@ if __name__ == "__main__":
     with TemporaryDirectory() as tmp:
         cli("register", "survey", "examples/python", home=tmp)
         cli("refresh", "--workspace", "survey", home=tmp)
+        names = json.loads(cli("symbols", "--workspace", "survey", "--json", home=tmp))
+        assert {s["name"] for s in names["symbols"]} == {"total", "deflate", "report", "baseline"}
         values = {"demo":cli("demo",home=tmp),
                   "callers":cli("callers","total","--workspace","survey",home=tmp),
                   "manifest":read(ROOT/"examples/stata/manifest.json").strip(),

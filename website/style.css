@@ -151,13 +151,6 @@ article h2{font-size:2rem}article h1{font-size:2.9rem}article .lead{font-size:1.
 .quick .copy:hover{background:none;color:#ffe4b9}
 .intro{padding-block:clamp(48px,5.1vw,78px)}
 .start{margin:25px 0 18px;border:1px solid #3a3d44;background:#101216;border-radius:13px;overflow:hidden}
-.routes,.clients{display:flex;gap:6px}
-.routes{padding:8px;border-bottom:1px solid var(--border);background:#191c21}
-.routes button,.clients button{flex:1;padding:11px 6px;border-radius:7px;font-size:.96rem;color:#ccd0d9}
-.routes button[aria-pressed=true]{color:#201709;background:var(--gold);font-weight:600}
-.clients{margin:16px 0;border:1px solid #33363d;padding:4px;border-radius:9px}
-.clients button[aria-pressed=true]{background:#30343a;color:white}
-.routes button:hover,.clients button:hover{background:#35383f}
 .pane{padding:24px}
 .pane p{font-size:1rem}
 .pane p:last-child{margin:0}
@@ -174,7 +167,7 @@ article h2{font-size:2rem}article h1{font-size:2.9rem}article .lead{font-size:1.
 .intro{padding:38px 0 clamp(265px,74vw,360px)}
 .quick{font-size:.89rem;gap:3px 8px;margin-top:14px}
 .buttons .btn{padding:11px;font-size:.88rem}
-.pane{padding:16px}.routes,.clients{gap:3px;padding:5px}.routes button,.clients button{font-size:.88rem;padding:10px 4px}
+.pane{padding:16px}
 .launcher span{display:none}.snippet .cap{padding:10px 12px}.launcher select{font-size:.87rem}
 }
 @media(max-width:420px){.buttons .btn svg{display:none}.buttons .btn{padding:12px 10px}.buttons{gap:8px}.launcher{max-width:calc(100% - 70px)}}
@@ -186,3 +179,13 @@ article h2{font-size:2rem}article h1{font-size:2.9rem}article .lead{font-size:1.
 .launcher:after{right:7px}
 .launcher+.copy{padding-inline:7px}
 }
+
+.modebar{position:sticky;top:0;z-index:3;border-bottom:1px solid var(--border);background:var(--bg)}
+.modebar .wrap{display:flex;align-items:center;justify-content:flex-end;gap:14px;padding:8px 0;font-size:.9rem;color:var(--muted)}
+.modebar .switch{width:auto}
+.modebar button{padding:7px 16px}
+.modebar button[aria-pressed=true]{color:var(--gold);border-color:#705532;background:#251d13}
+article section, #main, #explore{scroll-margin-top:70px}
+[data-mode=agent] pre code{white-space:pre-wrap;overflow-wrap:anywhere}
+@media(min-width:911px){aside{top:82px;max-height:calc(100vh - 110px)}}
+@media(max-width:480px){.modebar .wrap{justify-content:center}.modebar .wrap>span{display:none}}

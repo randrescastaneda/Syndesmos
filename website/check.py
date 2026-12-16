@@ -65,7 +65,13 @@ for name, page in pages.items():
 source = (root.parents[1] / "README.md").read_text(encoding="utf8")
 prompt = source.split("<!-- install-prompt -->\n```text\n", 1)[1].split("\n```", 1)[0]
 assert f'<code>{escape(prompt, quote=False)}</code>' in pages["docs.html"].raw, "Incomplete install prompt"
-assert "survey.py:13" in pages["docs.html"].raw and "survey.py:20" in pages["docs.html"].raw
+for page in pages.values():
+    for mode in ("agent", "terminal"):
+        assert f'data-choice="{mode}"' in page.raw
+        for body in re.findall(r'<section id="[^"]+">(.*?)</section>', page.raw, re.S):
+            if 'class="snippet"' in body:
+                assert f'data-mode="{mode}"' in body, (page.path, mode, body[:80])
+assert "survey.py:13" in pages["examples.html"].raw and "survey.py:20" in pages["examples.html"].raw
 
 # Keep setup, workspace examples and search aligned with the installed release.
 assert f'<code>{escape(prompt, quote=False)}</code>' in pages['index.html'].raw

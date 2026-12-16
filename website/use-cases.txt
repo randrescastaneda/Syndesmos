@@ -1,10 +1,13 @@
 Use cases
-Start with the bundled survey or a named project. Each workflow pairs a query with a decision you can make from the evidence. Select your installation’s command format before copying.
+Use the optional household example to practice a review. Then apply the same questions to your own project.
 
 ## review Review a calculation change
 An economist proposes excluding a transfer from household income. Before editing the shared function, find every report and baseline that depends on it.
 
-Use the <a href="docs.html#survey">survey sample</a> from setup.
+Use the <a href="docs.html#survey">survey sample</a> from the Python example.
+
+:::Agent
+Check the impact of changing total in survey. Suggest cases with and without transfers.
 
 :::Terminal
 syndesmos callers total --workspace survey
@@ -17,6 +20,9 @@ You maintain a price adjustment package and need to rename a parameter. Another 
 
 From the extracted release folder, try both packages with <a href="docs.html#languages">R enabled</a>.
 
+:::Agent
+Map both example R packages as survey_r. Identify consumers of deflate before a parameter rename.
+
 :::Terminal
 syndesmos register survey_r examples/r/survey examples/r/prices
 syndesmos callers deflate --language r --workspace survey_r
@@ -25,6 +31,9 @@ Check for named arguments and compatibility with the new signature. Repeat after
 
 ## lineage Audit an indicator
 Two releases have identical earnings but different real welfare. Read the manifest first. With <a href="docs.html#languages">Stata support</a> enabled, run these commands from the extracted release folder.
+
+:::Agent
+Map examples/stata as survey_stata. Show the driver and the inputs to real_welfare.
 
 :::Terminal
 syndesmos register survey_stata examples/stata
@@ -36,6 +45,9 @@ Compare the transfer series, CPI base, and file order between releases. A lineag
 ## evidence Explain a discrepancy between runs
 A colleague sees no price adjustment in a run and concludes the function is dead code. Compare recorded events with the static call site using the <a href="examples.html#runs">two synthetic scenarios</a>.
 
+:::Agent
+In survey, compare the present and absent runs with possible calls to deflate.
+
 :::Terminal
 syndesmos events absent --workspace survey
 syndesmos events present --workspace survey
@@ -44,35 +56,38 @@ syndesmos callers deflate --workspace survey
 Document the CPI condition. Retain a test for each branch. If a summary is partial, say exactly what it recorded and leave other paths open.
 
 ## handoff Brief a coding agent
-Use the <a href="docs.html#agents">survey connection</a> created by the installer. Ask for an evidence check before authorizing an edit.
+Ask for an evidence check before authorizing an edit.
 
-:::Prompt for Codex or Claude Code
-Use the syndesmos skill with the survey workspace. Check the current snapshot and analyzer coverage. Find callers of total, cite their files and lines, and explain how they handle transfers. Which tests would distinguish a changed report from an unchanged baseline? Flag unresolved calls. Wait before editing.
+:::Agent
+In survey, check coverage and explain how the callers of total handle transfers. Suggest two tests and wait before editing.
+
+:::Terminal
+syndesmos status --workspace survey
+syndesmos callers total --workspace survey
+syndesmos impact total --workspace survey
 
 Ask for the snapshot again after edits. If it changed, refresh the map and repeat the impact query before accepting the patch.
 
 ## continuity Preserve a research decision
 A new analyst inherits a conditional fallback with no explanation. They need to know whether it reflects a policy decision or just an implementation detail.
 
-:::After the notes example
-syndesmos explain cpi --workspace survey_notes --json
-syndesmos explain report --workspace survey_notes --json
+:::Agent
+In survey, retrieve the CPI assumption and report decision. Flag changes to their evidence.
+
+:::Terminal
+syndesmos explain cpi --workspace survey --json
+syndesmos explain report --workspace survey --json
 
 Check who submitted each claim, whether a human reviewed it, and whether the cited evidence has changed. If the evidence is stale, <a href="examples.html#notes">propose a revision</a> and preserve the original history.
 
-## refresh Work across checkouts
-You edit a package while another analyst reviews its consumers. Register each checkout under a distinct name. Start a watcher on your <a href="docs.html#workspace">team_demo workspace</a> and leave it running during the session.
+## refresh Review a group after edits
+After a change to one of the two R packages, check whether the reporting package still finds its price adjustment.
+
+:::Agent
+Refresh survey_r. Check whether report still calls deflate and flag missing tools.
 
 :::Terminal
-syndesmos watch --workspace team_demo --interval 2
+syndesmos refresh --workspace survey_r
+syndesmos callers deflate --language r --workspace survey_r
 
-In a second terminal check `syndesmos status --workspace team_demo --json`. Resolve parse errors before relying on the new snapshot. Stop the watcher with Ctrl+C when the review ends.
-
-## onboarding Bring a colleague onto a project
-A colleague wants to check an analysis without exposing the project to a model. Have them choose <a href="docs.html#agent-install">their platform and CLI only</a>, test the survey sample, and register the approved local folder as `research`.
-
-:::Terminal
-syndesmos workspaces
-syndesmos status --workspace research --json
-
-Compare coverage before discussing the result. The workspace list includes local paths, so share only the relevant findings. If a client connection is later approved, <a href="docs.html#project">connect the existing name</a> without registering the folders a second time.
+Compare the locations with the earlier results. A parse error leaves the prior map intact.

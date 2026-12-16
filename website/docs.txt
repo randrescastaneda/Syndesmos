@@ -47,11 +47,12 @@ Where do we adjust household income for inflation? Check the map, cite the calcu
 
 :::Terminal
 syndesmos context
+syndesmos symbols NAME
 syndesmos search "deflate CPI real income"
 syndesmos context NAME --depth 2
 syndesmos graph NAME --direction both --depth 2 --format mermaid
 
-Search matches words in names, parameters and attached documentation. Try related terms yourself. Confirm the result against source and tests. Copy an exact @ID from symbols for duplicate names. For Stata variables, graph @ID selects one version and trace NAME follows the latest. Graph prints a text diagram. Append --json for structured results.
+Use symbols NAME for exact definitions, including the original case and punctuation. Search puts exact names first, then exact qualified names, then words in names, parameters and attached documentation. Try related terms yourself. Confirm the result against source and tests. Copy an exact @ID from symbols for duplicate names. For Stata variables, graph @ID selects one version and trace NAME follows the latest. Graph prints a text diagram. Append --json for structured results.
 
 ## dependencies Investigate a change
 :::Agent

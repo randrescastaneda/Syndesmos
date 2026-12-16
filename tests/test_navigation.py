@@ -28,6 +28,78 @@ class Navigation(unittest.TestCase):
             ["refresh"],
         )
 
+    def test_exact_names_beat_partial_evidence(self):
+        self.put(
+            "a.py",
+            '''def price_adjust_more(price_adjust): pass
+def Price_Adjust(): pass
+def helper(price_adjust):
+    """Price adjust."""
+def documented():
+    """Price adjust."""
+''',
+        )
+        self.put("pkg/prices.py", "def price_adjust(): pass\ndef _(): pass")
+        self.put("pkg/consumer.py", "class Handler:\n    def run(self): pass")
+        store.run(self.db, self.root)
+
+        def find(name):
+            return query(self.db, "search", name=name, limit=50)["results"]
+
+        matches = find("  price_adjust  ")
+        self.assertEqual(matches[0]["name"], "price_adjust")
+        self.assertEqual(matches[0]["why"]["exact"], "name")
+        self.assertEqual(find("Price_Adjust")[0]["name"], "Price_Adjust")
+        self.assertNotIn("exact", find("PRICE_ADJUST")[0]["why"])
+        docs = next(r for r in matches if r["name"] == "documented")
+        self.assertEqual(docs["why"], {"documentation": ["adjust", "price"]})
+        self.assertEqual(find("_")[0]["name"], "_")
+        for phrase in ("pkg.prices.price_adjust", "pkg.consumer.Handler.run"):
+            item = find(phrase)[0]
+            self.assertEqual(item["qualified_name"], phrase)
+            self.assertEqual(item["why"]["exact"], "qualified_name")
+            self.assertEqual(
+                query(self.db, "context", name="@" + item["id"])["definition"]["id"],
+                item["id"],
+            )
+            self.assertEqual(
+                query(self.db, "symbols", name=phrase)["symbols"][0]["id"], item["id"]
+            )
+
+    def test_exact_duplicates_and_filtered_pages(self):
+        peer = self.root.parent / "peer"
+        peer.mkdir()
+        (peer / "same.py").write_bytes(b"def calculate(): pass")
+        self.put("same.py", "def calculate(): pass\ndef calculate_more(): pass")
+        self.put("other.py", "def calculate(): pass")
+        store.run(self.db, self.root, projects=[peer])
+        self.assertEqual(
+            query(self.db, "context", name="calculate")["status"], "ambiguous"
+        )
+        for command, key in (("search", "results"), ("symbols", "symbols")):
+            first = query(self.db, command, name="calculate", limit=2)
+            self.assertEqual(first["next_offset"], 2)
+            rest = query(self.db, command, name="calculate", limit=2, offset=2)
+            items = first[key] + rest[key]
+            self.assertEqual(
+                items, query(self.db, command, name="calculate", limit=10)[key]
+            )
+            self.assertEqual([r["name"] for r in items[:3]], ["calculate"] * 3)
+            self.assertEqual(len({r["id"] for r in items[:3]}), 3)
+            self.assertEqual(len(items), 4 if command == "search" else 3)
+            selected = query(
+                self.db,
+                command,
+                name="calculate",
+                project_id=store.member_id(peer),
+                language="python",
+            )
+            self.assertEqual(len(selected[key]), 1)
+            self.assertEqual(selected[key][0]["project_id"], store.member_id(peer))
+            self.assertFalse(
+                query(self.db, command, name="calculate", language="r")[key]
+            )
+
     def test_explicit_reexports(self):
         from unittest.mock import patch
 

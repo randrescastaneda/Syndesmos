@@ -44,7 +44,16 @@ syndesmos graph
 syndesmos graph deflate total --direction both --depth 2 --format mermaid
 ```
 
-Search uses literal words, including split function and parameter names.
+Use `syndesmos symbols NAME --json` to list only exact definitions, even
+when nothing calls them. A qualified name includes its file or module and
+any enclosing class. Both forms preserve case and punctuation. Omitting
+the name lists all definitions. An empty page can also mean the scope is
+too narrow or coverage is incomplete.
+
+Search puts exact names first, then exact qualified names, then word
+matches. JSON `why.exact` reports `name` or `qualified_name` for exact hits.
+The score measures word overlap within each group. Word matching ignores
+case and splits function and parameter names.
 It cannot infer that purchasing power relates to inflation. Try alternative
 terms, inspect the reasons for each match, then check relationships and
 read the cited lines. Search and context start with three results per section.

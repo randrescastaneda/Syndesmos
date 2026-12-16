@@ -662,11 +662,15 @@ def run(
                 db,
                 SYMBOL
                 + """ WHERE (? IS NULL OR member=?) AND (? IS NULL OR language=?)
+                AND (? IS NULL OR d.name=? OR m.qualified_name=?)
                 ORDER BY member, file, line, name, d.id LIMIT ? OFFSET ?""",
                 project_id,
                 project_id,
                 language,
                 language,
+                name,
+                name,
+                name,
                 *page,
             )
         elif direction in ("status", "refresh"):

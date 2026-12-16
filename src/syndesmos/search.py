@@ -48,12 +48,18 @@ def attached(symbol, lines):
 
 
 def rank(records, phrase):
+    phrase = phrase.strip()
     terms = words(phrase)
     hashes = {t: identity(t) for t in terms}
     hits = []
-    for record in records:
+    for row in records:
+        record = row.copy()
         meta = json.loads(record.pop("metadata"))
         why = {}
+        if phrase == record["name"]:
+            why["exact"] = "name"
+        elif phrase == record["qualified_name"]:
+            why["exact"] = "qualified_name"
         fields = {
             "identifier": terms & words(record["name"]),
             "signature": terms & words(" ".join(meta.get("parameters", []))),
@@ -73,7 +79,20 @@ def rank(records, phrase):
         )
         meta.pop("terms", None)
         hits.append(dict(record, **meta, score=score, why=why))
-    hits.sort(key=lambda item: -item["score"])
+    # Keep lexical scores comparable for phrases. Exactness takes priority
+    # regardless of how many metadata fields contain the same words.
+    tiers = {"name": 0, "qualified_name": 1, None: 2}
+    hits.sort(
+        key=lambda item: (
+            tiers[item["why"].get("exact")],
+            -item["score"],
+            item["project_id"],
+            item["file"],
+            item["line"],
+            item["name"],
+            item["id"],
+        )
+    )
     return {
         "results": hits,
         "retrieval": "lexical",

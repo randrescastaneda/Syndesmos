@@ -10,7 +10,7 @@ OPTIONS = {
     "search": ("name", "project_id", "language"),
     "context": ("name", "project_id", "language", "depth"),
     "status": (),
-    "symbols": ("project_id", "language"),
+    "symbols": ("name", "project_id", "language"),
     "callers": ("name", "project_id", "language"),
     "callees": ("name", "project_id", "language", "resolved_only"),
     "impact": ("name", "project_id", "language", "depth"),
@@ -24,7 +24,11 @@ BOUNDS = {"limit": (1, 100), "offset": (0, 1_000_000), "depth": (1, 8)}
 
 def query(db, command, **arguments):
     fields = OPTIONS[command] + ("limit", "offset")
-    if "name" in fields and "name" not in arguments and command != "context":
+    if (
+        "name" in fields
+        and "name" not in arguments
+        and command not in ("context", "symbols")
+    ):
         raise ValueError
     for key, value in arguments.items():
         if key not in fields:
@@ -65,7 +69,9 @@ def query(db, command, **arguments):
             {"reason": "Missing analyzer. Check doctor and status for coverage."}
         ]
     if command != "status" and (
-        result["counts"]["unresolved"] or result["missing"] or len(result["projects"]) > limit
+        result["counts"]["unresolved"]
+        or result["missing"]
+        or len(result["projects"]) > limit
     ):
         result["more_context"] = (
             "Use status --json on the same map for projects and warnings. "

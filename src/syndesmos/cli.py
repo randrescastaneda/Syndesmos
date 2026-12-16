@@ -19,9 +19,9 @@ COMMANDS = {
     "doctor": "Check runtimes, workspace freshness and optional analyzers",
     "index": "Build or refresh a map of a project directory",
     "graph": "Show file groups or a bounded graph of selected names",
-    "search": "Rank names, parameters and attached documentation by matching words",
+    "search": "Rank exact names and qualified names first, then match words in names, parameters and documentation",
     "context": "Summarize a project or a name, possible calls, affected tests and gaps",
-    "symbols": "List mapped names, kinds and source locations",
+    "symbols": "List definitions or look up an exact name and source location",
     "status": "Check freshness, warning counts by reason and analyzer coverage",
     "callers": "Find possible callers of a symbol",
     "callees": "List calls and file drivers from a symbol",
@@ -146,15 +146,17 @@ def parse(argv):
                     flag,
                     type=int if field in BOUNDS else str,
                     help=(
-                        "Search words"
+                        "Exact name, qualified name or words. JSON why.exact identifies exact matches"
                         if command == "search" and field == "name"
+                        else "Optional case-sensitive name or qualified name"
+                        if command == "symbols" and field == "name"
                         else "Page size (default 3)"
                         if command in ("context", "search") and field == "limit"
                         else help_text[field]
                     ),
                     **(
                         {"nargs": "?"}
-                        if field == "name" and command == "context"
+                        if field == "name" and command in ("context", "symbols")
                         else {}
                     ),
                 )

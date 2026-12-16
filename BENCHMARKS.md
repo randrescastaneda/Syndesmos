@@ -197,3 +197,23 @@ and 1 token. The two longer answers retain all 10 and 26 sites.
 [Automated checks](tests/test_query.py) bound bytes, verify row counts and
 recover all warnings through status, including duplicates. They require
 no tokenizer or external project.
+
+## Exact definitions
+
+Build one fresh map per [pinned project](benchmarks/audit.py), including
+tests. Run `syndesmos search NAME --db MAP --json` with the default three
+results and again with `--limit 100`. Count positions from one. Check the
+file and line with `context @ID` on the same map. The initial ranks at
+`3f7cc3d` were unchanged through #42.
+
+| Project | Name | Target | Before | With exact matching |
+|---|---|---|---:|---:|
+| pipdata | pd_deflation | R/pd_deflation.R:424 | 9 | 1 |
+| pipload | load_gmd_valid_inv | R/load_dlw_data.R:323 | 1 | 1 |
+| cacheit | cacheit | cacheit.ado:18 | 2 | 1 |
+| do2screen-py | trace | src/do2screen/trace.py:99 | 5 | 1 |
+
+The four simulated purpose questions in `python benchmarks/questions.py`
+still found 0/4 targets with the original wording and 4/4 after adding
+domain words. The [separate evaluation](benchmarks/discovery-protocol.md)
+sets aside new questions to test discovery when the name is unknown.

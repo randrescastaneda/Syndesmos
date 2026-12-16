@@ -24,6 +24,15 @@ class StataTests(unittest.TestCase):
         shutil.copytree(FIXTURE, self.root)
 
     @unittest.skipUnless(REGISTRY, "needs registry")
+    def test_symbols_keeps_literal_filename(self):
+        for name in (" file.do", "file.do"):
+            (self.root / name).write_bytes(b"display 1")
+        store.run(self.db, self.root)
+        for name in (" file.do", "file.do"):
+            matches = query(self.db, "symbols", name=name)["symbols"]
+            self.assertEqual([m["file"] for m in matches], [name])
+
+    @unittest.skipUnless(REGISTRY, "needs registry")
     def test_search_program_before_file_and_qualified_path(self):
         folder = self.root / "tools"
         folder.mkdir()

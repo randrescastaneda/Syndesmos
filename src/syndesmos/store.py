@@ -658,8 +658,6 @@ def run(
                 result["overview_total"] = group.pop("total_groups")
         elif direction == "symbols":
             check_scope(members, project_id, language)
-            if name is not None:
-                name = name.strip()
             result["symbols"] = rows(
                 db,
                 SYMBOL

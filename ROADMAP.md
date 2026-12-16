@@ -14,6 +14,7 @@
 | SYN-023 · Verified managed updates | [Same-version protection, interrupted updates and recovery](tests/test_update.py), [installed file checks](tests/test_agent_setup.py), [migration](docs/MIGRATION.md) |
 | SYN-024 · Cross-language checks | [93 public call sites, five diagrams and four refreshed maps](BENCHMARKS.md#recheck-93-public-call-sites), [offline examples](tests/test_audit.py) |
 | SYN-025 · Stata program punctuation | [Literal command and ambiguity checks](tests/test_stata.py), [ten cacheit calls and seven drivers](BENCHMARKS.md#recheck-93-public-call-sites) |
+| SYN-026 · Python imports and nested functions | [Re-exports, local bindings and nested ownership](tests/test_navigation.py), [26 links and one named lead](BENCHMARKS.md#recheck-93-public-call-sites) |
 
 ## Release verification
 

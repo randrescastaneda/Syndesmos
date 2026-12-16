@@ -26,6 +26,11 @@ Use one-based inclusive source lines and slash-separated relative paths. Scope s
 A definition ID is specific to one workspace snapshot. The project ID, qualified
 name, kind and inclusive range support inspection. A line-only declaration
 uses the start line as its end. Python method names include their class.
+A nested Python function includes its enclosing name and `.<locals>.`.
+Its calls are named leads when the source provides a name. They do not
+establish that the enclosing function called the target. Imported calls
+keep their spelling at the call site and link to the final definition
+when each import step is unambiguous.
 Use `@ID` for a precise selection within a snapshot. Stata variable IDs
 distinguish versions even when the same statement appears twice in the
 declared order. A script keeps its relative path as its qualified name. Search ranks evidence

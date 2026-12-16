@@ -72,13 +72,13 @@ class Update(unittest.TestCase):
         (app / "owner").write_text(setup.MARKER, encoding="utf8")
         (app / "clients.json").write_bytes(b"{}")
         (env / "previous").touch()
-        report = dict(
-            provenance=dict(commit="b" * 40, version="0.2.0"),
-            installed=True,
-            version="0.2.0",
-            stata_requested=False,
-            executable="exe",
-        )
+        report = {
+            "provenance": {"commit": "b" * 40, "version": "0.2.0"},
+            "installed": True,
+            "version": "0.2.0",
+            "stata_requested": False,
+            "executable": "exe",
+        }
         args = SimpleNamespace(source="main", apply=None)
 
         def stage(archive, source, sha):
@@ -115,12 +115,23 @@ class Update(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "changed"):
                 run()
             args.apply = self.sha
+            report.update(installed=False, version=None)
+            with (
+                patch.object(
+                    setup,
+                    "installed_package",
+                    return_value=SimpleNamespace(version="0.3.0"),
+                ),
+                self.assertRaisesRegex(ValueError, "Downgrade"),
+            ):
+                run()
             with self.assertRaisesRegex(ValueError, "dependency"):
                 run()
             self.assertTrue((env / "previous").exists())
             verify.side_effect = None
             verify.return_value = {}
             self.assertTrue(run()["changed"])
+            self.assertTrue(report["installed"])
             self.assertFalse(run()["changed"])
             self.assertEqual(installer.call_count, 2)
             self.assertEqual(
@@ -139,3 +150,94 @@ class Update(unittest.TestCase):
                     )
                 )
             self.assertEqual(path.read_bytes(), b"custom")
+
+    def managed(self):
+        app = self.base / "agent"
+        env = app / "venv"
+        env.mkdir(parents=True)
+        (env / "previous").touch()
+        (app / "owner").write_text(setup.MARKER, encoding="utf8")
+        (app / "clients.json").write_bytes(b"{}")
+        return app
+
+    def test_failed_backup_does_not_block_retry(self):
+        app = self.managed()
+        original = Path.rename
+
+        def locked(path, target):
+            if path == app / "venv":
+                raise PermissionError
+            return original(path, target)
+
+        for failure in (
+            patch.object(setup.shutil, "copyfile", side_effect=OSError),
+            patch.object(Path, "rename", locked),
+        ):
+            with failure, self.assertRaises(OSError):
+                setup.preserve(app, {}, b"new")
+            self.assertTrue((app / "venv/previous").is_file())
+            self.assertFalse((self.base / "agent-rollback").exists())
+        setup.preserve(app, {}, b"new")
+        setup.restore(app)
+
+    def test_interruption_before_moving_environment(self):
+        app = self.managed()
+        setup.preserve(app, {}, b"new")
+        backup = self.base / "agent-rollback"
+        (backup / "venv").rename(app / "venv")
+        setup.restore(app)
+        self.assertFalse(backup.exists())
+        self.assertTrue((app / "venv/previous").is_file())
+
+    def test_recovery_rejects_misdirected_receipt(self):
+        app = self.managed()
+        setup.preserve(app, {}, b"new")
+        backup = self.base / "agent-rollback"
+        other = self.base / "project/skills/syndesmos/SKILL.md"
+        other.parent.mkdir(parents=True)
+        other.write_bytes(b"new")
+        (backup / "clients.json").write_text(
+            json.dumps({"codex": {"locations": [str(other)]}}), encoding="utf8"
+        )
+        with (
+            patch.object(Path, "home", return_value=self.base),
+            self.assertRaises(ValueError),
+        ):
+            setup.restore(app)
+        self.assertEqual(other.read_bytes(), b"new")
+        self.assertTrue((app / "venv/previous").exists())
+        (backup / "clients.json").write_bytes(b"{}")
+        setup.restore(app)
+        self.assertFalse(backup.exists())
+
+    def test_recovery_leaves_user_edits_and_refuses_redirected_backups(self):
+        import hashlib
+
+        app = self.managed()
+        skill = self.base / ".agents/skills/syndesmos/SKILL.md"
+        skill.parent.mkdir(parents=True)
+        skill.write_bytes(b"old")
+        records = {
+            "codex": {
+                "locations": [str(skill)],
+                "digest": hashlib.sha256(b"old").hexdigest(),
+            }
+        }
+        (app / "clients.json").write_text(json.dumps(records), encoding="utf8")
+        with patch.object(Path, "home", return_value=self.base):
+            setup.preserve(app, records, b"new")
+            skill.write_bytes(b"custom")
+            setup.restore(app)
+            self.assertEqual(skill.read_bytes(), b"custom")
+            skill.write_bytes(b"old")
+            setup.preserve(app, records, b"new")
+            skill.write_bytes(b"new")
+            saved = self.base / "agent-rollback/codex"
+            saved.unlink()
+            try:
+                saved.symlink_to(app / "owner")
+            except OSError:
+                return
+            with self.assertRaises(ValueError):
+                setup.restore(app)
+            self.assertEqual(skill.read_bytes(), b"new")

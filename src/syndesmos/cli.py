@@ -143,10 +143,12 @@ def display(value):
 
 def main():
     command = workspace = None
+    selector = ""
     result = {"schema_version": SCHEMA_VERSION, "digest": None, "diagnostics": []}
     try:
         args = parse(sys.argv[1:])
         db = args.pop("db", None)
+        selector = " --db PATH" if db is not None else ""
         workspace = args.pop("workspace", None)
         if workspace is not None:
             from .workspaces import named
@@ -219,22 +221,25 @@ def main():
     except KeyboardInterrupt:
         return 130
 
+    if workspace and result["status"] != "usage":
+        selector = " --workspace " + display(workspace)
+    status_hint = "syndesmos status" + selector
+    if command == "index" and result["status"] == "ambiguous_workspace":
+        result["diagnostics"][0]["reason"] = (
+            "Choose syndesmos refresh --workspace NAME or syndesmos refresh --db PATH"
+        )
     if result["status"] == "stale":
         for detail in result["diagnostics"]:
             detail["reason"] = detail["reason"].replace(
-                "Run index",
-                "Run syndesmos refresh"
-                + (f" --workspace {workspace}" if workspace else ""),
+                "Run index", "Run syndesmos refresh" + selector
             )
-    if workspace and result["status"] == "missing":
-        result["diagnostics"] = [
-            dict(
-                reason=f"Check syndesmos workspaces or run syndesmos register {workspace} PATH"
-            )
-        ]
-    status_hint = "syndesmos status" + (
-        " --workspace " + display(workspace) if workspace else ""
-    )
+    if result["status"] == "missing":
+        reason = (
+            f"Check syndesmos workspaces or run syndesmos register {workspace} PATH"
+            if workspace
+            else "Check the project directory and run syndesmos index ." + selector
+        )
+        result["diagnostics"] = [dict(reason=reason)]
     if "--json" in sys.argv:
         print(json.dumps(result, sort_keys=True))
     elif "messages" in result:
@@ -314,7 +319,7 @@ def main():
         if result.get("truncated"):
             print(result["more_context"])
         elif len(result["diagnostics"]) > 5 or "next_offset" in result:
-            print("Use status --json for details and pagination.")
+            print(f"Use {status_hint} --json for details and pagination.")
         if result.get("needs_review"):
             print("Notes needing review", result["needs_review"])
     elif command == "symbols" and result["status"] == "ok":
@@ -333,41 +338,29 @@ def main():
     elif result["status"] == "unknown":
         if command in ("events", "explain"):
             print(
-                "Unknown run ID. Check syndesmos runs."
+                f"Unknown run ID. Check syndesmos runs{selector}."
                 if command == "events"
                 else "No notes found for this subject."
             )
             return 1
         print(
-            f"unknown - Check the name with syndesmos symbols and coverage with {status_hint}."
+            f"unknown - Check the name with syndesmos symbols{selector} and coverage with {status_hint}."
         )
     elif result["status"] == "unavailable":
         if command == "trace":
             print(
-                "unavailable - Check manifest.json for file order and run syndesmos doctor."
+                f"unavailable - Check manifest.json for file order and run syndesmos doctor{selector}."
             )
         else:
             print(
-                "unavailable - Run syndesmos doctor and check the optional analyzers."
+                f"unavailable - Run syndesmos doctor{selector} and check the optional analyzers."
             )
-    elif result["status"] in ("stale", "missing") and workspace:
+    elif result["status"] in ("stale", "missing"):
         print(result["status"])
         for item in result["diagnostics"][:5]:
             print(display(item["reason"]))
-        if result["status"] == "stale":
-            if command == "refresh":
-                print("Check registered project paths with syndesmos workspaces.")
-            elif not any(
-                "refresh --workspace" in d["reason"] for d in result["diagnostics"]
-            ):
-                print("Run syndesmos refresh --workspace", display(workspace))
-    elif result["status"] in ("stale", "missing"):
-        print(
-            result["status"],
-            "- Run syndesmos refresh. Check project paths with syndesmos workspaces."
-            if result["status"] == "stale"
-            else "- Run syndesmos index . in the project. Repeat --db if selected.",
-        )
+        if command == "refresh" and result["status"] == "stale":
+            print("Check project paths with syndesmos workspaces.")
     else:
         print(result["status"], result["digest"] or "")
         for key in (
@@ -379,6 +372,7 @@ def main():
             "needs_review",
             "counts",
             "projects",
+            "missing",
             "matches",
             "callers",
             "callees",

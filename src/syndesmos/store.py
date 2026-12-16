@@ -92,6 +92,7 @@ def refresh(db, roots, previous=None):
         and previous["digest"] == digest
         and json.loads(previous["analyzer"]) == config
     ):
+        verify_inputs(db, roots, digest, config)
         return
     for table in TABLES:
         db.execute(f"DELETE FROM {table}")
@@ -144,6 +145,10 @@ def refresh(db, roots, previous=None):
         "INSERT INTO snapshot VALUES (?, ?, ?, ?, ?)",
         (str(roots[0]), digest, json.dumps(config), snapshot, workspace),
     )
+    verify_inputs(db, roots, digest, config)
+
+
+def verify_inputs(db, roots, digest, config):
     if digest != inventory(roots) or versions(db) != config:
         raise Failure(
             "stale", "Sources or analyzers changed during indexing. Retry index"
@@ -180,7 +185,11 @@ def lookup(db, name, members, project_id, language, direction, depth):
         language,
     )
     if not matches:
-        return {"status": "unavailable" if missing and not language else "unknown"}
+        return {
+            "status": "unavailable"
+            if missing & adapters.LANGUAGES and not language
+            else "unknown"
+        }
     if len(matches) > 1:
         return {"status": "ambiguous", "matches": matches}
     if direction == "impact":
@@ -394,6 +403,14 @@ def run(
             r["id"]: json.loads(r["missing"])
             for r in db.execute("SELECT * FROM members")
         }
+        analyzers = json.loads(snapshot["analyzer"])
+        if "stata" in analyzers:
+            # Include maps built before missing file order was surfaced.
+            for (pid,) in db.execute(
+                """SELECT member FROM files GROUP BY member
+                   HAVING max(lower(file) LIKE '%.do') AND NOT max(file='manifest.json')"""
+            ):
+                members[pid].append("manifest.json")
         diagnostics = rows(
             db,
             """SELECT member AS project_id, file, line, caller, reason
@@ -413,7 +430,7 @@ def run(
             "digest": snapshot["digest"],
             "snapshot": snapshot["id"],
             "workspace": snapshot["workspace"],
-            "analyzers": json.loads(snapshot["analyzer"]),
+            "analyzers": analyzers,
             "missing": sorted(set().union(*members.values())),
             "projects": [
                 dict(id=pid, label=Path(path).name, missing=members[pid])
@@ -489,11 +506,11 @@ def trace_variable(db, name, members, project_id):
         project_id,
     )
     if not candidates:
-        unordered = db.execute(
-            """SELECT member FROM files WHERE (? IS NULL OR member=?)
-               GROUP BY member HAVING max(lower(file) LIKE '%.do') AND NOT max(file='manifest.json')""",
-            (project_id, project_id),
-        ).fetchone()
+        unordered = any(
+            "manifest.json" in v
+            for k, v in members.items()
+            if not project_id or k == project_id
+        )
         if unordered:
             raise Failure(
                 "unavailable",
@@ -514,7 +531,7 @@ def trace_variable(db, name, members, project_id):
             SELECT ? UNION SELECT s.target FROM sites s JOIN chain c ON s.owner=c.id
             WHERE s.kind='DERIVES_FROM' AND s.target IS NOT NULL
         )
-        SELECT d.name AS variable, d.file, d.line, d.ordinal AS version, s.spelling AS input,
+        SELECT d.name AS variable, d.member AS project_id, d.file, d.line, d.ordinal AS version, s.spelling AS input,
                t.ordinal AS input_version, s.origin, s.reason
         FROM chain c JOIN definitions d ON c.id=d.id
         LEFT JOIN sites s ON d.id=s.owner AND s.kind='DERIVES_FROM'

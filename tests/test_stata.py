@@ -52,6 +52,19 @@ class StataTests(unittest.TestCase):
         self.assertEqual(store.run(self.db)["status"], "stale")
 
     @unittest.skipUnless(REGISTRY and TRACER, "needs do2screen and registry")
+    def test_group_without_declared_order(self):
+        peer = self.root.parent / "unordered"
+        peer.mkdir()
+        (peer / "clean.do").write_bytes(b"gen real_welfare = other")
+        store.run(self.db, self.root, projects=[peer])
+        for arguments in (dict(direction="status"), dict(trace="real_welfare")):
+            result = store.run(self.db, **arguments)
+            projects = {p["label"]: p for p in result["projects"]}
+            self.assertIn("manifest.json", projects["unordered"]["missing"])
+            self.assertIn("manifest.json", result["missing"])
+        self.assertEqual({r["project_id"] for r in result["lineage"]}, {projects["stata"]["id"]})
+
+    @unittest.skipUnless(REGISTRY and TRACER, "needs do2screen and registry")
     def test_lineage(self):
         store.run(self.db, self.root)
         result = store.run(self.db, trace="real_welfare")

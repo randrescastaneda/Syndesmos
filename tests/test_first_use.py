@@ -154,6 +154,10 @@ class FirstUse(unittest.TestCase):
             failure = json.loads(self.cli(*args, "--json", success=False))
             self.assertEqual(failure["status"], "ambiguous_workspace")
             self.assertEqual(len(failure["diagnostics"][0]["choices"]), 2)
+            if args[0] == "index":
+                self.assertIn(
+                    "refresh --workspace", failure["diagnostics"][0]["reason"]
+                )
         self.assertIn("report", self.cli("callers", "total", "--workspace", "other"))
 
     def test_agent_and_manual_queries_reuse_the_same_group(self):
@@ -232,3 +236,41 @@ class FirstUse(unittest.TestCase):
             result = json.loads(self.cli("symbols", "--limit", "1", "--json"))
             self.assertIn("r", result["missing"])
             self.assertIn("incomplete", self.cli("symbols", "--limit", "1"))
+
+    def test_custom_map_guidance_preserves_selector(self):
+        custom = self.home / "private map.sqlite"
+        self.cli("register", "study", ".")
+        self.cli("index", ".", "--db", custom)
+        self.source.write_bytes(b"def updated(): pass")
+        for flags in ((), ("--json",)):
+            output = self.cli("status", "--db", custom, *flags, success=False)
+            self.assertIn("refresh --db", output)
+            self.assertNotIn(str(custom), output)
+        self.cli("refresh", "--db", custom)
+        self.assertIn(
+            "stale", self.cli("status", "--workspace", "study", success=False)
+        )
+        self.assertIn(
+            "status --db", self.cli("callers", "wrong", "--db", custom, success=False)
+        )
+
+    def test_paths_identify_same_named_siblings(self):
+        paths = [self.home / label / "project" for label in ("a", "b")]
+        for root in paths:
+            root.mkdir(parents=True)
+            (root / "data.py").write_bytes(b"def calculate(): pass")
+        self.cli("register", "pair", *paths)
+        mapping = json.loads(self.cli("workspaces", "--json"))["workspaces"][0][
+            "project_ids"
+        ]
+        listing = self.cli("workspaces")
+        for root in paths:
+            self.assertIn(mapping[str(root)], listing)
+            self.cli(
+                "callers",
+                "calculate",
+                "--workspace",
+                "pair",
+                "--project-id",
+                mapping[str(root)],
+            )

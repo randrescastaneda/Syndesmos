@@ -162,6 +162,23 @@ def h():
         self.cli("index", other, status="root_mismatch")
         self.cli("status")
 
+    def test_unchanged_refresh_detects_concurrent_edit(self):
+        from syndesmos import store
+
+        self.cli("index", self.root)
+        original = store.fingerprint
+
+        def race(root, consume=None):
+            digest = original(root, consume)
+            if consume:
+                self.source.write_bytes(b"def changed(): pass")
+            return digest
+
+        with patch.object(store, "fingerprint", race):
+            with self.assertRaises(store.Failure) as caught:
+                store.run(self.db, reconcile=True, direction="refresh")
+            self.assertEqual(caught.exception.status, "stale")
+
     def test_interruption_and_racing_edit_roll_back(self):
         from syndesmos import store
 
@@ -273,6 +290,11 @@ match data:
             self.assertEqual(self.cli("callers", target)["callers"], [])
 
     def test_recover_after_writer_process_dies(self):
+        import os
+        from syndesmos.store import member_id
+
+        self.db = self.base / ".syndesmos" / (member_id(self.root.resolve()) + ".sqlite")
+        env = dict(os.environ, HOME=str(self.base), USERPROFILE=str(self.base))
         good = self.cli("index", self.root)
         self.source.write_text("def changed(): pass", encoding="utf-8")
         # Force uncommitted pages to disk, then exit without running cleanup.
@@ -301,6 +323,11 @@ os._exit(7)
         )
         self.assertEqual(writer.returncode, 7)
         self.assertTrue(Path(str(self.db) + "-journal").exists())
+        status = subprocess.run(
+            [sys.executable, "-I", "-m", "syndesmos", "status", "--json"],
+            cwd=self.root, env=env, capture_output=True, timeout=10,
+        )
+        self.assertEqual(json.loads(status.stdout)["status"], "stale", status.stdout)
         self.assertEqual(self.cli("status", status="stale")["digest"], good["digest"])
         shutil.copyfile(FIXTURE, self.source)
         self.assertEqual(self.cli("status"), good)

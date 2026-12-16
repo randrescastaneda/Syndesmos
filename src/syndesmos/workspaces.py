@@ -27,15 +27,17 @@ def named(name):
     return path
 
 
-def roots_of(path):
+def project_ids(path):
     path, expected = database_path(path)
     with closing(
-        sqlite3.connect(path.as_uri() + "?mode=ro", uri=True, timeout=0.5)
+        sqlite3.connect(path.as_uri() + "?mode=rw", uri=True, timeout=0.5)
     ) as db:
         db.row_factory = sqlite3.Row
+        # SQLite may need to roll back an interrupted writer before the first read.
+        db.execute("PRAGMA query_only=ON")
         db.execute("BEGIN")
         open_snapshot(db, False, expected)
-        return [row[0] for row in db.execute("SELECT root FROM members ORDER BY root")]
+        return dict(db.execute("SELECT root, id FROM members ORDER BY root"))
 
 
 def project_hint(cwd):
@@ -69,7 +71,8 @@ def discover(cwd, *, listing=False):
                 named(name)
             if path.is_file() and not path.is_symlink() and path.stat().st_size == 0:
                 continue  # Initial build rolled back.
-            roots = roots_of(path)
+            projects = project_ids(path)
+            roots = list(projects)
         except (Failure, OSError, sqlite3.Error) as exc:
             reason = f"Cannot read {path}. Inspect the map or select --workspace or --db explicitly."
             if not listing:
@@ -80,7 +83,15 @@ def discover(cwd, *, listing=False):
             continue
         current = any(cwd.is_relative_to(root) for root in roots)
         if listing or current:
-            maps.append(dict(name=name, roots=roots, db=str(path), current=current))
+            maps.append(
+                dict(
+                    name=name,
+                    roots=roots,
+                    project_ids=projects,
+                    db=str(path),
+                    current=current,
+                )
+            )
     return maps, diagnostics
 
 
@@ -110,7 +121,7 @@ def list_maps():
             ("* " if item["current"] else "  ")
             + label
             + "  "
-            + ", ".join(item["roots"])
+            + ", ".join(f"{path} [{pid}]" for path, pid in item["project_ids"].items())
         )
     project = project_hint(cwd)
     active = {

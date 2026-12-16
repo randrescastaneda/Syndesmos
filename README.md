@@ -4,7 +4,7 @@
 
 Syndesmos gives Codex and Claude Code a current, source-linked map of functions and selected data transformations across Python, R and Stata projects. A folder of scripts is enough.
 
-**[Private release v0.1.0](https://github.com/randrescastaneda/Syndesmos/releases/tag/v0.1.0).** The [workspace guide](docs/DEVELOPMENT.md) covers Python, native R package analysis, Stata programs and ordered variable lineage, polling refresh, read-only MCP tools and opt-in hooks for both clients. See [decision and run evidence](docs/EVIDENCE.md) to review attributed assumptions and compare scenario-specific events separately from static predictions. See the [private pilot](docs/PRIVATE_PILOT.md) for results on four pinned projects.
+**[Release v0.1.0](https://github.com/randrescastaneda/Syndesmos/releases/tag/v0.1.0).** The [workspace guide](docs/DEVELOPMENT.md) covers Python, native R package analysis, Stata programs and ordered variable lineage, polling refresh, read-only MCP tools and opt-in hooks for both clients. See [decision and run evidence](docs/EVIDENCE.md) to review attributed assumptions and compare scenario-specific events separately from static predictions. See the [private pilot](docs/PRIVATE_PILOT.md) for results on four pinned projects.
 
 [Website and documentation](https://randrescastaneda.github.io/Syndesmos/) · [Worked examples](https://randrescastaneda.github.io/Syndesmos/examples.html) · [CLI reference](https://randrescastaneda.github.io/Syndesmos/reference.html)
 
@@ -12,12 +12,13 @@ Syndesmos gives Codex and Claude Code a current, source-linked map of functions 
 
 ### Paste this into your local coding agent
 
-Start in any folder with GitHub access to this private repository. Your agent downloads the selected version, installs Syndesmos and tests the sample. A cloud session installs on the cloud machine.
+Start in any folder. While the repository is private, sign in with an authorized GitHub account. Your agent downloads the selected version, installs Syndesmos and tests the sample. A cloud session installs on the cloud machine.
 
 <!-- install-prompt -->
 ```text
 Install Syndesmos locally from https://github.com/randrescastaneda/Syndesmos
-using my GitHub access. Handle the download and setup. Never request tokens in chat.
+using the official GitHub release. If access is restricted, use my existing
+GitHub access. Never request tokens in chat.
 Use the latest stable GitHub Release unless I specify an exact tag.
 Stop on access errors or missing releases. Never substitute a branch.
 Resolve the tag to a commit. Download its GitHub ZIP, check the ZIP comment
@@ -32,7 +33,7 @@ callers total --workspace survey. Expect report at survey.py:13 and baseline at 
 Report version, commit, paths, test results and any restart or trust step.
 ```
 
-To pin a version, add `Use exact tag v0.1.0` or choose another [release tag](https://github.com/randrescastaneda/Syndesmos/releases). See the [agent guide](docs/AGENT_SETUP.md) for private GitHub access, client settings and maintenance.
+To pin a version, add `Use exact tag v0.1.0` or choose another [release tag](https://github.com/randrescastaneda/Syndesmos/releases). See the [agent guide](docs/AGENT_SETUP.md) for GitHub downloads, client settings and maintenance.
 
 ### Install manually
 
@@ -62,7 +63,7 @@ The demo uses a temporary project, finds `report` and `baseline` calling `total`
 
 **Already use uv?** Run `uv tool install .` from the checkout for a persistent isolated command. If the command is missing from PATH, run `uv tool update-shell` and reopen the terminal.
 
-**Installing offline?** Download and extract the private `syndesmos-wheel` artifact from a successful [Tests run](https://github.com/randrescastaneda/Syndesmos/actions/workflows/tests.yml) on a trusted revision. From the extracted folder, use the virtual environment steps above and replace `install .` with `install --no-index --find-links . syndesmos`. Keep the environment after installation. In a new terminal, reactivate it on macOS or Linux, or set `$syndesmos` to the full path of the executable on Windows. See the [workspace guide](docs/DEVELOPMENT.md) for R, Stata, updates and removal.
+**Installing offline?** Download and extract the `syndesmos-wheel` artifact from a successful [Tests run](https://github.com/randrescastaneda/Syndesmos/actions/workflows/tests.yml) on a reviewed main revision or release tag. Sign in to download Actions artifacts. New CI wheels expire after seven days. Never install a PR artifact as a release. From the extracted folder, use the virtual environment steps above and replace `install .` with `install --no-index --find-links . syndesmos`. Keep the environment after installation. In a new terminal, reactivate it on macOS or Linux, or set `$syndesmos` to the full path of the executable on Windows. See the [workspace guide](docs/DEVELOPMENT.md) for R, Stata, updates and removal.
 
 ## Map a project
 
@@ -112,7 +113,7 @@ These examples describe the same idea in three languages. A shared concept alone
 
 ## Start development
 
-Read [AGENTS.md](AGENTS.md) and the [Codex Cloud guide](docs/CODEX_CLOUD.md). For development use `python -m pip install -e .` in the active environment, then run both checks from the checkout.
+Read [AGENTS.md](AGENTS.md), [contributing and CI](CONTRIBUTING.md) and the [Codex Cloud guide](docs/CODEX_CLOUD.md). For development use `python -m pip install -e .` in the active environment, then run both checks from the checkout.
 
 ```sh
 python scripts/check_foundation.py

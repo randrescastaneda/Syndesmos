@@ -2,7 +2,7 @@ Get started
 Install Syndesmos, check the bundled survey, then connect a project you choose. The sample works without R, Stata, or a Git checkout.
 
 ## agent-install Install Syndesmos
-You need <a href="@@repo/releases/latest">private release access</a> and <a href="https://www.python.org/downloads/">Python 3.11+</a> with SQLite, venv, and ensurepip. Close other client sessions before changing settings. Choose <strong>one</strong> setup method below.
+Choose a setup method for the <a href="@@repo/releases/latest">latest release</a>. While the repository is private, sign in with an authorized GitHub account. You need <a href="https://www.python.org/downloads/">Python 3.11+</a> with SQLite, venv, and ensurepip. Close other client sessions before changing settings. Use just one of the methods below.
 
 [installer]
 
@@ -183,7 +183,7 @@ For Claude Code use `--client claude` and `export CLAUDE_CONFIG_DIR="$demo_home/
 syndesmos uninstall --client codex --home "$demo_home" --workspace research
 
 ## access Manual download
-Sign in to <a href="@@repo/releases">GitHub Releases</a> with repository access. Download the release ZIP, extract it and open the folder that contains `scripts/setup_agent.py`. The <a href="#agent-install">platform tabs</a> give you the managed commands. If you lack repository access, you can still <a href="index.html#explore">explore the maps</a>.
+Open <a href="@@repo/releases">GitHub Releases</a>. Sign in if the repository is private. Download the release ZIP, extract it and open the folder that contains `scripts/setup_agent.py`. The <a href="#agent-install">platform tabs</a> give you the managed commands. If you lack repository access, you can still <a href="index.html#explore">explore the maps</a>.
 
 ## install Standalone CLI and demo
 Start in the extracted release folder. Choose this alternative if you prefer to manage your own virtual environment. It leaves client settings alone. Skip it after a managed installation.

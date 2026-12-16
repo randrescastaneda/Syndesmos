@@ -6,7 +6,7 @@
 
 ## 1. Download the project
 
-Sign in to GitHub with the account that can access the private [Syndesmos repository](https://github.com/randrescastaneda/Syndesmos). Open the [latest private release](https://github.com/randrescastaneda/Syndesmos/releases/latest) and select **Source code (zip)** under Assets. Extract it to a folder you plan to keep.
+If the [Syndesmos repository](https://github.com/randrescastaneda/Syndesmos) is private, sign in with an authorized account. Public source downloads work without a GitHub account. Open the [latest release](https://github.com/randrescastaneda/Syndesmos/releases/latest) and select **Source code (zip)** under Assets. Extract it to a folder you plan to keep.
 
 Open the extracted folder that contains **pyproject.toml** and **examples**. On Windows, right-click inside the folder and choose **Open in Terminal** using PowerShell. On macOS or Linux, open Terminal, type `cd` followed by a space, drag the folder into the window and press Enter.
 

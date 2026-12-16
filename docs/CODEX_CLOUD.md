@@ -2,7 +2,7 @@
 
 ## Prepare the environment
 
-1. Select the private `randrescastaneda/Syndesmos` repository in a Codex Cloud environment with access to its default branch. For the first task this is the only repository needed. If absent, check the GitHub connection's repository scope and the environment's repository selection.
+1. Select the `randrescastaneda/Syndesmos` repository in a Codex Cloud environment with access to its default branch. For the first task this is the only repository needed. If absent, check the GitHub connection's repository scope and the environment's repository selection.
 2. Use Python 3.11 or newer with the standard `sqlite3` module. Verify that pip and an offline build backend such as setuptools are present if testing an editable installation. No R installation, Stata license, API key, MCP server, provider or live survey data is needed for the first task.
 3. From the project root, run the following as an initial validation. It also works in a plain extracted folder.
 
@@ -29,7 +29,7 @@ The [SYN-001 tests](../tests/test_cli.py) invoke the installed commands from out
 
 ## Workspace preview
 
-Follow the [workspace guide](DEVELOPMENT.md) for R 4.5.0, the optional Stata dependencies and explicit refresh. CI runs the offline suite on three operating systems, an adapter job with the optional dependencies, and separate disposable client checks. Review skipped tests when running locally.
+Follow the [workspace guide](DEVELOPMENT.md) for R 4.5.0, the optional Stata dependencies and explicit refresh. CI runs the offline suite on three operating systems, an adapter job with the optional dependencies, and disposable client checks in the Windows and macOS jobs. See [contributing](../CONTRIBUTING.md) for the matrix and local commands. Review skipped tests when running locally.
 
 ## Later tasks
 

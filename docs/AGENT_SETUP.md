@@ -2,14 +2,15 @@
 
 Paste the prompt below into **local Codex or Claude Code** with terminal access. Start in any folder. The agent downloads the source, installs the engine, adds the skill and connects the sample through a read-only MCP server. You can also use another coding agent for the CLI alone.
 
-The private release requires GitHub access to [randrescastaneda/Syndesmos](https://github.com/randrescastaneda/Syndesmos). Sign in through GitHub if prompted. A cloud session installs on the cloud machine. Close other client sessions that may write settings. The MCP server is user-scoped and results can reach your agent's provider.
+While the repository is private you need an account with access to [randrescastaneda/Syndesmos](https://github.com/randrescastaneda/Syndesmos). Sign in through GitHub if prompted. A cloud session installs on the cloud machine. Close other client sessions that may write settings. The MCP server is user-scoped and results can reach your agent's provider.
 
 ## Copy this prompt
 
 <!-- install-prompt -->
 ```text
 Install Syndesmos locally from https://github.com/randrescastaneda/Syndesmos
-using my GitHub access. Handle the download and setup. Never request tokens in chat.
+using the official GitHub release. If access is restricted, use my existing
+GitHub access. Never request tokens in chat.
 Use the latest stable GitHub Release unless I specify an exact tag.
 Stop on access errors or missing releases. Never substitute a branch.
 Resolve the tag to a commit. Download its GitHub ZIP, check the ZIP comment
@@ -38,9 +39,9 @@ The `installed` flag from `check` covers the engine. The `managed_clients` list 
 
 The managed executable lives separately under `~/.syndesmos/agent`. To add your own project later, follow [Register projects once](#register-projects-once). Choose a new workspace name.
 
-## How an agent retrieves a private ZIP
+## How an agent retrieves a release ZIP
 
-A GitHub connector with file download access or an authenticated GitHub CLI can do this. No Git checkout is required. Here is the equivalent CLI procedure for an agent using `gh`.
+For a public release the [manual download](GETTING_STARTED.md) works without signing in. For automated setup, use a GitHub connector with file download access or an authenticated GitHub CLI. No Git checkout is required. Here is the equivalent CLI procedure for an agent using `gh`.
 
 1. Confirm repository access with `gh repo view randrescastaneda/Syndesmos`. If needed, let the user sign in via the official GitHub flow. Keep credentials out of commands, URLs and chat.
 2. For the default request, read GitHub's designated latest stable release with `gh api repos/randrescastaneda/Syndesmos/releases/latest --jq .tag_name`. Stop if access fails or no stable release is available. An explicit tag skips this step.

@@ -41,6 +41,10 @@ The first private release covers SYN-001 through SYN-019. [Installer tests](test
 
 **Public release decision** · Review dependency terms and attribution, choose a project license, check the distribution name and review repository history for private material. Document performance, failures and installation on Mac and Windows. Confirm the core remains useful without optional providers. Changing visibility or publishing packages requires a separate release decision.
 
+## Public release preparation
+
+[CI and contributor checks](CONTRIBUTING.md) cover the shared wheel, optional adapters, client smoke tests and extended release matrix. [Policy tests](tests/test_ci.py) exercise documentation routing and tag validation. See the [publication review](docs/PUBLICATION.md) for unresolved gates.
+
 ## Later candidates
 
 Mata, dynamic R dispatch, Python and R variable lineage, visual exploration and additional languages should compete for priority based on measured failures in real workflows.

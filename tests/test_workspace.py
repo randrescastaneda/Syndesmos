@@ -24,7 +24,12 @@ class Workspace(unittest.TestCase):
 
     def test_worktrees(self):
         def git(*args):
-            subprocess.run(["git", "-C", self.a, *args], check=True, capture_output=True)
+            # Restoring the same commit must restore identical source bytes.
+            subprocess.run(
+                ["git", "-C", self.a, "-c", "core.autocrlf=false", *args],
+                check=True,
+                capture_output=True,
+            )
 
         git("init", "-q")
         (self.a / "x.py").write_text("def f(): pass\ndef g(): f(); f()", encoding="utf8")

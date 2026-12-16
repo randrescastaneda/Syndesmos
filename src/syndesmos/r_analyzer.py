@@ -2,7 +2,6 @@
 
 import os
 import re
-import shutil
 import subprocess
 import tempfile
 from dataclasses import replace
@@ -12,7 +11,7 @@ from pathlib import Path
 
 from . import r_targets
 from .model import Analysis, Definition, Reference
-from .sources import Failure
+from .sources import Failure, executable
 
 # Protocol contains identifiers and token locations only. Never evaluate expressions.
 PARSER = r"""
@@ -66,14 +65,7 @@ def runtime(executable, modified):
 
 
 def rscript():
-    # Search absolute PATH entries only. A Windows lookup may otherwise use cwd.
-    for directory in os.get_exec_path():
-        path = Path(directory)
-        if path.is_absolute():
-            found = shutil.which(str(path / ("Rscript.exe" if os.name == "nt" else "Rscript")))
-            if found:
-                return found
-    return None
+    return executable("Rscript")
 
 
 def version():

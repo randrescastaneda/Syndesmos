@@ -231,3 +231,60 @@ class GitVersions(unittest.TestCase):
         self.assertEqual(error.exception.status, "stale")
         self.assertEqual(store.run(self.db)["digest"], original["digest"])
         self.assertEqual(store.run(self.db)["status"], "stale")
+
+    def test_only_use_absolute_program_locations(self):
+        from contextlib import chdir
+        from syndesmos.git_versions import checkout
+
+        other = self.home / "other"
+        other.mkdir()
+        local = other / ("git.exe" if os.name == "nt" else "git")
+        local.write_bytes(b"")
+        local.chmod(0o755)
+        with chdir(other), patch("subprocess.check_output", return_value=b"") as call:
+            for entry in (".", str(other)):
+                with patch.dict(os.environ, {"PATH": entry}):
+                    self.assertIn("warning", checkout(self.root, changes=True))
+            self.assertFalse(call.called)
+
+        with (
+            patch.dict(os.environ, {"PRIVATE_TEST": "never pass"}),
+            patch("subprocess.check_output", return_value=b"") as read,
+        ):
+            checkout(self.root, changes=False)
+            self.assertFalse("PRIVATE_TEST" in read.call_args.kwargs["env"])
+
+    def test_label_the_visible_result_on_short_pages(self):
+        from syndesmos.query import query
+
+        peers = [self.root / name / "pkg" for name in ("one", "two")]
+        for peer in peers:
+            peer.mkdir(parents=True)
+        a, b = sorted(peers, key=store.member_id)
+        (a / "a.py").write_bytes(b"def first(): pass\n")
+        (b / "b.py").write_bytes(b"def ztarget(): pass\n")
+        full = store.run(self.db, a, projects=[b])
+        from syndesmos.git_versions import labels
+
+        for label, row in zip(labels(full["projects"]), full["projects"], strict=True):
+            self.assertIn(row["id"], label)
+        for command, options in [
+            ("search", {"name": "ztarget"}),
+            ("graph", {"names": ["ztarget"]}),
+            ("symbols", {"name": "ztarget"}),
+            ("symbols", {"offset": 1}),
+            ("context", {"offset": 1}),
+        ]:
+            with self.subTest(command=command, options=options):
+                result = query(self.db, command, limit=1, **options)
+                self.assertEqual(result["status"], "ok")
+                self.assertEqual(
+                    [p["id"] for p in result["projects"]], [store.member_id(b)]
+                )
+        (a / "a.py").unlink()
+        stale = query(
+            self.db, "callers", name="first", project_id=store.member_id(b), limit=1
+        )
+        self.assertEqual(stale["status"], "stale")
+        self.assertEqual([p["id"] for p in stale["projects"]], [store.member_id(b)])
+        self.assertEqual(query(self.db, "status", limit=1)["next_offset"], 1)

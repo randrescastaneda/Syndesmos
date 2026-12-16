@@ -3,12 +3,11 @@
 import json
 import os
 import re
-import shutil
 import subprocess
 from pathlib import Path
 
 from .model import identity
-from .sources import Failure
+from .sources import Failure, executable
 
 UNAVAILABLE = "Git version unavailable"
 
@@ -24,10 +23,11 @@ def checkout(root, *, changes):
         if marker.exists():
             break
 
-    git = shutil.which("git")
-    if not git or Path(git).resolve().is_relative_to(folder):
+    git = executable("git", exclude=folder)
+    if not git:
         return dict(warning=UNAVAILABLE)
-    env = {k: v for k, v in os.environ.items() if not k.upper().startswith("GIT_")}
+    keep = {"SYSTEMROOT", "WINDIR", "HOME", "USERPROFILE", "TMPDIR", "TMP", "TEMP"}
+    env = {k: v for k, v in os.environ.items() if k.upper() in keep}
     env.update(
         GIT_CONFIG_NOSYSTEM="1",
         GIT_CONFIG_GLOBAL=os.devnull,
@@ -179,7 +179,7 @@ def labels(projects):
     for row in projects:
         if not (version := row.get("git")):
             continue
-        fields = [row["label"], "Git at last refresh"]
+        fields = [row["label"], "[" + row["id"] + "]", "Git at last refresh"]
         if "commit" in version:
             fields.extend(
                 [version["branch"] or "detached", version["commit"] or "no commit"]

@@ -4,6 +4,7 @@ import hashlib
 import json
 import os
 import re
+import shutil
 import stat
 from pathlib import Path
 
@@ -19,6 +20,28 @@ class Failure(Exception):
         super().__init__(reason)
         self.status = status
         self.detail = {"reason": reason, **location}
+
+
+def executable(name, *, exclude=None):
+    # An unqualified Windows lookup can search the current project first.
+    filename = name + ".exe" if os.name == "nt" else name
+    for directory in os.get_exec_path():
+        path = Path(directory)
+        if not path.is_absolute():
+            continue
+        found = shutil.which(str(path / filename))
+        if found and exclude is not None:
+            resolved = Path(found).resolve()
+            if (
+                resolved.is_relative_to(exclude)
+                or Path(found).is_relative_to(exclude)
+                or path.resolve() == Path.cwd()
+                or resolved.parent == Path.cwd()
+            ):
+                continue
+        if found:
+            return found
+    return None
 
 
 def validate(root: Path, database: Path):

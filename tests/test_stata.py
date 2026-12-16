@@ -78,24 +78,30 @@ class StataTests(unittest.TestCase):
             b"bootstrap mycmd, reps(5): summarize x\n"
             b"mycmd::wrapped\n"
             b"by region: mycmd, save\n"
+            b"qui:: mycmd, option\n"
+            b"by: mycmd, option\n"
+            b"by region: end\n"
+            b"mycmd: wrapped\n"
+            b"by region: program define fake\n"
             b"end\n"
         )
         (root / "wrapped.do").write_bytes(b"")
         result = store.run(self.db, root)
         self.assertEqual(
             [s["line"] for s in query(self.db, "callers", name="mycmd")["callers"]],
-            [*range(2, 9), 19],
+            [*range(2, 9), 19, 23],
         )
         self.assertEqual(query(self.db, "callers", name="wrapped")["callers"], [])
         outgoing = query(self.db, "callees", name="consumer")["callees"]
         self.assertEqual(
-            [(s["target"], s["target_line"]) for s in outgoing], [("mycmd", 1)] * 8
+            [(s["target"], s["target_line"]) for s in outgoing], [("mycmd", 1)] * 9
         )
+        self.assertEqual(query(self.db, "callers", name="fake")["status"], "unknown")
         warnings = {d["line"] for d in result["diagnostics"]}
-        self.assertTrue({12, 13, 14, 17, 18} <= warnings)
+        self.assertTrue({12, 13, 14, 17, 18, 20, 21, 22, 24} <= warnings)
         graph = query(self.db, "graph", names=["mycmd"], flow="upstream", depth=1)
         self.assertEqual(
-            [(e["count"], e["lines"]) for e in graph["edges"]], [(8, [2, 3, 4, 5, 6])]
+            [(e["count"], e["lines"]) for e in graph["edges"]], [(9, [2, 3, 4, 5, 6])]
         )
         original = target.read_bytes()
         for change in (
@@ -117,8 +123,22 @@ class StataTests(unittest.TestCase):
             self.assertEqual(updated, query(fresh, "callees", name="consumer"))
             self.assertEqual(
                 sum(not s["reason"] for s in updated["callees"]),
-                8 if change == original else 0,
+                9 if change == original else 0,
             )
+
+    @unittest.skipUnless(REGISTRY and TRACER, "needs registry and do2screen")
+    def test_grouped_commands_cannot_add_files_to_lineage(self):
+        (self.root / "manifest.json").write_bytes(b'{"version":1,"files":["driver.do"]}')
+        (self.root / "clean.do").write_bytes(b"gen foo = original * 2\n")
+        for command in ("do", "include", "run"):
+            with self.subTest(command=command):
+                (self.root / "driver.do").write_text(
+                    f"cap by region: {command} clean.do\ngen result = foo + offset\n",
+                    encoding="utf8",
+                )
+                store.run(self.db, self.root)
+                self.assertEqual(store.run(self.db, trace="result")["external"], ["foo", "offset"])
+                self.assertEqual(query(self.db, "callees", name="driver.do")["callees"], [])
 
     @unittest.skipUnless(REGISTRY and TRACER, "needs do2screen and registry")
     def test_group_without_declared_order(self):

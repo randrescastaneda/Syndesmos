@@ -39,25 +39,33 @@ def statements(data):
 
 
 def unprefix(line, registry, *, program_calls=False):
+    grouped = False
     while line:
         words = line.split(maxsplit=1)
         prefix = words[0].rstrip(":")
         if not registry.is_prefix(prefix):
+            # Group handling may expose a local call, never a built-in file
+            # driver, program declaration or change of program scope.
+            if grouped and registry.is_command(words[0]):
+                return None
             break
         line = words[1] if len(words) == 2 else ""
-        if (
-            program_calls
-            and not words[0].endswith(":")
-            and registry.category(prefix) != "prefix_control"
-        ):
+        if not program_calls:
+            continue
+        if words[0].endswith("::"):
+            return None
+        if registry.command_role(prefix) == "group_prefix":
             # Prefix arguments (for example the variable in "by region:")
             # are not program names. Accept only a simple literal group list.
-            if registry.command_role(prefix) != "group_prefix":
+            if grouped or words[0].endswith(":"):
                 return None
             group = re.match(r"[A-Za-z_]\w*(?:\s+[A-Za-z_]\w*)*\s*:\s*", line)
             if not group:
                 return None
+            grouped = True
             line = line[group.end() :]
+        elif not words[0].endswith(":") and registry.category(prefix) != "prefix_control":
+            return None
     return line
 
 

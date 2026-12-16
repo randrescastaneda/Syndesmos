@@ -183,6 +183,10 @@ def display(value):
 def main():
     command = workspace = None
     selector = ""
+    graph_json = sys.argv[1:2] == ["graph"] and (
+        "--format=json" in sys.argv
+        or any(a == "--format" and b == "json" for a, b in zip(sys.argv, sys.argv[1:]))
+    )
     result = {"schema_version": SCHEMA_VERSION, "digest": None, "diagnostics": []}
     try:
         args = parse(sys.argv[1:])
@@ -195,7 +199,7 @@ def main():
             db = named(workspace)
         explicit = db is not None
         command = args.pop("command")
-        output = args.pop("format", None)
+        args.pop("format", None)
         as_json = args.pop("json", False)
         reuse = False
         if not explicit and command not in ("demo", "skill", "workspaces"):
@@ -280,7 +284,7 @@ def main():
             else "Check the project directory and run syndesmos index ." + selector
         )
         result["diagnostics"] = [dict(reason=reason)]
-    if "--json" in sys.argv or (command == "graph" and output == "json"):
+    if "--json" in sys.argv or graph_json:
         print(json.dumps(result, sort_keys=True))
     elif "mermaid" in result:
         print(result["mermaid"])
@@ -366,9 +370,10 @@ def main():
             print("Notes needing review", result["needs_review"])
     elif command == "symbols" and result["status"] == "ok":
         for item in result["symbols"]:
+            version = f" v{item['version']}" if item.get("version") is not None else ""
             print(
                 display(
-                    f"[{item['project_id']}] {item['file']}:{item['line']}  {item['language']} {item['kind']} {item['name']}"
+                    f"[{item['project_id']}] {item['file']}:{item['line']}  {item['language']} {item['kind']} {item['name']}{version} @{item['id']}"
                 )
             )
         if not result["symbols"]:

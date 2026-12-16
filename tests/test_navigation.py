@@ -397,3 +397,52 @@ f <- function(x, transform=function(secretDefault) secretDefault, z=0) lapply(x,
             [r["name"] for r in query(self.db, "search", name="purchasing")["results"]],
             ["f"],
         )
+
+    def test_graph_gap_counts_and_ambiguous_selection(self):
+        self.put("flow.py", "def outer():\n    def inner(): pass\n    unknown()\n")
+        self.put("second.py", "def refresh(): pass")
+        store.run(self.db, self.root)
+        graph = query(self.db, "graph", names=["outer"])
+        self.assertEqual(graph["nodes"][0]["unresolved"], 2)
+        self.assertEqual(
+            query(self.db, "context", limit=1)["omitted"]["diagnostics"], 1
+        )
+        ambiguous = query(self.db, "graph", names=["refresh"], limit=1)
+        self.assertNotIn("next_offset", ambiguous)
+        self.assertTrue(ambiguous["truncated"])
+        self.assertIn("symbols", ambiguous["more_context"])
+
+    def test_missing_analyzer_is_visible(self):
+        from unittest.mock import patch
+
+        self.put("input.R", "income <- function(x) x")
+        with patch("syndesmos.r_analyzer.version", return_value=None):
+            store.run(self.db, self.root)
+            for command, args in (
+                ("context", {}),
+                ("graph", {}),
+                ("search", {"name": "income"}),
+            ):
+                result = query(self.db, command, language="r", **args)
+                self.assertEqual(result["status"], "unavailable")
+                self.assertTrue(result["diagnostics"])
+            self.assertTrue(query(self.db, "search", name="resolve")["results"])
+
+    def test_machine_readable_graph_errors_and_terminal_ids(self):
+        import json
+        import subprocess
+        import sys
+
+        store.run(self.db, self.root)
+        cli = [sys.executable, "-I", "-m", "syndesmos"]
+        for flags in (
+            ["--format", "json", "--direction", "invalid"],
+            ["--format=json", "--workspace", "INVALID"],
+        ):
+            result = subprocess.run(
+                [*cli, "graph", *flags], capture_output=True, text=True
+            )
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("status", json.loads(result.stdout))
+        text = subprocess.check_output([*cli, "symbols", "--db", self.db], text=True)
+        self.assertIn("@" + query(self.db, "symbols")["symbols"][0]["id"], text)

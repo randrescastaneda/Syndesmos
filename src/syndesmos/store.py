@@ -162,8 +162,10 @@ def refresh(db, roots, previous=None, documentation=None):
             ids[pid, symbol] = key
             if symbol.language == "python":
                 prefix = symbol.file[:-3].removesuffix("/__init__").replace("/", ".")
-            else:
+            elif symbol.language == "r":
                 prefix = next(iter(facts.packages), symbol.file)
+            else:
+                prefix = symbol.file
             meta = facts.metadata.get(symbol, {})
             if (
                 documentation == "hash"
@@ -182,7 +184,9 @@ def refresh(db, roots, previous=None, documentation=None):
                 "INSERT INTO details VALUES (?,?,?,?)",
                 (
                     key,
-                    prefix + "." + symbol.name,
+                    symbol.file
+                    if symbol.kind == "file"
+                    else prefix + "." + symbol.name,
                     facts.ends.get(symbol, symbol.line),
                     json.dumps(meta),
                 ),
@@ -243,7 +247,8 @@ def check_scope(members, project_id, language):
 
 
 SYMBOL = """SELECT d.id, d.member AS project_id, d.language, d.file, d.line,
-            d.name, d.kind, m.qualified_name, m.end_line
+            d.name, d.kind, CASE WHEN d.kind='variable' THEN d.ordinal END AS version,
+            m.qualified_name, m.end_line
             FROM definitions d JOIN details m ON m.id=d.id"""
 
 
@@ -252,8 +257,6 @@ def lookup(db, name, members, project_id, language, direction, depth):
     missing = set().union(
         *(v for k, v in members.items() if not project_id or k == project_id)
     )
-    if language in missing:
-        return {"status": "unavailable"}
     by_id = name.startswith("@")
     column = "d.id" if by_id else "d.name"
     matches = rows(
@@ -272,7 +275,7 @@ def lookup(db, name, members, project_id, language, direction, depth):
     if not matches:
         return {
             "status": "unavailable"
-            if missing & adapters.LANGUAGES and not language
+            if language in missing or (missing & adapters.LANGUAGES and not language)
             else "unknown"
         }
     if len(matches) > 1:
@@ -540,6 +543,19 @@ def run(
             "counts": counts,
             "diagnostics": diagnostics,
         }
+        if language and direction in ("context", "graph", "search", "symbols"):
+            check_scope(members, project_id, language)
+            selected = [
+                v for k, v in members.items() if not project_id or k == project_id
+            ]
+            if (
+                any(language in gaps for gaps in selected)
+                and not db.execute(
+                    "SELECT 1 FROM definitions WHERE language=? AND (? IS NULL OR member=?) LIMIT 1",
+                    (language, project_id, project_id),
+                ).fetchone()
+            ):
+                return dict(result, status="unavailable")
         if direction == "refresh":
             result["changes"] = changes(
                 before, file_hashes(db), previous["analyzer"] != snapshot["analyzer"]
@@ -572,7 +588,6 @@ def run(
                 language,
             )
             result.update(search.rank(records, name))
-            result["diagnostics"] = []
         elif direction == "context" and name is None:
             check_scope(members, project_id, language)
             result.update(
@@ -765,16 +780,7 @@ def context(db, definition, depth):
         pid,
         definition["language"],
     )
-    result["diagnostics"] = rows(
-        db,
-        """SELECT file,line,caller,reason FROM unresolved
-        WHERE member=? AND file=? AND caller=? AND line BETWEEN ? AND ? ORDER BY line,reason""",
-        pid,
-        definition["file"],
-        name,
-        definition["line"],
-        definition["end_line"],
-    )
+    result["diagnostics"] = symbol_gaps(db, definition)
     result["intent"] = [
         {k: n[k] for k in ("id", "state", "stale")}
         for n in explain(db, name, pid).get("notes", [])
@@ -793,3 +799,18 @@ def context(db, definition, depth):
         "Use callers, callees, impact, explain or events for detail. Check status for other gaps."
     )
     return result
+
+
+def symbol_gaps(db, definition):
+    return rows(
+        db,
+        """SELECT file,line,caller,reason FROM unresolved
+        WHERE member=? AND file=? AND (caller=? OR (? AND caller IS NULL))
+        AND line BETWEEN ? AND ? ORDER BY line,reason""",
+        definition["project_id"],
+        definition["file"],
+        definition["name"],
+        definition["kind"] == "file",
+        definition["line"],
+        definition["end_line"],
+    )

@@ -4,7 +4,7 @@ import re
 from collections import defaultdict
 
 from .sources import Failure
-from .store import SYMBOL, check_scope, lookup, rows
+from .store import SYMBOL, check_scope, lookup, rows, symbol_gaps
 
 
 def project(db, members, names, flow, depth, limit, project_id, language):
@@ -106,8 +106,18 @@ def project(db, members, names, flow, depth, limit, project_id, language):
         edge["count"] += 1
         if len(edge["lines"]) < 5:
             edge["lines"].append(row["line"])
+    if not names:
+        unresolved = {
+            (member, file): count
+            for member, file, count in db.execute(
+                "SELECT member,file,count(*) FROM unresolved GROUP BY member,file"
+            )
+        }
     for k, node in nodes.items():
-        node.update(node=ids[k], unresolved=unresolved[k])
+        # A repeated Stata statement can define several versions at the same line.
+        if names and node["kind"] != "variable":
+            unresolved[k] = len(symbol_gaps(db, node))
+        node.update(node=ids[k], unresolved=unresolved.get(k, 0))
     return dict(
         nodes=list(nodes.values()),
         edges=list(grouped.values()),
@@ -130,6 +140,10 @@ def mermaid(result):
         title = node["project_id"][:8] + " " + node["file"]
         if "name" in node:
             title += f":{node['line']} {node['name']}"
+        if node.get("version") is not None:
+            title += f" v{node['version']}"
+        if node["unresolved"]:
+            title += f" unresolved {node['unresolved']}"
         lines.append(f'  {node["node"]}["{label(title)}"]')
     for edge in result["edges"]:
         meaning = f"{edge['origin']} {edge['kind']} x{edge['count']}"

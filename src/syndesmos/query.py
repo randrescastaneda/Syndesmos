@@ -72,6 +72,8 @@ def query(db, command, **arguments):
         ):
             if k in result and len(result[k]) > limit + offset:
                 result["omitted"][k] = len(result[k]) - limit - offset
+        if "definition" not in result and result["counts"]["unresolved"] > limit:
+            result["omitted"]["diagnostics"] = result["counts"]["unresolved"] - limit
     for key in (
         "results",
         "tests",
@@ -106,9 +108,14 @@ def query(db, command, **arguments):
         )
         start = offset if pageable and not already_paged else 0
         if len(values) > start + limit:
-            if pageable:
+            if command == "graph" and key == "matches":
+                result["truncated"] = True
+                result["more_context"] = (
+                    "Use symbols --json to select an exact @ID, or increase --limit."
+                )
+            elif pageable:
                 result["next_offset"] = offset + limit
-            else:
+            elif "more_context" not in result:
                 result["more_context"] = (
                     "Use status with --offset to page through diagnostics and projects"
                 )

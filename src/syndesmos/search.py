@@ -77,5 +77,5 @@ def rank(records, phrase):
     return {
         "results": hits,
         "retrieval": "lexical",
-        "expand": "Try related terms. Verify possible calls with context @ID.",
+        "expand": "Verify calls with context @ID. For Stata variables use graph @ID or trace NAME for the latest version.",
     }

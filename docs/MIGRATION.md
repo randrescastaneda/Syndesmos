@@ -33,7 +33,8 @@ are blocked. The updater checks GitHub's tag or branch and commit ZIP comment
 over HTTPS, validates paths, checks package metadata and runs the selected
 installer in a private folder. This trusts GitHub and the publisher. There
 is no separate signing key. A matching version without a recorded commit
-needs one verified replacement. An unreadable source record also requires
+needs one verified replacement. An incomplete record still protects a known
+commit from an accidental switch and cannot skip verification. An unreadable source record also requires
 verification. The check compares the launcher, Python modules and packaged
 skill with the file hashes recorded at installation. Missing or changed
 modules require repair even when the demo works. A healthy repeat skips

@@ -407,12 +407,20 @@ def read_provenance(path):
     if (
         not isinstance(record, dict)
         or record.get("repository") != REPO
-        or not re.fullmatch("[a-f0-9]{40}", str(record.get("commit")))
-        or not isinstance(record.get("version"), str)
-        or not isinstance(record.get("requirements"), list)
-        or not all(isinstance(item, str) for item in record["requirements"])
+        or not isinstance(record.get("commit"), str)
+        or not re.fullmatch("[a-f0-9]{40}", record["commit"])
     ):
         return {}
+    # Retain usable identity for replacement checks even if repair is required.
+    version = record.get("version")
+    if not isinstance(version, str) or not re.fullmatch(r"\d+\.\d+\.\d+", version):
+        record.pop("version", None)
+    if record.get("selector") not in ("main", "v" + record.get("version", "")):
+        record.pop("selector", None)
+    if not isinstance(record.get("requirements"), list) or not all(
+        isinstance(item, str) for item in record["requirements"]
+    ):
+        record.pop("requirements", None)
     return record
 
 
@@ -494,6 +502,8 @@ def update(args, app, records, report, python):
     }
     if (
         report["installed"]
+        and "requirements" in previous
+        and "selector" in previous
         and previous.get("commit") == sha
         and previous.get("version") == report["version"]
     ):
@@ -518,8 +528,8 @@ def update(args, app, records, report, python):
         ):
             raise ValueError("Release metadata mismatch")
         installed = installed_package(app / "venv")
-        current = installed.version if installed else report["version"]
-        report["previous"]["version"] = current or previous.get("version")
+        current = installed.version if installed else report["previous"]["version"]
+        report["previous"]["version"] = current
         report["target_version"] = version
         if current and tuple(map(int, version.split("."))) < tuple(
             map(int, current.split("."))

@@ -200,11 +200,11 @@ class Update(unittest.TestCase):
                 (env / "context").touch()
             return json.dumps({"version": version})
 
-        def run(source=None, apply=None):
+        def run(source=None, apply=None, installed="0.2.0"):
             report = {
                 "status": "ok",
-                "installed": True,
-                "version": "0.2.0",
+                "installed": bool(installed),
+                "version": installed,
                 "executable": "exe",
                 "stata_requested": True,
                 "tools": {"git": "git"},
@@ -248,6 +248,32 @@ class Update(unittest.TestCase):
                     self.assertIn("--source v0.2.0", result["next"])
                     self.assertEqual(result["previous"]["commit"], main)
                     self.assertEqual(contents(), before)
+            with (
+                patch.object(setup, "setup", return_value=result),
+                patch.object(setup.sys, "stdout") as output,
+            ):
+                for flags in ([], ["--json"]):
+                    with patch.object(
+                        setup.sys, "argv", ["setup_agent.py", "update", *flags]
+                    ):
+                        self.assertEqual(setup.main(), 1)
+                    printed = "".join(
+                        call.args[0] for call in output.write.call_args_list
+                    )
+                    self.assertIn(main, printed)
+                    self.assertIn(stable, printed)
+                    self.assertIn("--source v0.2.0", printed)
+                    if flags:
+                        self.assertEqual(json.loads(printed)["status"], "blocked")
+                    output.reset_mock()
+            receipt = app / "source.json"
+            partial = json.loads(receipt.read_bytes())
+            del partial["requirements"]
+            receipt.write_text(json.dumps(partial), encoding="utf8")
+            self.assertEqual(run(apply=stable)["status"], "blocked")
+            resolve.return_value = ("main", main)
+            self.assertTrue(run("main", main)["changed"])
+            resolve.return_value = ("v0.2.0", stable)
             self.assertFalse(run("v0.2.0")["changed"])
             self.assertTrue(run("v0.2.0", stable)["changed"])
             self.assertFalse((env / "context").exists())
@@ -261,6 +287,12 @@ class Update(unittest.TestCase):
             version = "0.3.0"
             resolve.return_value = ("v0.3.0", "c" * 40)
             self.assertTrue(run(apply="c" * 40)["changed"])
+            resolve.return_value = ("v0.2.0", stable)
+            version = "0.2.0"
+            with self.assertRaisesRegex(ValueError, "Downgrade"):
+                run(installed=None)
+            resolve.return_value = ("v0.3.0", "c" * 40)
+            version = "0.3.0"
             self.assertEqual((app / "stata").read_bytes(), b"stata")
             self.assertEqual((self.base / "map.sqlite").read_bytes(), b"notes and runs")
             (app / "source.json").write_bytes(b"{}")

@@ -143,17 +143,10 @@ def query(db, command, **arguments):
             )
             visible = {
                 row["project_id"]
-                for section in (
-                    "nodes",
-                    "symbols",
-                    "results",
-                    "matches",
-                    "overview",
-                    "callers",
-                    "callees",
-                )
-                for row in result.get(section, [])
-                if "project_id" in row
+                for section, items in result.items()
+                if section != "projects" and isinstance(items, list)
+                for row in items
+                if isinstance(row, dict) and "project_id" in row
             }
             values.sort(
                 key=lambda row: (row["id"] != selected, row["id"] not in visible)

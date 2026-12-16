@@ -241,8 +241,13 @@ class GitVersions(unittest.TestCase):
         local = other / ("git.exe" if os.name == "nt" else "git")
         local.write_bytes(b"")
         local.chmod(0o755)
+        (other / ".git").mkdir()
+        (other / "bin").mkdir()
+        nested = other / "bin" / local.name
+        nested.write_bytes(b"")
+        nested.chmod(0o755)
         with chdir(other), patch("subprocess.check_output", return_value=b"") as call:
-            for entry in (".", str(other)):
+            for entry in (".", str(other), str(other / "bin")):
                 with patch.dict(os.environ, {"PATH": entry}):
                     self.assertIn("warning", checkout(self.root, changes=True))
             self.assertFalse(call.called)
@@ -288,3 +293,18 @@ class GitVersions(unittest.TestCase):
         self.assertEqual(stale["status"], "stale")
         self.assertEqual([p["id"] for p in stale["projects"]], [store.member_id(b)])
         self.assertEqual(query(self.db, "status", limit=1)["next_offset"], 1)
+
+    def test_trace_and_notes_keep_the_visible_project(self):
+        from syndesmos.query import query
+
+        for command, section in (("trace", "lineage"), ("explain", "notes")):
+            response = dict(
+                status="ok",
+                counts={"unresolved": 0},
+                missing=[],
+                projects=[{"id": "a"}, {"id": "b"}],
+                **{section: [{"project_id": "b"}]},
+            )
+            with patch("syndesmos.query.run", return_value=response):
+                page = query(self.db, command, name="income", limit=1)
+                self.assertEqual(page["projects"], [{"id": "b"}])

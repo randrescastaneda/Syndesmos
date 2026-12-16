@@ -22,7 +22,7 @@ class Failure(Exception):
         self.detail = {"reason": reason, **location}
 
 
-def executable(name, *, exclude=None):
+def executable(name, *, exclude=()):
     # An unqualified Windows lookup can search the current project first.
     filename = name + ".exe" if os.name == "nt" else name
     for directory in os.get_exec_path():
@@ -30,13 +30,11 @@ def executable(name, *, exclude=None):
         if not path.is_absolute():
             continue
         found = shutil.which(str(path / filename))
-        if found and exclude is not None:
+        if found and exclude:
             resolved = Path(found).resolve()
-            if (
-                resolved.is_relative_to(exclude)
-                or Path(found).is_relative_to(exclude)
-                or path.resolve() == Path.cwd()
-                or resolved.parent == Path.cwd()
+            if any(
+                resolved.is_relative_to(root) or Path(found).is_relative_to(root)
+                for root in exclude
             ):
                 continue
         if found:

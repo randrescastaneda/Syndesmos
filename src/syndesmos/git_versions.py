@@ -12,18 +12,27 @@ from .sources import Failure, executable
 UNAVAILABLE = "Git version unavailable"
 
 
-def checkout(root, *, changes):
+def repository_root(root):
     # Do not probe unrelated repositories above the user's project tree.
     for folder in (root, *root.parents):
         if folder == folder.parent or folder == Path.home():
             return None
         marker = folder / ".git"
-        if marker.is_symlink():
-            return dict(warning=UNAVAILABLE)
-        if marker.exists():
-            break
+        if marker.is_symlink() or marker.exists():
+            return folder
 
-    git = executable("git", exclude=folder)
+
+def checkout(root, *, changes):
+    folder = repository_root(root)
+    if not folder:
+        return None
+    if (folder / ".git").is_symlink():
+        return dict(warning=UNAVAILABLE)
+    cwd = Path.cwd()
+    excluded = [folder]
+    if cwd != cwd.parent and cwd != Path.home():
+        excluded.append(repository_root(cwd) or cwd)
+    git = executable("git", exclude=excluded)
     if not git:
         return dict(warning=UNAVAILABLE)
     keep = {"SYSTEMROOT", "WINDIR", "HOME", "USERPROFILE", "TMPDIR", "TMP", "TEMP"}

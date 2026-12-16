@@ -50,6 +50,17 @@ for name, page in pages.items():
             assert u.query == "v=" + digest, (name, link)
         if u.fragment:
             assert u.fragment in pages[target].ids, (name, link)
+# A visitor must be able to find the release ZIP without a CI account.
+repo = "https://github.com/randrescastaneda/Syndesmos"
+docs = pages["docs.html"]
+assert repo + "/releases/latest" in docs.links
+assert repo + "/actions/workflows/tests.yml" in docs.links, "Identify the optional offline wheel"
+assert "Source code (zip)" in docs.raw
+for name, page in pages.items():
+    assert repo in page.links, name
+    assert not re.search(r"private (?:release|repository)|access required|lack repository access",
+                         page.raw, re.I), f"Obsolete access restriction on {name}"
+
 # The entire prompt must fit inside the snippet copied by the button.
 source = (root.parents[1] / "README.md").read_text(encoding="utf8")
 prompt = source.split("<!-- install-prompt -->\n```text\n", 1)[1].split("\n```", 1)[0]

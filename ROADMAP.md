@@ -25,9 +25,9 @@ The [workspace guide](docs/DEVELOPMENT.md) describes the private preview through
 | SYN-018 | **Complete** · Unified maintenance | 017 | [Lifecycle test](tests/test_agent_setup.py) uses the CI wheel to install, repair missing files, upgrade, refuse modified settings and uninstall while retaining the database. See [agent setup](docs/AGENT_SETUP.md). |
 | SYN-019 | **Complete** · Agent installation without a local checkout | 018 | [Prompt checks](tests/test_install_prompt.py) and [site validation](website/README.md) cover the copyable instructions. In separate clean Linux homes, the private ZIP download, revision check, Codex and Claude Code setup and both caller checks passed. The [release procedure](docs/RELEASE.md#version-selection-for-agent-installs) covers latest and pinned installs. |
 
-## Private release v0.1.0
+## GitHub release v0.1.0
 
-The first private release covers SYN-001 through SYN-019. [Installer tests](tests/test_agent_setup.py) cover fresh ZIP reinstallation, partial failures and explicit client removals. [Integration tests](tests/test_integrations.py) verify named refresh guidance, rejected database redirection and removal after Codex reformats its settings. The [agent prompt](docs/AGENT_SETUP.md#copy-this-prompt) selects the latest stable GitHub release or an exact tag.
+The first release covers SYN-001 through SYN-019. [Installer tests](tests/test_agent_setup.py) cover fresh ZIP reinstallation, partial failures and explicit client removals. [Integration tests](tests/test_integrations.py) verify named refresh guidance, rejected database redirection and removal after Codex reformats its settings. The [agent prompt](docs/AGENT_SETUP.md#copy-this-prompt) selects the latest stable GitHub release or an exact tag.
 
 ## Delivery gates
 
@@ -41,7 +41,7 @@ The first private release covers SYN-001 through SYN-019. [Installer tests](test
 
 **Public release decision** · Preserve Git history and distribute Syndesmos under [Apache-2.0](LICENSE) with [upstream notices](THIRD_PARTY_NOTICES.txt). Document performance, failures and installation on Mac and Windows. Confirm the core remains useful without optional providers. Package registry publication is a separate decision.
 
-## Public release preparation
+## Public distribution
 
 [CI and contributor checks](CONTRIBUTING.md) cover the shared wheel, optional adapters, client smoke tests and extended release matrix. [Policy tests](tests/test_ci.py) exercise documentation routing and tag validation. See the [publication review](docs/PUBLICATION.md) for unresolved gates.
 
@@ -51,4 +51,4 @@ Mata, dynamic R dispatch, Python and R variable lineage, visual exploration and 
 
 ## Documentation website
 
-The [GitHub Pages workflow](.github/workflows/pages.yml) builds the public guides, interactive maps and generated CLI reference. Validate with `python website/build.py` and `python website/check.py` after installation. See [website maintenance](website/README.md) for the publication boundary. The site now checks the official installation prompt against both guides and exercises named registration, refresh and lookup in a temporary home. The reference includes installer help alongside the CLI.
+The [GitHub Pages workflow](.github/workflows/pages.yml) builds the public guides, interactive maps and generated CLI reference. Validate with `python website/build.py` and `python website/check.py` after installation. See [website maintenance](website/README.md) for the publication boundary. The site now checks the official installation prompt against both guides and exercises named registration, refresh and lookup in a temporary home. The reference includes installer help alongside the CLI. The site checker also verifies the release and offline wheel links and detects obsolete access restrictions.

@@ -9,8 +9,8 @@ A cloud session installs on the cloud machine. Close other client sessions that 
 <!-- install-prompt -->
 ```text
 Install Syndesmos locally from https://github.com/randrescastaneda/Syndesmos
-using the official GitHub release. If access is restricted, use my existing
-GitHub access. Never request tokens in chat.
+using the official release. No Git checkout is needed.
+Never request tokens in chat.
 Use the latest stable GitHub Release unless I specify an exact tag.
 Stop on access errors or missing releases. Never substitute a branch.
 Resolve the tag to a commit. Download its GitHub ZIP, check the ZIP comment
@@ -41,7 +41,9 @@ The managed executable lives separately under `~/.syndesmos/agent`. To add your 
 
 ## How an agent retrieves a release ZIP
 
-For a public release the [manual download](GETTING_STARTED.md) works without signing in. For automated setup, use a GitHub connector with file download access or an authenticated GitHub CLI. No Git checkout is required. Here is the equivalent CLI procedure for an agent using `gh`.
+The [release ZIP](GETTING_STARTED.md) works without a GitHub account or a Git checkout. Agents can read the latest release and resolve its tag through GitHub’s public API. If your agent cannot download files, extract the ZIP yourself and follow [manual setup](#manual-setup-from-a-local-copy).
+
+The following optional procedure uses an authenticated GitHub CLI (`gh`). Only this procedure requires a CLI login.
 
 1. Confirm repository access with `gh repo view randrescastaneda/Syndesmos`. If needed, let the user sign in via the official GitHub flow. Keep credentials out of commands, URLs and chat.
 2. For the default request, read GitHub's designated latest stable release with `gh api repos/randrescastaneda/Syndesmos/releases/latest --jq .tag_name`. Stop if access fails or no stable release is available. An explicit tag skips this step.

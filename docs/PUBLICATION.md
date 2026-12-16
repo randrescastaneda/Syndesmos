@@ -2,7 +2,11 @@
 
 The maintainer chose to keep the original repository and its history and to license Syndesmos under [Apache-2.0](../LICENSE). This review describes the repository at `9f50780`, before the CI changes.
 
-## Findings and decisions
+## Update after the visibility change
+
+GitHub lists the repository as public. At `5435794`, the [platform and adapter checks](https://github.com/randrescastaneda/Syndesmos/actions/runs/49819365443) and [Pages build and deployment](https://github.com/randrescastaneda/Syndesmos/actions/runs/49819365193) passed. The earlier billing block below describes an older run. The [current installation guide](https://randrescastaneda.github.io/Syndesmos/docs.html#agent-install) supersedes the preview instructions in the original v0.1.0 ZIP. The tag still points to `540371d`.
+
+## Original findings and decisions
 
 | Area | Evidence and action |
 |---|---|

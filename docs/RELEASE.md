@@ -61,8 +61,8 @@ The following assessment records the original preview. See the [publication revi
 
 ## Version selection for agent installs
 
-The [copyable prompt](AGENT_SETUP.md#copy-this-prompt) uses an official GitHub download with authentication when required. The default selects GitHub’s latest stable release. To reproduce the first private release, request `v0.1.0` explicitly. A missing tag, denied access or a failed API request must stop the install. A release marked as a prerelease requires an explicit tag.
+The [copyable prompt](AGENT_SETUP.md#copy-this-prompt) uses an official GitHub download with authentication when required. The default selects GitHub’s latest stable release. To reproduce the first release, request `v0.1.0` explicitly. A missing tag, denied access or a failed API request must stop the install. A release marked as a prerelease requires an explicit tag.
 
 For each release, choose a reviewed commit after the platform and client checks pass. Match the tag `vX.Y.Z` to the package version in `pyproject.toml`. Create an annotated tag and publish a GitHub Release only when authorized. Run the extended Tests workflow on the candidate before tagging. Verify tag validation before publishing. The release event validates again after publication and cannot block it retroactively. Mark the preferred stable version as latest. GitHub generates its source ZIP automatically. Keep existing tags fixed and issue a new version for changes.
 
-Repeat the [agent setup](AGENT_SETUP.md) from empty directories with both the default request and the exact tag. Check the resolved commit, installed `--version`, both survey callers and client discovery. A private GitHub Release retains repository access controls.
+Repeat the [agent setup](AGENT_SETUP.md) from empty directories with both the default request and the exact tag. Check the resolved commit, installed `--version`, both survey callers and client discovery. Use the [current guide](GETTING_STARTED.md) for the source ZIP. Downloading Actions artifacts separately requires a GitHub login.

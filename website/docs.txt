@@ -2,11 +2,11 @@ Get started
 Install Syndesmos, check the bundled survey, then connect a project you choose. The sample works without R, Stata, or a Git checkout.
 
 ## agent-install Install Syndesmos
-Choose a setup method for the <a href="@@repo/releases/latest">latest release</a>. You need <a href="https://www.python.org/downloads/">Python 3.11+</a> with SQLite, venv, and ensurepip. Close other client sessions before changing settings. Use just one of the methods below.
+Use the agent prompt or choose your operating system for terminal commands. Both routes use the <a href="@@repo/releases/latest">GitHub release</a> and <a href="https://www.python.org/downloads/">Python 3.11+</a> with SQLite, venv, and ensurepip. You can download the source ZIP without a GitHub account.
 
 [installer]
 
-The default prompt selects GitHub’s latest stable release, checks the ZIP against its commit, and configures only the current client. Sign in through GitHub if prompted. Keep credentials out of chat. The client can share query results with its model provider. No hooks or watchers are enabled.
+Close other client sessions before changing settings. The prompt checks the latest stable ZIP against its commit and configures only the current client. The client can share query results with its model provider. Hooks and watchers stay off.
 
 ## survey Verify the sample
 Using Codex or Claude Code? Restart it, review any trust prompts, then ask this question in a new session.
@@ -183,7 +183,9 @@ For Claude Code use `--client claude` and `export CLAUDE_CONFIG_DIR="$demo_home/
 syndesmos uninstall --client codex --home "$demo_home" --workspace research
 
 ## access Manual download
-Open <a href="@@repo/releases">GitHub Releases</a>. Download the release ZIP, extract it and open the folder that contains `scripts/setup_agent.py`. The <a href="#agent-install">platform tabs</a> give you the managed commands. If you lack repository access, you can still <a href="index.html#explore">explore the maps</a>.
+Open the <a href="@@repo/releases/latest">latest release</a> and choose <strong>Assets → Source code (zip)</strong>. Extract the ZIP and open the folder containing `scripts/setup_agent.py`. The v0.1.0 archive includes earlier instructions written during the private preview. Use the <a href="#agent-install">platform tabs above</a> for current commands.
+
+Choose <strong>CLI only</strong> to try the sample without changing any agent settings. To skip installation altogether, <a href="index.html#explore">explore the interactive maps</a>.
 
 ## install Standalone CLI and demo
 Start in the extracted release folder. Choose this alternative if you prefer to manage your own virtual environment. It leaves client settings alone. Skip it after a managed installation.
@@ -211,7 +213,11 @@ An initial “No index here” from `doctor` is expected. The R and Stata analyz
 
 ### Other installation options
 
-With uv, run `uv tool install .` from the checkout. For offline installation, extract a trusted syndesmos-wheel artifact from a successful Tests run. In that folder, use the virtual environment above and replace `install .` with `install --no-index --find-links . syndesmos`. The wheel includes the built-in demo. The longer examples require the checkout.
+With uv, run `uv tool install .` from the checkout.
+
+<strong>Offline installation.</strong> Sign in to GitHub and open a successful full <a href="@@repo/actions/workflows/tests.yml">Tests run</a> on a reviewed main commit or release tag. Download the `syndesmos-wheel` artifact within seven days. Documentation-only runs can omit it. Avoid pull request artifacts.
+
+Extract the wheel archive on the offline machine. In that folder, follow the virtual environment steps above, replacing `install .` with `install --no-index --find-links . syndesmos`. The wheel includes the demo. The longer examples require the source ZIP.
 
 To run the survey walkthrough after a standalone install, register the example once from the extracted root. In PowerShell use `& $syn` for the command.
 
@@ -228,7 +234,7 @@ The local map holds paths, hashes, identifiers, and locations. Notes and runs ca
 Use a trusted environment and PATH. In unfamiliar directories use `python -I -m syndesmos` from the trusted environment. Back up SQLite databases privately before upgrading, moving, or removing them. Notes and histories do not migrate automatically.
 
 ## help Troubleshooting
-<strong>GitHub cannot find the release?</strong> Confirm access to the repository and the exact tag. Stop if the requested release is missing. Never substitute a branch or paste credentials into chat.
+<strong>GitHub cannot find the release?</strong> Check the tag in <a href="@@repo/releases">GitHub Releases</a>. If your agent cannot fetch the ZIP, use the <a href="#access">manual download</a> for that tag. Stop if the requested release is missing. Never substitute a branch or paste credentials into chat.
 
 <strong>The terminal cannot find Syndesmos?</strong> Pick the managed command format for your OS in a command block. The executable is under `~/.syndesmos/agent/venv/bin` or `%USERPROFILE%\.syndesmos\agent\venv\Scripts` on Windows. A standalone install requires its own environment.
 

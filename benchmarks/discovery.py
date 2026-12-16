@@ -31,6 +31,13 @@ LANGUAGE = {
 CASES = "bd1b7d6f5017cc2c20c9f1c7ac472d98413cc5bd2aac56dcf44daa495f737e98"
 
 
+def validate_pins(pins):
+    # The shared audit can move to a different release independently.
+    digest = hashlib.sha256(json.dumps(pins, sort_keys=True).encode()).hexdigest()
+    if digest != "7ea13832a8982a3dd51edbce29c1418aba306b50af5b55a47ddefe4fc989a280":
+        raise ValueError("Source revisions differ from the predeclared comparison")
+
+
 def cases():
     text = (HERE / "discovery.csv").read_text(encoding="utf8")
     if hashlib.sha256(text.encode()).hexdigest() != CASES:
@@ -198,13 +205,15 @@ def cost(db, phrases):
             timings[method].append(retrieve(db, phrase, method)["ms"])
     output = {}
     for method, samples in timings.items():
-        tracemalloc.start()
-        try:
-            for phrase in phrases:
-                retrieve(db, phrase, method)
-            peak = tracemalloc.get_traced_memory()[1]
-        finally:
-            tracemalloc.stop()
+        peak = None
+        if not tracemalloc.is_tracing():
+            tracemalloc.start()
+            try:
+                for phrase in phrases:
+                    retrieve(db, phrase, method)
+                peak = tracemalloc.get_traced_memory()[1]
+            finally:
+                tracemalloc.stop()
         output[method] = dict(
             n=len(samples),
             median_ms=statistics.median(samples),
@@ -251,6 +260,7 @@ def summarize(rows):
 
 
 def evaluate(parent, temp, audit):
+    validate_pins(audit.PINS)
     questions = cases()
     if set(audit.PINS) != set(LANGUAGE) or {r["project"] for r in questions} != set(
         audit.PINS

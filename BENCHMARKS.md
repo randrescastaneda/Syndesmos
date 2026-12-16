@@ -336,6 +336,8 @@ percentile is the 20th sorted time out of 21.
 Expansion changes only the question. Both methods share one build, update
 and map with zero model bytes. A separate pass measured peak Python
 allocations with `tracemalloc`. Native memory is outside this measure.
+If another measurement is active, peak bytes are reported as `null` and
+that measurement continues unchanged.
 These timings are descriptive. The retrieval threshold failed independently
 of cost. No project code was executed. Missing Stata order manifests limit
 variable tracing in two trees and do not prevent definition search.

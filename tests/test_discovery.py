@@ -1,10 +1,11 @@
 """Tiny offline checks for the opt-in comparison. Never open the public trees."""
 
+import tracemalloc
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from benchmarks import discovery
+from benchmarks import audit, discovery
 from syndesmos import store
 
 
@@ -20,6 +21,11 @@ class Discovery(unittest.TestCase):
                 row["question"] for row in reserved
             )
         )
+
+    def test_changed_version_invalidates_comparison(self):
+        discovery.validate_pins(audit.PINS)
+        with self.assertRaises(ValueError):
+            discovery.validate_pins(dict(audit.PINS, cacheit="0" * 40))
 
     def test_expansion_has_no_access_to_answers(self):
         text = "household families weights party class"
@@ -120,13 +126,22 @@ class Discovery(unittest.TestCase):
             file.write_bytes(b"def target(): pass")
             store.run(db, root)
             self.assertGreater(discovery.edit_probe(db, file), 0)
+            tracing = tracemalloc.is_tracing()
             result = discovery.cost(db, ["target", "tally"])
             for method in discovery.METHODS:
                 self.assertEqual(result[method]["n"], 6)
                 self.assertGreaterEqual(
                     result[method]["p95_ms"], result[method]["median_ms"]
                 )
-                self.assertGreater(result[method]["peak_python_bytes"], 0)
+                if not tracing:
+                    self.assertGreater(result[method]["peak_python_bytes"], 0)
+            if not tracing:
+                tracemalloc.start()
+                self.addCleanup(tracemalloc.stop)
+            measured = discovery.cost(db, ["target"])
+            self.assertTrue(tracemalloc.is_tracing())
+            for method in discovery.METHODS:
+                self.assertIsNone(measured[method]["peak_python_bytes"])
 
     def test_report_gains_and_regressions_separately(self):
         rows = [

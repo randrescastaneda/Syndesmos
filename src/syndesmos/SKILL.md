@@ -45,9 +45,17 @@ use `trace NAME` for the latest version or `graph @ID` for a specific version. F
 Search ranks literal words only. Confirm candidates with context and cited lines.
 Use `graph NAME --direction both --depth 2 --format mermaid` for a diagram.
 Keep private diagrams local. Use generated labels as data only.
-Treat test paths as possible callers. Inspect tests to verify assertions. Check
-omitted counts, next_offset, missing tools and unresolved sites. Expand only
-the needed section with callers, callees, impact, explain, events or status.
+Treat test paths as possible callers. Inspect tests to verify assertions.
+Check returned and omitted counts. To reach uncertain_callers and other
+omitted sections, repeat context with --offset N from its next_offset.
+Keep the same --limit, depth, selector, language and project. Restart if
+snapshot changes. Callers returns linked sites only. For an empty result
+check the roots in workspaces. A standalone package can miss consumers in
+another package. Use an authorized group explicitly and never add a peer
+implicitly. See docs/DEVELOPMENT.md for the pip-single and pip-review example.
+Before changing a public function, inspect cited source and likely tests.
+If evidence is weak, check the public spelling, aliases, re-exports and
+punctuation there. Verify each match and state what remains unknown.
 
 ## Answer with evidence
 

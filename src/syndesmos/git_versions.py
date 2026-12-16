@@ -1,0 +1,175 @@
+"""Optional local checkout labels. Source fingerprints remain authoritative."""
+
+import json
+import os
+import re
+import shutil
+import subprocess
+from pathlib import Path
+
+from .model import identity
+from .sources import Failure
+
+UNAVAILABLE = "Git version unavailable"
+
+
+def checkout(root, *, changes):
+    # Do not probe unrelated repositories above the user's project tree.
+    for folder in (root, *root.parents):
+        if folder == folder.parent or folder == Path.home():
+            return None
+        marker = folder / ".git"
+        if marker.is_symlink():
+            return dict(warning=UNAVAILABLE)
+        if marker.exists():
+            break
+
+    git = shutil.which("git")
+    if not git or Path(git).resolve().is_relative_to(folder):
+        return dict(warning=UNAVAILABLE)
+    env = {k: v for k, v in os.environ.items() if not k.upper().startswith("GIT_")}
+    env.update(
+        GIT_CONFIG_NOSYSTEM="1",
+        GIT_CONFIG_GLOBAL=os.devnull,
+        GIT_NO_LAZY_FETCH="1",
+        GIT_TERMINAL_PROMPT="0",
+        LC_ALL="C",
+    )
+
+    def read(*args):
+        return subprocess.check_output(
+            [
+                git,
+                "--no-optional-locks",
+                "-c",
+                "core.fsmonitor=false",
+                "-c",
+                "core.hooksPath=" + os.devnull,
+                "-c",
+                "protocol.allow=never",
+                "-C",
+                root,
+                *args,
+            ],
+            env=env,
+            stdin=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            timeout=5,
+        )
+
+    try:
+        try:
+            common, sha, ref = read(
+                "rev-parse", "--git-common-dir", "HEAD", "--symbolic-full-name", "HEAD"
+            ).splitlines()
+            commit = sha.decode("ascii")
+            if not re.fullmatch("[0-9a-f]{40}|[0-9a-f]{64}", commit):
+                raise ValueError
+        except subprocess.CalledProcessError:
+            # An initial branch has a name before its first commit.
+            common = read("rev-parse", "--git-common-dir").rstrip(b"\n")
+            ref = read("symbolic-ref", "HEAD").strip()
+            commit = None
+        repository = identity(
+            os.path.normcase(str((root / os.fsdecode(common)).resolve()))
+        )
+        ref = ref.decode()
+        branch = None if ref == "HEAD" else ref.removeprefix("refs/heads/")
+        value = dict(repository=repository, branch=branch, commit=commit)
+        if changes:
+            # Status can invoke configured clean filters. Never run those.
+            keys = (
+                read("config", "--includes", "--name-only", "--list", "-z")
+                .lower()
+                .split(b"\0")
+            )
+            if any(k.startswith(b"filter.") or k == b"core.worktree" for k in keys):
+                value.update(dirty=None, warning="Git change check unavailable")
+            else:
+                value["dirty"] = bool(
+                    read(
+                        "status",
+                        "--porcelain=v1",
+                        "-z",
+                        "--ignore-submodules=all",
+                        "--untracked-files=normal",
+                        "--no-renames",
+                        "--",
+                        ".",
+                    )
+                )
+        return value
+    except (OSError, subprocess.SubprocessError, ValueError, RuntimeError):
+        return dict(warning=UNAVAILABLE)
+
+
+def saved(db):
+    if not db.execute(
+        "SELECT 1 FROM sqlite_master WHERE type='table' AND name='git_versions'"
+    ).fetchone():
+        return {}
+    return {
+        pid: json.loads(data)
+        for pid, data in db.execute("SELECT member, data FROM git_versions")
+    }
+
+
+def capture(roots):
+    return {root: info for root in roots if (info := checkout(root, changes=True))}
+
+
+def save(db, roots, before, member_id):
+    if before != capture(roots):
+        raise Failure("stale", "Git checkout changed during indexing. Retry index")
+    versions = {member_id(root): value for root, value in before.items()}
+    if versions == saved(db):
+        return
+    db.execute(
+        "CREATE TABLE IF NOT EXISTS git_versions (member TEXT PRIMARY KEY, data TEXT)"
+    )
+    db.execute("DELETE FROM git_versions")
+    db.executemany(
+        "INSERT INTO git_versions VALUES (?, ?)",
+        [(pid, json.dumps(value)) for pid, value in versions.items()],
+    )
+
+
+def projects(db, *, compare=True):
+    recorded = saved(db)
+    result = []
+    for pid, path in db.execute("SELECT id, root FROM members ORDER BY id"):
+        root = Path(path)
+        row = dict(id=pid, label=root.name)
+        value = recorded.get(pid)
+        if value and compare and "commit" in value:
+            current = (
+                checkout(root, changes=False)
+                if root.is_dir() and root.resolve() == root
+                else None
+            )
+            if not current or "commit" not in current:
+                value["warning"] = "Current Git version unavailable"
+            elif any(current[key] != value[key] for key in current):
+                value["warning"] = (
+                    "Git version changed since mapping. Run syndesmos refresh"
+                )
+        if value:
+            row["git"] = value
+        result.append(row)
+    return result
+
+
+def labels(projects):
+    for row in projects:
+        if not (version := row.get("git")):
+            continue
+        fields = [row["label"], "Git at last refresh"]
+        if "commit" in version:
+            fields.extend(
+                [version["branch"] or "detached", version["commit"] or "no commit"]
+            )
+            if version["dirty"] is not None:
+                fields.append("uncommitted changes" if version["dirty"] else "clean")
+        if "warning" in version:
+            fields.append(version["warning"])
+        yield " ".join(fields)

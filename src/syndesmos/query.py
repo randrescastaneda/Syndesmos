@@ -86,14 +86,14 @@ def query(db, command, **arguments):
         all_sites = result["callees"]
         result["callees"] = [site for site in all_sites if not site["reason"]]
         result["filtered"] = len(all_sites) - len(result["callees"])
+    selected = result.get("definition", {}).get(
+        "project_id", arguments.get("project_id")
+    )
+    if selected:
+        result["projects"].sort(key=lambda row: row["id"] != selected)
     if command == "context":
         result["omitted"] = {}
         result["returned"] = {}
-        selected = result.get("definition", {}).get(
-            "project_id", arguments.get("project_id")
-        )
-        if selected:
-            result["projects"].sort(key=lambda row: row["id"] != selected)
         if result.get("truncated"):
             result["more_context"] = (
                 "The 1000-name impact cap limits impact and test candidates. "

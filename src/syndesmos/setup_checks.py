@@ -50,6 +50,7 @@ def doctor(database, *, explicit):
         result.update(
             status=check["status"],
             digest=check["digest"],
+            projects=check.get("projects", []),
             diagnostics=check["diagnostics"],
         )
         result["workspace_check"] = check["status"]

@@ -5,6 +5,7 @@ import sqlite3
 from contextlib import closing
 from pathlib import Path
 
+from . import git_versions
 from .store import database_path, member_id, open_snapshot
 from .sources import Failure
 
@@ -27,7 +28,7 @@ def named(name):
     return path
 
 
-def project_ids(path):
+def membership(path, listing):
     path, expected = database_path(path)
     with closing(
         sqlite3.connect(path.as_uri() + "?mode=rw", uri=True, timeout=0.5)
@@ -37,7 +38,8 @@ def project_ids(path):
         db.execute("PRAGMA query_only=ON")
         db.execute("BEGIN")
         open_snapshot(db, False, expected)
-        return dict(db.execute("SELECT root, id FROM members ORDER BY root"))
+        ids = dict(db.execute("SELECT root, id FROM members ORDER BY root"))
+        return ids, git_versions.projects(db) if listing else []
 
 
 def project_hint(cwd):
@@ -71,7 +73,7 @@ def discover(cwd, *, listing=False):
                 named(name)
             if path.is_file() and not path.is_symlink() and path.stat().st_size == 0:
                 continue  # Initial build rolled back.
-            projects = project_ids(path)
+            projects, versions = membership(path, listing)
             roots = list(projects)
         except (Failure, OSError, sqlite3.Error) as exc:
             reason = f"Cannot read {path}. Inspect the map or select --workspace or --db explicitly."
@@ -88,6 +90,7 @@ def discover(cwd, *, listing=False):
                     name=name,
                     roots=roots,
                     project_ids=projects,
+                    projects=versions,
                     db=str(path),
                     current=current,
                 )
@@ -123,6 +126,7 @@ def list_maps():
             + "  "
             + ", ".join(f"{path} [{pid}]" for path, pid in item["project_ids"].items())
         )
+        messages.extend(git_versions.labels(item["projects"]))
     project = project_hint(cwd)
     active = {
         r for m in maps if m["current"] for r in m["roots"] if cwd.is_relative_to(r)

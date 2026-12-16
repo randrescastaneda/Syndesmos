@@ -59,7 +59,7 @@ def starter():
 def launcher_options():
     return ('<label class="launcher"><span>Command format</span><select aria-label="Command format">'
             '<option value="standard">Standard CLI</option>'
-            '<option value="unix">Managed · macOS / Linux</option>'
+            '<option value="unix">Managed · Mac/Linux</option>'
             '<option value="windows">Managed · PowerShell</option>'
             '</select></label>')
 

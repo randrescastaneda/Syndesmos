@@ -326,6 +326,12 @@ def main():
             print(result["more_context"])
         if result["counts"]["unresolved"] or result["missing"]:
             print(f"Coverage is incomplete. Check {status_hint} for diagnostics.")
+        if result.get("relevant_gaps"):
+            print(
+                "Possible callers to inspect",
+                result["relevant_gaps"]["uncertain_callers"],
+            )
+            print("Use context @" + result["definition"]["id"] + selector)
         if command == "demo":
             print("Demo complete. Run syndesmos index . inside your own project.")
     elif (
@@ -342,7 +348,7 @@ def main():
                 for key in ("files", "definitions", "calls", "unresolved")
             )
         )
-        for reason, count in counts.get("unresolved_by_reason", {}).items():
+        for reason, count in result.get("unresolved_by_reason", {}).items():
             print("Unresolved", display(reason), count)
         if "changes" in result:
             changes = result["changes"]
@@ -440,6 +446,8 @@ def main():
             "projects",
             "missing",
             "matches",
+            "relevant_gaps",
+            "lineage_gaps",
             "filtered",
             "uncertain_callers",
             "callers",

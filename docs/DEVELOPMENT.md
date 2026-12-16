@@ -57,9 +57,14 @@ Check reported gaps when a selected language lacks an analyzer.
 Start a named investigation with `syndesmos context NAME --depth 2 --json`.
 Focused queries keep workspace totals and missing tools. The `diagnostics`
 list in a named context covers that definition. Use `syndesmos status --json`
-on the same map for workspace warnings. Check `counts.unresolved_by_reason`
+on the same map for workspace warnings. Check `unresolved_by_reason`
 and use the `next_offset` from **status** with `status --offset N --json`
-for more. Other commands have independent pages.
+for more. Other commands have independent pages. Indexing and refreshing
+also return the warning breakdown. When a relationship answer includes
+`relevant_gaps`, use `context @ID` for the selected definition to see
+named candidate callers or issues inside the function. A Stata trace
+reports `lineage_gaps` across the selected project. Check those locations
+in status before deciding whether a skipped step affects this variable.
 
 For a long function, `syndesmos callees NAME --resolved-only --json`
 shows linked calls and file drivers. The `filtered` count covers all omitted

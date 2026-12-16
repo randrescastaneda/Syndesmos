@@ -154,6 +154,20 @@ class StataTests(unittest.TestCase):
         self.assertEqual({r["project_id"] for r in result["lineage"]}, {projects["stata"]["id"]})
 
     @unittest.skipUnless(REGISTRY and TRACER, "needs do2screen and registry")
+    def test_trace_identifies_excluded_statements_in_selected_project(self):
+        self.root = self.root.parent / "selected"
+        self.root.mkdir()
+        (self.root / "manifest.json").write_bytes(b'{"version":1,"files":["driver.do"]}')
+        (self.root / "driver.do").write_bytes(b"gen x = wage\ndo `extra'\ngen y = x\n")
+        peer = self.root.parent / "other"
+        shutil.copytree(self.root, peer)
+        (peer / "driver.do").write_bytes(b"gen other = x\ndo `extra'\n")
+        store.run(self.db, self.root, projects=[peer])
+        page = query(self.db, "trace", name="y", limit=1)
+        self.assertEqual(page["lineage_gaps"]["statement excluded from ordered lineage"], 1)
+        self.assertIn("status", page["more_context"])
+
+    @unittest.skipUnless(REGISTRY and TRACER, "needs do2screen and registry")
     def test_lineage(self):
         store.run(self.db, self.root)
         result = store.run(self.db, trace="real_welfare")

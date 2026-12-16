@@ -64,13 +64,29 @@ class QueryTests(unittest.TestCase):
             while True:
                 page = query(self.db, "status", offset=len(warnings), limit=37)
                 warnings.extend(page["diagnostics"])
-                self.assertEqual(
-                    page["counts"]["unresolved_by_reason"], {"unresolved target": count}
-                )
+                self.assertEqual(page["unresolved_by_reason"], {"unresolved target": count})
                 if "next_offset" not in page:
                     break
                 self.assertEqual(page["next_offset"], len(warnings))
             self.assertEqual(warnings, original)
+
+    def test_material_warnings_have_a_focused_route(self):
+        self.file.write_bytes(
+            b"def api(): pass\ndef use(api): api()\ndef outside(): [api() for i in a]\n"
+            b"def unrelated(): missing()\n"
+        )
+        store.run(self.db, self.file.parent)
+        for command, name, key in [
+            ("callers", "api", "uncertain_callers"),
+            ("impact", "api", "uncertain_callers"),
+            ("callees", "outside", "diagnostics"),
+        ]:
+            page = self.cli(command, name)
+            self.assertEqual(page[command], [])
+            self.assertEqual(page["relevant_gaps"], {key: 1})
+            self.assertIn("context", page["more_context"])
+            context = self.cli("context", "@" + page["definition"]["id"])
+            self.assertEqual(len(context[key]), 1)
 
     def test_resolved_only_filters_before_pagination(self):
         self.file.write_bytes(

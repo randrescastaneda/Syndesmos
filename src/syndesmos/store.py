@@ -9,7 +9,7 @@ from dataclasses import astuple, asdict
 from pathlib import Path
 from functools import partial
 
-from . import adapters, search
+from . import adapters, lineage, search
 from .model import identity, resolve
 from .sources import Failure, fingerprint, validate
 
@@ -295,10 +295,17 @@ def lookup(db, name, members, project_id, language, direction, depth):
         return {"definition": definition}
     if direction == "context":
         return context(db, definition, depth)
-    return {
+    result = {
         "definition": definition,
         **relationships(db, definition, direction, depth, len(members) == 1),
     }
+    if direction in ("callers", "impact"):
+        key, count = "uncertain_callers", uncertain_callers(db, definition, count=True)
+    else:
+        key, count = "diagnostics", symbol_gaps(db, definition, count=True)
+    if count:
+        result["relevant_gaps"] = {key: count}
+    return result
 
 
 def relationships(db, definition, direction, depth, single=False):
@@ -526,7 +533,19 @@ def run(
             ):
                 members[pid].append("manifest.json")
         diagnostics = []
-        if building or reconcile or direction == "status":
+        # A bare run(db) reads the same workspace summary as a fresh index.
+        workspace_summary = (
+            building
+            or reconcile
+            or direction == "status"
+            or (
+                direction == "callers"
+                and name is None
+                and trace is None
+                and write is None
+            )
+        )
+        if workspace_summary:
             diagnostics = rows(
                 db,
                 """SELECT member AS project_id, file, line, caller, reason
@@ -538,12 +557,6 @@ def run(
             table: db.execute(f"SELECT count(*) FROM {table}").fetchone()[0]
             for table in ("files", "definitions", "unresolved")
         }
-        if direction == "status":
-            counts["unresolved_by_reason"] = dict(
-                db.execute(
-                    "SELECT reason, count(*) FROM unresolved GROUP BY reason ORDER BY reason"
-                )
-            )
         counts["calls"] = db.execute(
             "SELECT count(*) FROM sites WHERE kind='CALLS' AND target IS NOT NULL"
         ).fetchone()[0]
@@ -561,6 +574,12 @@ def run(
             "counts": counts,
             "diagnostics": diagnostics,
         }
+        if workspace_summary:
+            result["unresolved_by_reason"] = dict(
+                db.execute(
+                    "SELECT reason, count(*) FROM unresolved GROUP BY reason ORDER BY reason"
+                )
+            )
         if language and direction in ("context", "graph", "search", "symbols"):
             check_scope(members, project_id, language)
             selected = [
@@ -717,7 +736,14 @@ def trace_variable(db, name, members, project_id):
     external = {
         s["input"] for s in evidence if (s["reason"] or "").startswith("external")
     }
-    return {"lineage": evidence, "external": sorted(external)}
+    gaps = dict(
+        db.execute(
+            """SELECT reason, count(*) FROM unresolved
+        WHERE member=? AND reason IN (?, ?, ?) GROUP BY reason ORDER BY reason""",
+            (candidates[0]["project_id"], *lineage.GAPS),
+        )
+    )
+    return {"lineage": evidence, "external": sorted(external), "lineage_gaps": gaps}
 
 
 def impact(db, symbol, depth):
@@ -789,18 +815,7 @@ def context(db, definition, depth):
         or Path(item["file"]).stem.endswith("_test")
     ]
     pid, name = definition["project_id"], definition["name"]
-    result["uncertain_callers"] = rows(
-        db,
-        """SELECT d.member AS project_id,d.file,s.line,d.name AS caller,s.reason,s.spelling AS target
-        FROM sites s JOIN definitions d ON d.id=s.owner
-        LEFT JOIN candidate_names c ON c.occurrence=s.occurrence
-        WHERE s.target IS NULL AND s.kind='CALLS'
-        AND (s.spelling=? OR c.name=?) AND d.member=? AND d.language=? ORDER BY d.file,s.line,s.occurrence""",
-        name,
-        name,
-        pid,
-        definition["language"],
-    )
+    result["uncertain_callers"] = uncertain_callers(db, definition)
     result["diagnostics"] = symbol_gaps(db, definition)
     result["intent"] = [
         {k: n[k] for k in ("id", "state", "stale")}
@@ -822,16 +837,40 @@ def context(db, definition, depth):
     return result
 
 
-def symbol_gaps(db, definition):
+def uncertain_callers(db, definition, *, count=False):
+    source = """FROM sites s JOIN definitions d ON d.id=s.owner
+        LEFT JOIN candidate_names c ON c.occurrence=s.occurrence
+        WHERE s.target IS NULL AND s.kind='CALLS'
+        AND (s.spelling=? OR c.name=?) AND d.member=? AND d.language=?"""
+    name = definition["name"]
+    params = (name, name, definition["project_id"], definition["language"])
+    if count:
+        return db.execute("SELECT count(*) " + source, params).fetchone()[0]
     return rows(
         db,
-        """SELECT file,line,caller,reason FROM unresolved
+        """SELECT d.member AS project_id,d.file,s.line,d.name AS caller,s.reason,s.spelling AS target """
+        + source
+        + " ORDER BY d.file,s.line,s.occurrence",
+        *params,
+    )
+
+
+def symbol_gaps(db, definition, *, count=False):
+    source = """FROM unresolved
         WHERE member=? AND file=? AND (caller=? OR (? AND caller IS NULL))
-        AND line BETWEEN ? AND ? ORDER BY line,reason""",
+        AND line BETWEEN ? AND ?"""
+    params = (
         definition["project_id"],
         definition["file"],
         definition["name"],
         definition["kind"] == "file",
         definition["line"],
         definition["end_line"],
+    )
+    if count:
+        return db.execute("SELECT count(*) " + source, params).fetchone()[0]
+    return rows(
+        db,
+        "SELECT file,line,caller,reason " + source + " ORDER BY line,reason",
+        *params,
     )

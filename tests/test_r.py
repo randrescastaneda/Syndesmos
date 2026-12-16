@@ -32,15 +32,31 @@ class RTests(unittest.TestCase):
             )
 
     @unittest.skipUnless(shutil.which("Rscript"), "Rscript unavailable")
+    def test_base_name_after_import_resolution(self):
+        (self.a / "NAMESPACE").write_bytes(b"import(prices)\nimportFrom(base,c)\n")
+        (self.a / "R/report.R").write_bytes(
+            b"report <- function(x) list(base::length(x), c(x), max(x), foreign::min(x))\n"
+        )
+        (self.b / "R/max.R").write_bytes(b"max <- function(x) 1\n")
+        self.build()
+        for exported in (False, True, False):
+            (self.b / "NAMESPACE").write_bytes(b"export(max)\n" if exported else b"")
+            store.run(self.db, reconcile=True)
+            reasons = store.run(self.db, direction="status")["unresolved_by_reason"]
+            self.assertEqual(reasons["base R name"], 3 if exported else 4)
+            self.assertEqual(reasons["external package"], 1)
+            self.assertEqual(len(store.run(self.db, name="max")["callers"]), int(exported))
+
+    @unittest.skipUnless(shutil.which("Rscript"), "Rscript unavailable")
     def test_status_distinguishes_base_names_without_hiding_local_calls(self):
         (self.a / "R/report.R").write_bytes(
             b"length <- function(x) 1\n"
             b"report <- function(x) list(length(x), c(x), max(x), unknown(), obj$fn())\n"
         )
         self.build()
-        counts = store.run(self.db, direction="status")["counts"]
-        reasons = counts["unresolved_by_reason"]
-        self.assertEqual(sum(reasons.values()), counts["unresolved"])
+        status = store.run(self.db, direction="status")
+        reasons = status["unresolved_by_reason"]
+        self.assertEqual(sum(reasons.values()), status["counts"]["unresolved"])
         self.assertEqual(reasons["base R name"], 3)
         self.assertEqual(reasons["unsupported R dispatch"], 1)
         self.assertEqual(reasons["unresolved target"], 1)

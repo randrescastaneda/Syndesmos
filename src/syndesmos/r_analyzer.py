@@ -58,7 +58,7 @@ def runtime(executable, modified):
                 stderr=subprocess.DEVNULL,
                 text=True,
             )
-        return "r-parse/8-" + version if version else None
+        return "r-parse/9-" + version if version else None
     except (OSError, subprocess.SubprocessError):
         return None
 
@@ -150,9 +150,8 @@ def collect(files, result):
     bindings = set()
     expressions = list(parse(inputs)) if "_targets.R" in inputs else parse(inputs)
     drivers = r_targets.drivers(inputs, expressions)
-    base_names = {}
     for file, tokens, names_in_base in expressions:
-        base_names[file] = names_in_base
+        result.r_base_names.update(names_in_base)
         if not tokens:
             continue
         if file in drivers and len(tokens) >= 3:
@@ -251,8 +250,6 @@ def collect(files, result):
                 packages = imports.get(target, set())
                 if not packages and result.imports:
                     scope = "imports"
-                elif not packages and target in base_names[owner.file]:
-                    reason = "base R name"
                 if len(packages) > 1:
                     reason = "ambiguous import"
             if quoted:

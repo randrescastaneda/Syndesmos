@@ -185,11 +185,11 @@ the closing newline. Warning size is measured separately on
 
 | Project and name | Calls at 3f7cc3d → now | 3f7cc3d total | Its warnings | Before shortening | Its warnings | Focused total |
 |---|---:|---:|---:|---:|---:|---:|
-| pipdata · pd_deflation | 2 → 2 | 10674 / 4054 | 9176 / 3458 | 10675 / 4063 | 9176 / 3458 | 1565 / 616 |
-| pipload · load_gmd_valid_inv | 0 → 0 | 10338 / 4325 | 9269 / 3880 | 10339 / 4327 | 9269 / 3880 | 1136 / 464 |
+| pipdata · pd_deflation | 2 → 2 | 10674 / 4054 | 9176 / 3458 | 10675 / 4063 | 9176 / 3458 | 1565 / 612 |
+| pipload · load_gmd_valid_inv | 0 → 0 | 10338 / 4325 | 9269 / 3880 | 10339 / 4327 | 9269 / 3880 | 1136 / 466 |
 | cacheit · cacheit | 2 → 10 | 10860 / 4315 | 9307 / 3696 | 12604 / 5012 | 9296 / 3694 | 3374 / 1334 |
-| do2screen-py · trace | 1 → 26 | 10236 / 4286 | 9011 / 3794 | 13995 / 5361 | 9011 / 3794 | 5050 / 1583 |
-| Small example · target | 2 → 2 | 9780 / 3822 | 8595 / 3352 | 9781 / 3875 | 8595 / 3402 | 1252 / 482 |
+| do2screen-py · trace | 1 → 26 | 10236 / 4286 | 9011 / 3794 | 13995 / 5361 | 9011 / 3794 | 5163 / 1613 |
+| Small example · target | 2 → 2 | 9780 / 3822 | 8595 / 3352 | 9781 / 3875 | 8595 / 3402 | 1252 / 505 |
 
 Each answer previously repeated 50 workspace warnings. The focused
 answers return zero unrelated rows, with the empty list taking 2 bytes

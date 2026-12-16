@@ -69,6 +69,11 @@ def query(db, command, **arguments):
             "Use status --json on the same map for coverage and warnings. "
             "Page those separately with --offset and the next_offset from status."
         )
+    if result.get("relevant_gaps"):
+        result["more_context"] = (
+            "Use context @ID on this map with the definition ID for relevant gaps. "
+            + result.get("more_context", "")
+        )
     if resolved_only and "callees" in result:
         all_sites = result["callees"]
         result["callees"] = [site for site in all_sites if not site["reason"]]

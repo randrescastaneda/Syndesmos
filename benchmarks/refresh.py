@@ -12,9 +12,38 @@ from pathlib import Path
 
 
 def instrument(args):
-    from syndesmos import sources, store, python_analyzer, cli
+    from syndesmos import (
+        cli,
+        python_analyzer,
+        r_analyzer,
+        sources,
+        stata_analyzer,
+        store,
+    )
 
-    counts = dict(reads=0, bytes=0, parses=0, linked_sites=0)
+    counts = {
+        "reads": 0,
+        "bytes": 0,
+        "parses": 0,
+        "linked_sites": 0,
+        "r_files": 0,
+        "r_bytes": 0,
+        "r_batches": 0,
+        "stata_files": 0,
+    }
+    parse_r, statements = r_analyzer.parse, stata_analyzer.statements
+
+    def r_inputs(files):
+        counts["r_files"] += len(files)
+        counts["r_bytes"] += sum(map(len, files.values()))
+        counts["r_batches"] += 1
+        return parse_r(files)
+
+    def stata_input(data):
+        counts["stata_files"] += 1
+        return statements(data)
+
+    r_analyzer.parse, stata_analyzer.statements = r_inputs, stata_input
     sources_original, parse, resolve = (
         sources.sources,
         python_analyzer.analyze,

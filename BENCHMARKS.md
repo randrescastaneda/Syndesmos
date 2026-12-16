@@ -98,3 +98,61 @@ On the development checkout the initial resolve context alone measured
 0/4 targets in the first three results. Supplying hand-selected domain terms
 found 4/4. This small example measures literal retrieval and the effect of
 query wording. It cannot establish semantic quality, agent behavior or savings.
+
+## Recheck 93 public call sites
+
+This optional comparison uses four clean, separate Git folders under one
+parent. Use the exact versions below, including their tests and examples.
+Keep them outside Syndesmos and its Python environment. Follow the licenses
+in the linked sources. The comparison stores no third-party source in this
+repository.
+
+| Folder | Revision |
+|---|---|
+| pipdata | [776ea81](https://github.com/PIP-Technical-Team/pipdata/tree/776ea813bd14abd081678925c5efe0aa9ea9e858) |
+| pipload | [336adbe](https://github.com/PIP-Technical-Team/pipload/tree/336adbe7549b09b8470f4d017f614cb6409135ef) |
+| cacheit | [bd84847](https://github.com/randrescastaneda/cacheit/tree/bd84847bb37f8ff79457e46e16c7cd27c9e93c20) |
+| do2screen-py | [a888d10](https://github.com/randrescastaneda/do2screen-py/tree/a888d108b52e9000fa370afed0387b6e0e51ac34) |
+
+From a clean Syndesmos checkout with Rscript and the package installed
+with its Stata extras, substitute the parent folder for PARENT and run
+
+```sh
+python -I benchmarks/audit.py PARENT --strict
+```
+
+The command uses the installed registry 0.6.0 and do2screen-py 1.1.0.
+The separate do2screen-py 1.2.0 folder is read as text only. Missing tools,
+unexpected versions and edited folders stop the check. Temporary copies
+contain only eligible files. The check runs offline.
+Use fresh, complete folders. The check refuses even ignored files and
+files that Git has been told to omit from normal change checks.
+
+Read the JSON summary and the individual sites. The [reference](benchmarks/audit.py)
+uses file, line, project and expected definition independently of the map.
+Extra occurrences are checked at reviewed names and locations only. Strict
+mode rejects wrong targets, duplicates and losses from the reviewed baseline.
+An uncertain name is a lead for inspection. It counts separately from a link.
+The command also checks all pages of the named Python and Stata leads
+against the saved map, including any outside the 93 reviewed locations.
+
+Two installations reproduced these results on the code from 3f7cc3d.
+
+| Group | Linked | Named but uncertain | Missing |
+|---|---:|---:|---:|
+| Explicit pipdata calls into pipload | 53 | 0 | 0 |
+| Grouped pd_deflation | 3 | 0 | 0 |
+| cacheit | 2 | 0 | 8 |
+| trace | 1 | 25 | 1 |
+
+The restricted R comparison and full paired map each had 45 distinct
+caller and target pairs across 13 targets. All five caller diagrams agreed
+with the saved map. Each one-file edit produced a stale warning and then
+the same evidence as a clean rebuild. These selected cases cannot estimate
+accuracy across a language.
+
+Compare the `sites` and `graphs` sections between runs. The `edits` section
+reports file reads, Python files parsed (`parses`), R inputs and batches,
+Stata program files, sites checked for links, final database bytes and
+one elapsed time per refresh including startup. Treat times as descriptive.
+Regular tests use [small local examples](tests/test_audit.py).

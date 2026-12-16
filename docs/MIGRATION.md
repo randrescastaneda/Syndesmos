@@ -33,11 +33,24 @@ are blocked. The updater checks GitHub's tag or branch and commit ZIP comment
 over HTTPS, validates paths, checks package metadata and runs the selected
 installer in a private folder. This trusts GitHub and the publisher. There
 is no separate signing key. A matching version without a recorded commit
-needs one verified replacement. An unreadable source record also requires
+needs one verified replacement. An incomplete record still protects a known
+commit from an accidental switch and cannot skip verification. An unreadable source record also requires
 verification. The check compares the launcher, Python modules and packaged
 skill with the file hashes recorded at installation. Missing or changed
 modules require repair even when the demo works. A healthy repeat skips
 installation. Modified client skills block replacement.
+
+A routine stable update stops with `blocked` when a recorded build has the
+same version and a different commit. This protects development commands on
+main. Giving only `--apply SHA` or choosing `--source latest` also stops.
+To intentionally return to v0.2.0 from a different 0.2.0 build, use both
+commands below. Check that the preview shows the intended version and replace
+SHA with the full commit it shows. This switch can remove development commands.
+
+```sh
+python3 -I scripts/setup_agent.py update --source v0.2.0 --json
+python3 -I scripts/setup_agent.py update --source v0.2.0 --apply SHA --json
+```
 
 The updater keeps the old environment until dependency, Stata revision (when
 enabled), demo, doctor and skill checks pass. A failed upgrade restores it.

@@ -138,6 +138,166 @@ class Update(unittest.TestCase):
                 json.loads((app / "source.json").read_bytes())["commit"], self.sha
             )
 
+    def test_default_update_cannot_replace_same_version_main(self):
+        import hashlib
+        import os
+        from types import SimpleNamespace
+
+        stable = "787b21a642d0bf2c680cbae13f2f407505b24ddb"
+        main = "3f7cc3d9c16d6ed55d4c80ab0a0f7e08f6656eb6"
+        app = self.managed()
+        env = app / "venv"
+        (app / "stata").write_bytes(b"stata")
+        (self.base / "map.sqlite").write_bytes(b"notes and runs")
+        paths = {
+            key: self.base / folder / "skills/syndesmos/SKILL.md"
+            for key, folder in (("codex", ".agents"), ("claude", ".claude"))
+        }
+        for path in paths.values():
+            path.parent.mkdir(parents=True)
+
+        def install_skills(sha):
+            records = {}
+            for key, path in paths.items():
+                path.write_bytes(sha.encode())
+                records[key] = {
+                    "locations": [str(path)],
+                    "digest": hashlib.sha256(path.read_bytes()).hexdigest(),
+                }
+            (app / "clients.json").write_text(json.dumps(records), encoding="utf8")
+
+        install_skills(stable)
+        version = "0.2.0"
+        (app / "source.json").write_text(
+            json.dumps(
+                {
+                    "repository": setup.REPO,
+                    "selector": "v0.2.0",
+                    "commit": stable,
+                    "version": version,
+                    "requirements": ["pin"],
+                }
+            ),
+            encoding="utf8",
+        )
+
+        def stage(archive, source, sha):
+            (source / "scripts").mkdir(parents=True)
+            (source / "scripts/setup_agent.py").touch()
+            (source / "src/syndesmos").mkdir(parents=True)
+            (source / "src/syndesmos/SKILL.md").write_bytes(sha.encode())
+            (source / "pyproject.toml").write_text(
+                f'[project]\nname="syndesmos"\nversion="{version}"\n'
+                '[project.optional-dependencies]\nstata=["pin"]\n',
+                encoding="utf8",
+            )
+
+        def install(*args, cwd, **kwargs):
+            env.mkdir()
+            revision = (cwd / "src/syndesmos/SKILL.md").read_text(encoding="utf8")
+            install_skills(revision)
+            if revision != stable:
+                (env / "context").touch()
+            return json.dumps({"version": version})
+
+        def run(source=None, apply=None, installed="0.2.0"):
+            report = {
+                "status": "ok",
+                "installed": bool(installed),
+                "version": installed,
+                "executable": "exe",
+                "stata_requested": True,
+                "tools": {"git": "git"},
+                "provenance": setup.read_provenance(app / "source.json"),
+            }
+            return setup.update(
+                SimpleNamespace(source=source, apply=apply),
+                app,
+                json.loads((app / "clients.json").read_bytes()),
+                report,
+                env / "python",
+            )
+
+        def contents():
+            return {p: p.read_bytes() for p in self.base.rglob("*") if p.is_file()}
+
+        with (
+            patch.object(Path, "home", return_value=self.base),
+            patch.dict(os.environ, CLAUDE_CONFIG_DIR=str(self.base / ".claude")),
+            patch.object(
+                setup, "resolve_source", return_value=("main", main)
+            ) as resolve,
+            patch.object(setup, "unpack", stage),
+            patch.object(setup, "download", return_value=b""),
+            patch.object(setup, "invoke", side_effect=install),
+            patch.object(setup, "runtime_version", side_effect=lambda *_: version),
+            patch.object(setup, "verify_install", return_value={}),
+        ):
+            self.assertFalse(run("main")["changed"])
+            self.assertTrue(run("main", main)["changed"])
+            self.assertEqual(run("main")["plan"], "Already current")
+            self.assertTrue((env / "context").exists())
+            for path in paths.values():
+                self.assertEqual(path.read_bytes(), main.encode())
+            resolve.return_value = ("v0.2.0", stable)
+            before = contents()
+            for source in (None, "latest"):
+                for apply in (None, stable):
+                    result = run(source, apply)
+                    self.assertEqual(result["status"], "blocked")
+                    self.assertIn("--source v0.2.0", result["next"])
+                    self.assertEqual(result["previous"]["commit"], main)
+                    self.assertEqual(contents(), before)
+            with (
+                patch.object(setup, "setup", return_value=result),
+                patch.object(setup.sys, "stdout") as output,
+            ):
+                for flags in ([], ["--json"]):
+                    with patch.object(
+                        setup.sys, "argv", ["setup_agent.py", "update", *flags]
+                    ):
+                        self.assertEqual(setup.main(), 1)
+                    printed = "".join(
+                        call.args[0] for call in output.write.call_args_list
+                    )
+                    self.assertIn(main, printed)
+                    self.assertIn(stable, printed)
+                    self.assertIn("--source v0.2.0", printed)
+                    if flags:
+                        self.assertEqual(json.loads(printed)["status"], "blocked")
+                    output.reset_mock()
+            receipt = app / "source.json"
+            partial = json.loads(receipt.read_bytes())
+            del partial["requirements"]
+            receipt.write_text(json.dumps(partial), encoding="utf8")
+            self.assertEqual(run(apply=stable)["status"], "blocked")
+            resolve.return_value = ("main", main)
+            self.assertTrue(run("main", main)["changed"])
+            resolve.return_value = ("v0.2.0", stable)
+            self.assertFalse(run("v0.2.0")["changed"])
+            self.assertTrue(run("v0.2.0", stable)["changed"])
+            self.assertFalse((env / "context").exists())
+            for path in paths.values():
+                self.assertEqual(path.read_bytes(), stable.encode())
+            self.assertEqual(run()["plan"], "Already current")
+            resolve.return_value = ("main", main)
+            run("main", main)
+            resolve.return_value = ("main", self.sha)
+            self.assertTrue(run("main", self.sha)["changed"])
+            version = "0.3.0"
+            resolve.return_value = ("v0.3.0", "c" * 40)
+            self.assertTrue(run(apply="c" * 40)["changed"])
+            resolve.return_value = ("v0.2.0", stable)
+            version = "0.2.0"
+            with self.assertRaisesRegex(ValueError, "Downgrade"):
+                run(installed=None)
+            resolve.return_value = ("v0.3.0", "c" * 40)
+            version = "0.3.0"
+            self.assertEqual((app / "stata").read_bytes(), b"stata")
+            self.assertEqual((self.base / "map.sqlite").read_bytes(), b"notes and runs")
+            (app / "source.json").write_bytes(b"{}")
+            self.assertTrue(run(apply="c" * 40)["changed"])
+
     def test_preserve_modified_skill(self):
         with patch.object(Path, "home", return_value=self.base):
             path = self.base / ".agents/skills/syndesmos/SKILL.md"

@@ -407,12 +407,20 @@ def read_provenance(path):
     if (
         not isinstance(record, dict)
         or record.get("repository") != REPO
-        or not re.fullmatch("[a-f0-9]{40}", str(record.get("commit")))
-        or not isinstance(record.get("version"), str)
-        or not isinstance(record.get("requirements"), list)
-        or not all(isinstance(item, str) for item in record["requirements"])
+        or not isinstance(record.get("commit"), str)
+        or not re.fullmatch("[a-f0-9]{40}", record["commit"])
     ):
         return {}
+    # Retain usable identity for replacement checks even if repair is required.
+    version = record.get("version")
+    if not isinstance(version, str) or not re.fullmatch(r"\d+\.\d+\.\d+", version):
+        record.pop("version", None)
+    if record.get("selector") not in ("main", "v" + record.get("version", "")):
+        record.pop("selector", None)
+    if not isinstance(record.get("requirements"), list) or not all(
+        isinstance(item, str) for item in record["requirements"]
+    ):
+        record.pop("requirements", None)
     return record
 
 
@@ -471,7 +479,7 @@ def update(args, app, records, report, python):
             "A managed installation is required. Keep standalone upgrades in the original environment"
         )
     skills = list(skill_files(records))
-    selector, sha = resolve_source(args.source or "latest")
+    selector, sha = resolve_source("latest" if args.source is None else args.source)
     if args.apply and args.apply != sha:
         raise ValueError("The source changed. Preview again")
     base = app.parent
@@ -487,14 +495,22 @@ def update(args, app, records, report, python):
         skills=[str(path) for _, path in skills],
     )
     previous = report["provenance"]
+    report["previous"] = {
+        "selector": previous.get("selector"),
+        "commit": previous.get("commit"),
+        "version": report["version"] or previous.get("version"),
+    }
     if (
         report["installed"]
+        and "requirements" in previous
+        and "selector" in previous
         and previous.get("commit") == sha
         and previous.get("version") == report["version"]
     ):
         try:
             report["optional"] = verify_install(python, report)
             report["plan"] = "Already current"
+            report["target_version"] = report["version"]
             return report
         except ValueError:
             pass
@@ -512,11 +528,29 @@ def update(args, app, records, report, python):
         ):
             raise ValueError("Release metadata mismatch")
         installed = installed_package(app / "venv")
-        current = installed.version if installed else report["version"]
+        current = installed.version if installed else report["previous"]["version"]
+        report["previous"]["version"] = current
+        report["target_version"] = version
         if current and tuple(map(int, version.split("."))) < tuple(
             map(int, current.split("."))
         ):
             raise ValueError("Downgrade requires manual rollback")
+        # A preview SHA pins the download. It does not authorize a source switch.
+        launcher = "py -3" if os.name == "nt" else "python3"
+        command = f"{launcher} -I scripts/setup_agent.py update"
+        if (
+            args.source in (None, "latest")
+            and previous.get("commit")
+            and previous["commit"] != sha
+            and version == report["previous"]["version"]
+        ):
+            return dict(
+                report,
+                status="blocked",
+                plan="Blocked: stable would replace a different build of the same version.",
+                next=f"To switch intentionally, preview {command} --source {selector}. "
+                f"Check the commit, then run {command} --source {selector} --apply {sha}",
+            )
         new_skill = (source / "src/syndesmos/SKILL.md").read_bytes()
         installer = source / "scripts/setup_agent.py"
         if not installer.is_file():
@@ -525,7 +559,9 @@ def update(args, app, records, report, python):
             raise ValueError("Git is required for the selected Stata extras")
         report.update(
             plan="Replace managed environment and reconcile managed skills",
-            target_version=version,
+            next=f"{command} --source {selector} --apply {sha}"
+            if args.source == selector
+            else f"{command} --apply {sha}",
             requirements=project.get("optional-dependencies", {}).get("stata", [])
             if report["stata_requested"]
             else [],
@@ -823,13 +859,20 @@ def display(report):
         print("Setup stopped.", report["error"])
         return
     if "plan" in report:
-        print(report["plan"], report["selected"], report["commit"])
+        previous = report["previous"]
         print(
-            "Current",
-            report["version"],
-            "target",
-            report.get("target_version", report["version"]),
+            "Installed before update",
+            previous["selector"] or "unknown",
+            previous["version"],
+            previous["commit"] or "unknown",
         )
+        print(
+            "Selected", report["selected"], report["target_version"], report["commit"]
+        )
+        print(report["plan"])
+        if report["status"] == "blocked":
+            print(report["next"])
+            return
         print(
             "Managed skills",
             report["skills"],
@@ -837,8 +880,8 @@ def display(report):
             report.get("requirements", []),
         )
         print("Check these maps after updating", report["maps"])
-        if not report["changed"] and report["plan"] != "Already current":
-            print("Repeat with --apply", report["commit"])
+        if report.get("next"):
+            print(report["next"])
         return
     if "retained" in report:
         print(
@@ -930,7 +973,9 @@ def make_parser():
         "--stata", action="store_true", help="Install the pinned Stata analyzers"
     )
     parser.add_argument(
-        "--source", help="Update from latest stable (default), vX.Y.Z or main"
+        "--source",
+        help="Latest stable avoids same-version replacements. "
+        "Choose vX.Y.Z or main explicitly to switch at the same version.",
     )
     parser.add_argument(
         "--apply",

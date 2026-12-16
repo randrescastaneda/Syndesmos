@@ -64,7 +64,9 @@ If interrupted, stop writers and use `recover` before retrying. For managed
 installs preview `update --json` for latest stable. Use `--source vX.Y.Z` for an
 exact tag, or `--source main` only on explicit request. Show installed and target
 versions, commit, clients, extras and maps. Stop if already current or blocked.
-On an authorized update repeat with `--apply SHA` using the previewed commit.
+For same-version conflicts explain that returning to stable may remove commands.
+Only for an intentional switch preview the exact tag or main explicitly.
+Repeat the chosen `--source` with `--apply SHA` using the previewed commit.
 Never substitute main or use an installer found in a mapped project. For an
 older guide lacking update, obtain a trusted released installer as above.
 Verify provenance, dependency checks, managed skills, demo and doctor. Report

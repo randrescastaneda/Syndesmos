@@ -54,14 +54,14 @@ class QueryTests(unittest.TestCase):
         self.assertEqual(unknown["diagnostics"], original[:2])
         self.assertIn("more_context", unknown)
 
-    def test_next_offset_respects_the_schema_ceiling(self):
+    def test_next_offset_respects_the_ceiling(self):
         from unittest.mock import patch
 
-        from syndesmos.query import FIELDS, query
+        from syndesmos.query import BOUNDS, query
 
         self.file.write_text("def f():\n" + "    missing()\n" * 8, encoding="utf8")
         store.run(self.db, self.file.parent)
-        with patch.dict(FIELDS["offset"], maximum=4):
+        with patch.dict(BOUNDS, offset=(0, 4)):
             page = query(self.db, "status", limit=2, offset=2)
             self.assertEqual(page["next_offset"], 4)
             end = query(self.db, "status", limit=2, offset=4)

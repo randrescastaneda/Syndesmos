@@ -48,6 +48,7 @@ class CallerMap(unittest.TestCase):
         self.assertEqual(first, self.cli("status"))
         with patch.object(store.adapters.python_analyzer, "analyze", side_effect=AssertionError):
             self.assertEqual(len(store.run(self.db, name="total")["callers"]), 2)
+            self.assertEqual(store.run(self.db, reconcile=True)["snapshot"], first["snapshot"])
         self.assertEqual(first["counts"], dict(files=1, definitions=4, calls=3, unresolved=0))
         self.assertEqual(
             self.cli("callers", "total")["callers"],

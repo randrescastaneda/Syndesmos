@@ -40,8 +40,7 @@ def database_path(path):
     path = path.expanduser().absolute()
     resolved = path.resolve()
     expected = None
-    # Client declarations use absolute --db paths. Recheck the reserved named
-    # map on every open, even when a long-lived server has a different HOME.
+    # Check reserved paths even when explicitly selected with --db.
     if (
         path.parent.name == "workspaces"
         and path.parent.parent.name == ".syndesmos"
@@ -49,7 +48,9 @@ def database_path(path):
         and (resolved != path or path.is_symlink())
     ):
         raise Failure("invalid_path", "Refusing redirected workspace")
-    if path.parent.name == ".syndesmos" and re.fullmatch(r"[a-f0-9]{64}\.sqlite", path.name):
+    if path.parent.name == ".syndesmos" and re.fullmatch(
+        r"[a-f0-9]{64}\.sqlite", path.name
+    ):
         directory = Path.home().resolve() / ".syndesmos"
         if path.parent.parent.resolve() == directory.parent:
             if resolved != directory / path.name or path.is_symlink():
@@ -73,20 +74,28 @@ def inventory(roots, ingest=None):
     return identity(hashes)
 
 
-def refresh(db, roots):
-    for table in TABLES:
-        db.execute(f"DELETE FROM {table}")
+def refresh(db, roots, previous=None):
+    hashes = []
     files = {member_id(root): {} for root in roots}
 
     def ingest(pid):
         def add(path, data, digest):
             files[pid][path] = data
-            db.execute("INSERT INTO files VALUES (?, ?, ?)", (pid, path, digest))
+            hashes.append((pid, path, digest))
 
         return add
 
     digest = inventory(roots, ingest)
-    config = versions(db)
+    config = adapters.versions(path for _, path, _ in hashes)
+    if (
+        previous
+        and previous["digest"] == digest
+        and json.loads(previous["analyzer"]) == config
+    ):
+        return
+    for table in TABLES:
+        db.execute(f"DELETE FROM {table}")
+    db.executemany("INSERT INTO files VALUES (?, ?, ?)", hashes)
     workspace = identity(sorted(files))
     snapshot = identity(workspace, digest, config, DB_VERSION)
     graph = {pid: adapters.analyze(data) for pid, data in files.items()}
@@ -136,19 +145,27 @@ def refresh(db, roots):
         (str(roots[0]), digest, json.dumps(config), snapshot, workspace),
     )
     if digest != inventory(roots) or versions(db) != config:
-        raise Failure("stale", "Sources or analyzers changed during indexing. Retry index")
+        raise Failure(
+            "stale", "Sources or analyzers changed during indexing. Retry index"
+        )
 
 
 def rows(db, query, *params):
     return [dict(row) for row in db.execute(query, params)]
 
 
-def lookup(db, name, members, project_id, language, direction, depth):
+def check_scope(members, project_id, language):
     if project_id and project_id not in members:
         raise Failure("invalid_project", "Choose a project ID from status")
     if language and language not in adapters.LANGUAGES:
         raise Failure("unsupported_language", "Unknown analyzer")
-    missing = set().union(*(v for k, v in members.items() if not project_id or k == project_id))
+
+
+def lookup(db, name, members, project_id, language, direction, depth):
+    check_scope(members, project_id, language)
+    missing = set().union(
+        *(v for k, v in members.items() if not project_id or k == project_id)
+    )
     if language in missing:
         return {"status": "unavailable"}
     matches = rows(
@@ -201,7 +218,11 @@ def lookup(db, name, members, project_id, language, direction, depth):
 def open_snapshot(db, building, expected=None):
     version = db.execute("PRAGMA user_version").fetchone()[0]
     app_id = db.execute("PRAGMA application_id").fetchone()[0]
-    if not version and not app_id and not db.execute("SELECT 1 FROM sqlite_master").fetchone():
+    if (
+        not version
+        and not app_id
+        and not db.execute("SELECT 1 FROM sqlite_master").fetchone()
+    ):
         if not building:
             raise Failure("missing", "No completed snapshot. Run index")
         for table, columns in TABLES.items():
@@ -222,9 +243,13 @@ def open_snapshot(db, building, expected=None):
         or not Path(snapshots[0]["root"]).is_absolute()
         or "\0" in snapshots[0]["root"]
     ):
-        raise Failure("incompatible", "Invalid snapshot metadata. Choose a new database")
+        raise Failure(
+            "incompatible", "Invalid snapshot metadata. Choose a new database"
+        )
     snapshot = snapshots[0]
-    invalid = Failure("incompatible", "Invalid workspace membership. Choose a new database")
+    invalid = Failure(
+        "incompatible", "Invalid workspace membership. Choose a new database"
+    )
     roots = {}
     try:
         for pid, raw, missing in db.execute("SELECT id, root, missing FROM members"):
@@ -259,9 +284,40 @@ def open_snapshot(db, building, expected=None):
         raise invalid from exc
     if expected and expected not in roots.values():
         raise Failure(
-            "root_mismatch", "Default database belongs to another project. Select a separate --db"
+            "root_mismatch",
+            "Default database belongs to another project. Select a separate --db",
         )
     return snapshot
+
+
+def file_hashes(db):
+    return {
+        (pid, path): digest for pid, path, digest in db.execute("SELECT * FROM files")
+    }
+
+
+def changes(before, after, analyzers_changed):
+    counts = dict(added=0, removed=0, modified=0)
+    files = []
+    for key in sorted(before.keys() | after.keys()):
+        if before.get(key) == after.get(key):
+            continue
+        change = (
+            "added"
+            if key not in before
+            else "removed"
+            if key not in after
+            else "modified"
+        )
+        counts[change] += 1
+        if len(files) < 50:
+            files.append(dict(project_id=key[0], file=key[1], change=change))
+    return dict(
+        **counts,
+        files=files,
+        truncated=sum(counts.values()) > len(files),
+        analyzers_changed=analyzers_changed,
+    )
 
 
 def run(
@@ -278,7 +334,7 @@ def run(
     write=None,
     direction="callers",
     depth=3,
-    diagnostic_page=(-1, 0),
+    page=(-1, 0),
 ):
     database, expected = database_path(database)
     building = root is not None
@@ -295,7 +351,10 @@ def run(
     # SQLite needs write access to recover a journal left by a killed writer.
     # Query connections cannot create databases or issue SQL writes.
     mode = "rwc" if building else "rw"
-    with closing(sqlite3.connect(database.as_uri() + "?mode=" + mode, uri=True)) as db, db:
+    with (
+        closing(sqlite3.connect(database.as_uri() + "?mode=" + mode, uri=True)) as db,
+        db,
+    ):
         db.row_factory = sqlite3.Row
         if not building and not reconcile and not write:
             db.execute("PRAGMA query_only=ON")
@@ -312,8 +371,12 @@ def run(
             roots = sorted(stored)
         if building or reconcile:
             if previous and sorted(stored) != roots:
-                raise Failure("root_mismatch", "Use a separate database for each workspace")
-            refresh(db, roots)
+                raise Failure(
+                    "root_mismatch", "Use a separate database for each workspace"
+                )
+            if direction == "refresh":
+                before = file_hashes(db)
+            refresh(db, roots, previous)
             snapshot = open_snapshot(db, False, expected)
         else:
             snapshot = previous
@@ -327,12 +390,16 @@ def run(
             ):
                 return stale(snapshot)
 
-        members = {r["id"]: json.loads(r["missing"]) for r in db.execute("SELECT * FROM members")}
+        members = {
+            r["id"]: json.loads(r["missing"])
+            for r in db.execute("SELECT * FROM members")
+        }
         diagnostics = rows(
             db,
             """SELECT member AS project_id, file, line, caller, reason
             FROM unresolved ORDER BY file, line, caller, reason, member LIMIT ? OFFSET ?""",
-            *diagnostic_page,
+            page[0],
+            page[1] if direction == "status" else 0,
         )
         counts = {
             table: db.execute(f"SELECT count(*) FROM {table}").fetchone()[0]
@@ -354,16 +421,35 @@ def run(
             "counts": counts,
             "diagnostics": diagnostics,
         }
+        if direction == "refresh":
+            result["changes"] = changes(
+                before, file_hashes(db), previous["analyzer"] != snapshot["analyzer"]
+            )
         if write is not None:
             result.update(write(db, snapshot))
             if inventory(stored) != snapshot["digest"]:
                 raise Failure("stale", "Workspace changed while recording evidence")
-        elif direction == "status":
+        elif direction == "symbols":
+            check_scope(members, project_id, language)
+            result["symbols"] = rows(
+                db,
+                """SELECT name, kind, member AS project_id, language, file, line
+                FROM definitions WHERE (? IS NULL OR member=?) AND (? IS NULL OR language=?)
+                ORDER BY member, file, line, name, id LIMIT ? OFFSET ?""",
+                project_id,
+                project_id,
+                language,
+                language,
+                *page,
+            )
+        elif direction in ("status", "refresh"):
             from .notes import history
 
             notes = history(db)
             if notes:
-                result["needs_review"] = sum(n["state"] == "needs_review" for n in notes.values())
+                result["needs_review"] = sum(
+                    n["state"] == "needs_review" for n in notes.values()
+                )
         elif direction in ("runs", "events"):
             from .observations import read
 
@@ -373,7 +459,9 @@ def run(
 
             result.update(explain(db, name, project_id))
         elif name is not None:
-            result.update(lookup(db, name, members, project_id, language, direction, depth))
+            result.update(
+                lookup(db, name, members, project_id, language, direction, depth)
+            )
         if trace is not None:
             result.update(trace_variable(db, trace, members, project_id))
         return result
@@ -401,7 +489,9 @@ def trace_variable(db, name, members, project_id):
     )
     if not candidates:
         unavailable = any(
-            "lineage" in v for k, v in members.items() if not project_id or k == project_id
+            "lineage" in v
+            for k, v in members.items()
+            if not project_id or k == project_id
         )
         return {"status": "unavailable" if unavailable else "unknown"}
     if candidates[0]["project_id"] != candidates[-1]["project_id"]:
@@ -421,7 +511,9 @@ def trace_variable(db, name, members, project_id):
     """,
         candidates[0]["id"],
     )
-    external = {s["input"] for s in evidence if (s["reason"] or "").startswith("external")}
+    external = {
+        s["input"] for s in evidence if (s["reason"] or "").startswith("external")
+    }
     return {"lineage": evidence, "external": sorted(external)}
 
 

@@ -5,53 +5,33 @@ import sqlite3
 from .sources import Failure
 from .store import SCHEMA_VERSION, run
 
-COMMANDS = ("status", "callers", "callees", "impact", "trace", "explain", "runs", "events")
-FIELDS = {
-    "name": {"type": "string", "minLength": 1},
-    "scenario": {"type": "string"},
-    "language": {"type": "string"},
-    "project_id": {"type": "string"},
-    "limit": {"type": "integer", "minimum": 1, "maximum": 100},
-    "offset": {"type": "integer", "minimum": 0, "maximum": 1000000},
-    "depth": {"type": "integer", "minimum": 1, "maximum": 8},
+OPTIONS = {
+    "status": (),
+    "symbols": ("project_id", "language"),
+    "callers": ("name", "project_id", "language"),
+    "callees": ("name", "project_id", "language"),
+    "impact": ("name", "project_id", "language", "depth"),
+    "trace": ("name", "project_id"),
+    "explain": ("name", "project_id"),
+    "runs": ("scenario",),
+    "events": ("name",),
 }
-
-
-def schema(command):
-    keys = ["limit", "offset"]
-    if command == "runs":
-        keys.append("scenario")
-    elif command == "events":
-        keys.append("name")
-    elif command != "status":
-        keys.extend(["name", "project_id"])
-        if command not in ("trace", "explain"):
-            keys.append("language")
-    if command == "impact":
-        keys.append("depth")
-    return dict(
-        type="object",
-        additionalProperties=False,
-        properties={k: FIELDS[k] for k in keys},
-        required=[] if command in ("status", "runs") else ["name"],
-    )
+BOUNDS = {"limit": (1, 100), "offset": (0, 1_000_000), "depth": (1, 8)}
 
 
 def query(db, command, **arguments):
-    if command not in COMMANDS:
+    fields = OPTIONS[command] + ("limit", "offset")
+    if "name" in fields and "name" not in arguments:
         raise ValueError
-    spec = schema(command)
     for key, value in arguments.items():
-        if key not in spec["properties"]:
+        if key not in fields:
             raise ValueError
-        field = FIELDS[key]
-        if field["type"] == "string":
-            if not isinstance(value, str) or not value or len(value) > 1024:
-                raise ValueError
-        elif type(value) is not int or not field["minimum"] <= value <= field["maximum"]:
+        if key in BOUNDS:
+            low, high = BOUNDS[key]
+            if type(value) is not int or not low <= value <= high:
+                raise Failure("usage", f"Use --{key} between {low} and {high}")
+        elif not isinstance(value, str) or not 1 <= len(value) <= 1024:
             raise ValueError
-    if any(key not in arguments for key in spec["required"]):
-        raise ValueError
     limit = arguments.pop("limit", 50)
     offset = arguments.pop("offset", 0)
     if command == "trace":
@@ -60,8 +40,7 @@ def query(db, command, **arguments):
     try:
         # Only status pages through diagnostics. Other tools need the first page for
         # context, even on a later page of matches. Fetch one extra row to detect more.
-        page = (limit + 1, offset if command == "status" else 0)
-        result.update(run(db, direction=command, diagnostic_page=page, **arguments))
+        result.update(run(db, direction=command, page=(limit + 1, offset), **arguments))
     except Failure as exc:
         result.update(status=exc.status, diagnostics=[exc.detail])
     except (OSError, sqlite3.Error, RuntimeError, UnicodeError):
@@ -73,6 +52,7 @@ def query(db, command, **arguments):
         "events",
         "notes",
         "matches",
+        "symbols",
         "callers",
         "callees",
         "impact",
@@ -85,7 +65,7 @@ def query(db, command, **arguments):
             continue
         values = result[key]
         pageable = key not in ("diagnostics", "projects") or command == "status"
-        start = offset if pageable and key != "diagnostics" else 0
+        start = offset if pageable and key not in ("diagnostics", "symbols") else 0
         if len(values) > start + limit:
             if pageable:
                 result["next_offset"] = offset + limit
@@ -94,7 +74,7 @@ def query(db, command, **arguments):
                     "Use status with --offset to page through diagnostics and projects"
                 )
         result[key] = values[start : start + limit]
-    if result.get("next_offset", 0) > FIELDS["offset"]["maximum"]:
+    if result.get("next_offset", 0) > BOUNDS["offset"][1]:
         del result["next_offset"]
         result["truncated"] = True
         result["more_context"] = (

@@ -65,6 +65,7 @@ class FirstUse(unittest.TestCase):
         self.cli("doctor", "--db", db, success=False)
         self.assertFalse(db.exists())
         self.cli("index", ".", "--db", db)
+
     def test_default_database_cannot_be_swapped(self):
         import shutil
 
@@ -130,3 +131,78 @@ class FirstUse(unittest.TestCase):
         with patch.dict(os.environ, PYTHONIOENCODING="ascii"):
             self.cli("index", ".", isolated=False)
             self.assertIn("report", self.cli("callers", "total", isolated=False))
+
+    def test_first_map_and_named_discovery_from_a_subfolder(self):
+        sub = self.root / "src"
+        sub.mkdir()
+        (self.root / "pyproject.toml").write_bytes(b"")
+        state = json.loads(self.cli("workspaces", "--json", cwd=sub))
+        self.assertEqual(state["project"], str(self.root))
+        self.assertEqual(state["workspaces"], [])
+        self.assertFalse((self.home / ".syndesmos").exists())
+        initial = json.loads(self.cli("index", ".", "--json"))
+        self.assertEqual(initial, json.loads(self.cli("index", ".", "--json")))
+        self.assertEqual(
+            initial["snapshot"],
+            json.loads(self.cli("status", "--json", cwd=sub))["snapshot"],
+        )
+        self.assertTrue(
+            json.loads(self.cli("workspaces", "--json"))["workspaces"][0]["current"]
+        )
+        self.cli("register", "other", ".")
+        for args in [("status",), ("index", "."), ("refresh",), ("callers", "total")]:
+            failure = json.loads(self.cli(*args, "--json", success=False))
+            self.assertEqual(failure["status"], "ambiguous_workspace")
+            self.assertEqual(len(failure["diagnostics"][0]["choices"]), 2)
+        self.assertIn("report", self.cli("callers", "total", "--workspace", "other"))
+
+    def test_agent_and_manual_queries_reuse_the_same_group(self):
+        peer = self.home / "second"
+        peer.mkdir()
+        second = peer / "peer.py"
+        second.write_bytes(b"def helper(): pass")
+        self.cli("register", "study", ".", peer)
+        self.cli("index", ".", cwd=peer)
+        self.assertFalse(list((self.home / ".syndesmos").glob("*.sqlite")))
+        self.assertIn(
+            "sample.py:2", self.cli("callers", "total", "--workspace", "study")
+        )
+        actual = json.loads(self.cli("callers", "total", "--json", cwd=peer))
+        self.assertEqual(actual["callers"][0]["line"], 2)
+        self.assertEqual(
+            actual,
+            json.loads(self.cli("callers", "total", "--workspace", "study", "--json")),
+        )
+        page = json.loads(self.cli("symbols", "--limit", "1", "--json"))
+        self.assertEqual(len(page["symbols"]), 1)
+        self.assertEqual(page["next_offset"], 1)
+        item = page["symbols"][0]
+        result = json.loads(
+            self.cli(
+                "symbols",
+                "--project-id",
+                item["project_id"],
+                "--language",
+                "python",
+                "--json",
+            )
+        )
+        self.assertTrue(all(r["file"] == item["file"] for r in result["symbols"]))
+        self.assertIn("helper", self.cli("symbols"))
+        second.unlink()
+        self.source.write_bytes(b"def changed(): pass")
+        (peer / "added.py").write_bytes(b"def new(): pass")
+        self.assertIn("refresh --workspace study", self.cli("status", success=False))
+        changes = json.loads(self.cli("refresh", "--json"))["changes"]
+        self.assertEqual(
+            {k: changes[k] for k in ("added", "removed", "modified")},
+            dict(added=1, removed=1, modified=1),
+        )
+        self.assertEqual(
+            sorted(row["file"] for row in changes["files"]),
+            ["added.py", "peer.py", "sample.py"],
+        )
+        self.assertEqual(
+            json.loads(self.cli("refresh", "--json"))["changes"]["files"], []
+        )
+        self.assertNotIn("helper", self.cli("symbols"))

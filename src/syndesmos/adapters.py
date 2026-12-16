@@ -24,10 +24,10 @@ def versions(paths):
     return result
 
 
-def analyze(files, extract_file=None):
+def analyze(files, extract_file=None, batch=None):
     result = Analysis()
     python_analyzer.collect(files, result, extract_file)
-    r_analyzer.collect(files, result)
+    r_analyzer.collect(files, result, batch)
     stata_analyzer.collect(files, result)
     lineage.collect(files, result)
     return result

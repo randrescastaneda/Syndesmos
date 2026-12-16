@@ -63,6 +63,17 @@ def query(db, command, **arguments):
     except (OSError, sqlite3.Error, RuntimeError, UnicodeError):
         result.update(status="error", diagnostics=[{"reason": "Cannot read workspace"}])
     if "counts" not in result:
+        if "projects" in result:
+            start = offset if command == "status" else 0
+            projects = result["projects"]
+            projects.sort(key=lambda row: row["id"] != arguments.get("project_id"))
+            if len(projects) > start + limit:
+                result["more_context"] = (
+                    "Refresh, then use status to page through projects."
+                )
+                if command == "status" and start + limit <= BOUNDS["offset"][1]:
+                    result["next_offset"] = start + limit
+            result["projects"] = projects[start : start + limit]
         return result
     if result["status"] == "unavailable" and not result["diagnostics"]:
         result["diagnostics"] = [
@@ -89,11 +100,6 @@ def query(db, command, **arguments):
     if command == "context":
         result["omitted"] = {}
         result["returned"] = {}
-        selected = result.get("definition", {}).get(
-            "project_id", arguments.get("project_id")
-        )
-        if selected:
-            result["projects"].sort(key=lambda row: row["id"] != selected)
         if result.get("truncated"):
             result["more_context"] = (
                 "The 1000-name impact cap limits impact and test candidates. "
@@ -130,6 +136,21 @@ def query(db, command, **arguments):
         if key not in result:
             continue
         values = result[key]
+        if key == "projects" and command != "status":
+            # Page the evidence first so the labels match the visible rows.
+            selected = result.get("definition", {}).get(
+                "project_id", arguments.get("project_id")
+            )
+            visible = {
+                row["project_id"]
+                for section, items in result.items()
+                if section != "projects" and isinstance(items, list)
+                for row in items
+                if isinstance(row, dict) and "project_id" in row
+            }
+            values.sort(
+                key=lambda row: (row["id"] != selected, row["id"] not in visible)
+            )
         focused = (
             key == "diagnostics" and command == "context" and "definition" in result
         )

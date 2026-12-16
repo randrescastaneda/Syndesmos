@@ -48,6 +48,7 @@ class Workspace(unittest.TestCase):
 
         commit()
         git("worktree", "add", "--detach", str(self.b))
+        git("checkout", "--detach", "HEAD")
         first = self.build()
         self.assertEqual(first, store.run(self.db, self.b, projects=[self.a]))
         self.assertNotIn(str(self.base), str(first))

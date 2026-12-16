@@ -9,7 +9,7 @@ from dataclasses import astuple, asdict
 from pathlib import Path
 from functools import partial
 
-from . import adapters, lineage, search
+from . import adapters, git_versions, lineage, search
 from .file_facts import FileCache
 from .model import identity, resolve
 from .sources import Failure, fingerprint, validate
@@ -89,13 +89,14 @@ def refresh(db, roots, previous=None, documentation=None):
 
         return add
 
+    checkouts = git_versions.capture(roots)
     digest = inventory(roots, ingest)
     config = adapters.versions(path for _, path, _ in hashes)
     prior = json.loads(previous["analyzer"]) if previous else {}
     documentation = documentation or prior.get("documentation", "hash")
     config["documentation"] = documentation
     if previous and previous["digest"] == digest and prior == config:
-        verify_inputs(db, roots, digest, config)
+        verify_inputs(db, roots, digest, config, checkouts)
         return
     if prior.get("python") != config["python"]:
         db.execute("DROP TABLE IF EXISTS details")
@@ -256,10 +257,11 @@ def refresh(db, roots, previous=None, documentation=None):
         "INSERT INTO snapshot VALUES (?, ?, ?, ?, ?)",
         (str(roots[0]), digest, json.dumps(config), snapshot, workspace),
     )
-    verify_inputs(db, roots, digest, config)
+    verify_inputs(db, roots, digest, config, checkouts)
 
 
-def verify_inputs(db, roots, digest, config):
+def verify_inputs(db, roots, digest, config, checkouts):
+    git_versions.save(db, roots, checkouts, member_id)
     if digest != inventory(roots) or versions(db, config) != config:
         raise Failure(
             "stale", "Sources or analyzers changed during indexing. Retry index"
@@ -532,14 +534,14 @@ def run(
             snapshot = previous
             for path in stored:
                 if not path.is_dir() or path.resolve() != path:
-                    return stale(snapshot)
+                    return stale(snapshot, db)
                 validate(path, database)
             if (
                 json.loads(snapshot["analyzer"])
                 != versions(db, json.loads(snapshot["analyzer"]))
                 or inventory(stored) != snapshot["digest"]
             ):
-                return stale(snapshot)
+                return stale(snapshot, db)
 
         members = {
             r["id"]: json.loads(r["missing"])
@@ -589,8 +591,8 @@ def run(
             "analyzers": analyzers,
             "missing": sorted(set().union(*members.values())),
             "projects": [
-                dict(id=pid, label=Path(path).name, missing=members[pid])
-                for pid, path in db.execute("SELECT id, root FROM members ORDER BY id")
+                dict(row, missing=members[row["id"]])
+                for row in git_versions.projects(db, compare=not (building or reconcile))
             ],
             "counts": counts,
             "diagnostics": diagnostics,
@@ -707,9 +709,10 @@ def run(
         return result
 
 
-def stale(snapshot):
+def stale(snapshot, db):
     return {
         "status": "stale",
+        "projects": git_versions.projects(db),
         "digest": snapshot["digest"],
         "diagnostics": [{"reason": "Workspace or analyzer changed. Run index"}],
     }

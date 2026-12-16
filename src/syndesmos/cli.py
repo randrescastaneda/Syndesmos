@@ -11,9 +11,9 @@ from .sources import Failure
 from .store import SCHEMA_VERSION, run
 
 COMMANDS = {
-    "register": "Name and index one or more project directories",
+    "register": "Name and index one or more folders, including separate Git worktrees",
     "refresh": "Refresh a map and summarize changed files",
-    "workspaces": "List maps and mark those containing this directory with *",
+    "workspaces": "List maps and saved Git versions, marking maps containing this directory with *",
     "skill": "Manage a local Syndesmos skill",
     "demo": "Find two callers in a temporary Python example",
     "doctor": "Check runtimes, workspace freshness and optional analyzers",
@@ -293,6 +293,11 @@ def main():
             else "Check the project directory and run syndesmos index ." + selector
         )
         result["diagnostics"] = [dict(reason=reason)]
+    if "--json" not in sys.argv and not graph_json:
+        from .git_versions import labels
+
+        for label in labels(result.get("projects", [])):
+            print(display(label), file=sys.stderr if "mermaid" in result else sys.stdout)
     if "--json" in sys.argv or graph_json:
         print(json.dumps(result, sort_keys=True))
     elif "mermaid" in result:

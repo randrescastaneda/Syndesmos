@@ -121,7 +121,7 @@ def refresh(db, roots, previous=None, documentation=None):
     db.execute("""CREATE TABLE IF NOT EXISTS python_facts (
         member TEXT, file TEXT, fingerprint TEXT, payload TEXT, PRIMARY KEY(member,file))""")
     keys = {
-        (pid, path): identity(pid, path, digest, config["python"], documentation)
+        (pid, path): identity(pid, path, digest, config["python"], config["summary"], documentation)
         for pid, path, digest in hashes
         if path.endswith(".py")
     }
@@ -182,8 +182,11 @@ def refresh(db, roots, previous=None, documentation=None):
                 and symbol.language != "python"
             ):
                 if symbol.file not in lines:
+                    text = files[pid][symbol.file].decode("utf8", "replace")
+                    # A form feed in an R comment is not a new source line.
                     lines[symbol.file] = (
-                        files[pid][symbol.file].decode("utf8", "replace").splitlines()
+                        re.split(r"\r\n?|\n", text)
+                        if symbol.language == "r" else text.splitlines()
                     )
                 meta.update(search.attached(symbol, lines[symbol.file]))
             meta.setdefault(

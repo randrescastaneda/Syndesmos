@@ -252,7 +252,7 @@ python3 -I scripts/setup_agent.py uninstall
 The managed program and its owned skills are removed. Maps remain available after reinstallation.
 
 ## privacy Keep your work private
-Maps live under `~/.syndesmos` by default. They hold paths, names, file fingerprints, notes, event summaries and by default word hashes from attached documentation. Use refresh --documentation off to disable these words. Hidden folders, links and common credential names are skipped. Filters cannot identify every secret. Keep backups private. Only share approved evidence with an agent because its provider may receive the results.
+Maps live under `~/.syndesmos` by default. They hold paths, names, file fingerprints, notes, event summaries and by default word hashes from attached documentation. Search can use a short Python docstring, an R documentation comment or a Stata program description. Check doc_line for the source. Word hashes can be guessed. Use refresh --documentation off to disable these words. Hidden folders, links and common credential names are skipped. Filters cannot identify every secret. Keep backups private. Only share approved evidence with an agent because its provider may receive the results.
 
 ## survey Optional household example
 Try <a href="examples.html#python">the fictional household income analysis</a>. The name survey is just an example workspace name. It has no special meaning. Use the <a href="reference.html">reference</a> for all available operations.

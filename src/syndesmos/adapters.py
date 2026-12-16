@@ -2,7 +2,7 @@
 
 import sys
 
-from . import lineage, python_analyzer, r_analyzer, stata_analyzer
+from . import lineage, python_analyzer, r_analyzer, search, stata_analyzer
 from .model import Analysis
 
 LANGUAGES = {"python", "r", "stata"}
@@ -12,6 +12,7 @@ def versions(paths):
     # A Python-only query must not need to launch R or probe Stata dependencies.
     paths = set(paths)
     result = {
+        "summary": search.VERSION,
         "python": f"{python_analyzer.VERSION}-{sys.version_info.major}.{sys.version_info.minor}"
     }
     if any(p.lower().endswith(".r") for p in paths):

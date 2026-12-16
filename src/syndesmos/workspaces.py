@@ -28,10 +28,11 @@ def named(name):
     return path
 
 
-def membership(path, listing):
+def membership(path, listing=False, *, readonly=False):
     path, expected = database_path(path)
+    mode = "ro" if readonly else "rw"
     with closing(
-        sqlite3.connect(path.as_uri() + "?mode=rw", uri=True, timeout=0.5)
+        sqlite3.connect(path.as_uri() + "?mode=" + mode, uri=True, timeout=0.5)
     ) as db:
         db.row_factory = sqlite3.Row
         # SQLite may need to roll back an interrupted writer before the first read.
@@ -55,7 +56,7 @@ def project_hint(cwd):
     return cwd
 
 
-def discover(cwd, *, listing=False):
+def discover(cwd, *, listing=False, readonly=False):
     folder = directory()
     paths = sorted(folder.glob("map-*.sqlite"))
     paths.extend(
@@ -73,7 +74,7 @@ def discover(cwd, *, listing=False):
                 named(name)
             if path.is_file() and not path.is_symlink() and path.stat().st_size == 0:
                 continue  # Initial build rolled back.
-            projects, versions = membership(path, listing)
+            projects, versions = membership(path, listing, readonly=readonly)
             roots = list(projects)
         except (Failure, OSError, sqlite3.Error) as exc:
             reason = f"Cannot read {path}. Inspect the map or select --workspace or --db explicitly."
@@ -98,8 +99,8 @@ def discover(cwd, *, listing=False):
     return maps, diagnostics
 
 
-def select(root, projects=()):
-    maps, _ = discover(root)
+def select(root, projects=(), *, readonly=False):
+    maps, _ = discover(root, readonly=readonly)
     if projects:
         roots = {root, *(p.expanduser().resolve() for p in projects)}
         maps = [m for m in maps if set(map(Path, m["roots"])) == roots]

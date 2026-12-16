@@ -42,12 +42,12 @@ def executable(name, *, exclude=()):
     return None
 
 
-def validate(root: Path, database: Path):
+def validate(root: Path, database: Path | None):
     if root == root.parent or Path.home().resolve().is_relative_to(root):
         raise Failure(
             "invalid_path", "Select a project below the filesystem or home root"
         )
-    if database.is_relative_to(root):
+    if database is not None and database.is_relative_to(root):
         raise Failure("invalid_path", "Choose a database outside the project")
     if not root.is_dir() or root.resolve() != root:
         raise Failure("invalid_path", "Project directory missing or redirected")

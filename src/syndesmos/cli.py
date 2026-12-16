@@ -11,6 +11,7 @@ from .sources import Failure
 from .store import SCHEMA_VERSION, run
 
 COMMANDS = {
+    "init": "Set up a project map and portable agent guidance in this folder",
     "register": "Name and index one or more folders, including separate Git worktrees",
     "refresh": "Refresh a map and summarize changed files",
     "workspaces": "List maps and saved Git versions, marking maps containing this directory with *",
@@ -66,7 +67,15 @@ def parse(argv):
                 choices=("hash", "off"),
                 help="Keep word hashes only (default hash). Remembered on refresh",
             )
-        if command == "register":
+        if command == "init":
+            sub.add_argument("root", type=Path, help="Explicit project directory, such as .")
+            sub.add_argument(
+                "--client", choices=("codex", "claude", "both"), default="codex",
+                help="Edit AGENTS.md (default codex), CLAUDE.md or both",
+            )
+            sub.add_argument("--preview", action="store_true", help="Show the plan without writing")
+            sub.add_argument("--remove", action="store_true", help="Remove only unchanged guidance and keep the map")
+        elif command == "register":
             sub.add_argument("workspace", metavar="NAME")
             sub.add_argument("root", type=Path)
             sub.add_argument("projects", type=Path, nargs="*", default=[])
@@ -211,7 +220,7 @@ def main():
         args.pop("format", None)
         as_json = args.pop("json", False)
         reuse = False
-        if not explicit and command not in ("demo", "skill", "workspaces"):
+        if not explicit and command not in ("demo", "skill", "workspaces", "init"):
             root = args.get("root", Path.cwd()).expanduser().resolve()
             from .workspaces import select
 
@@ -224,7 +233,11 @@ def main():
             from .watch import watch
 
             watch(db, args["interval"], as_json)
-        if command == "workspaces":
+        if command == "init":
+            from .project import initialize
+
+            result.update(initialize(db=db, **args))
+        elif command == "workspaces":
             from .workspaces import list_maps
 
             result.update(list_maps())

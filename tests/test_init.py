@@ -1,0 +1,191 @@
+"""Project guidance is opt-in. Each request runs as a separate CLI process."""
+
+import json
+import os
+import shutil
+import stat
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+
+class ProjectInit(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.home = Path(tmp.name).resolve()
+        self.root = self.home / "study folder"
+        self.root.mkdir()
+        self.agent = self.root / "AGENTS.md"
+        self.claude = self.root / "CLAUDE.md"
+        self.env = dict(os.environ, HOME=str(self.home), USERPROFILE=str(self.home))
+        self.code = self.root / "analysis.py"
+        self.code.write_bytes(b"def first(): pass\ndef second(): pass\n")
+
+    def cli(self, *args, status="ok", cwd=None):
+        proc = subprocess.run(
+            [sys.executable, "-I", "-m", "syndesmos", *args, "--json"],
+            cwd=cwd or self.root,
+            env=self.env,
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+        result = json.loads(proc.stdout)
+        self.assertEqual(result["status"], status, result)
+        self.assertEqual(proc.returncode == 0, status == "ok")
+        return result
+
+    def test_preview_repeat_and_remove(self):
+        self.agent.write_bytes(b"# Local\r\n\r\nFollow this.")
+        self.claude.write_bytes("Use café.\n".encode())
+        if os.name != "nt":
+            self.agent.chmod(0o640)
+        for git in (False, True):
+            if git:
+                subprocess.run(
+                    ["git", "init", "-q"], cwd=self.root, env=self.env, check=True
+                )
+            paths = (self.agent, self.claude)
+            before = [p.read_bytes() for p in paths]
+            args = ("init", ".", "--client", "both")
+            preview = self.cli(*args, "--preview")
+            self.assertIn("workspaces --json", preview["guidance"])
+            self.assertEqual([p.read_bytes() for p in paths], before)
+            if not git:
+                self.assertFalse((self.home / ".syndesmos").exists())
+            first = self.cli(*args)
+            after = [p.read_bytes() for p in paths]
+            for content, prefix in zip(after, before):
+                self.assertTrue(content.startswith(prefix))
+                self.assertNotIn(str(self.home).encode(), content)
+                self.assertEqual(content.count(b"workspaces --json"), 1)
+                self.assertIn(b"read-only", content)
+                self.assertIn(b"refresh", content)
+            self.assertTrue(first["changed"])
+            self.assertFalse(self.cli(*args)["changed"])
+            self.assertEqual(self.cli("status")["snapshot"], first["snapshot"])
+            self.cli(*args, "--remove", "--preview")
+            self.assertEqual([p.read_bytes() for p in paths], after)
+            self.cli(*args, "--remove")
+            self.assertEqual([p.read_bytes() for p in paths], before)
+            self.assertFalse(self.cli(*args, "--remove")["changed"])
+            self.cli("status")
+            if os.name != "nt":
+                self.assertEqual(stat.S_IMODE(self.agent.stat().st_mode), 0o640)
+        for name in (".agents", ".claude"):
+            self.assertFalse((self.home / name).exists())
+
+    def test_conflict_is_checked_before_writing_either_file(self):
+        self.cli("init", ".", "--client", "claude")
+        self.assertFalse(self.agent.exists())
+        edited = self.claude.read_bytes().replace(b"workspaces", b"something")
+        self.claude.write_bytes(edited)
+        for flags in ((), ("--remove",), ("--preview",)):
+            self.cli("init", ".", "--client", "both", *flags, status="conflict")
+            self.assertFalse(self.agent.exists())
+            self.assertEqual(self.claude.read_bytes(), edited)
+
+    def test_remove_preserves_surrounding_edits(self):
+        self.cli("init", ".")
+        self.assertFalse(self.claude.exists())
+        self.cli("init", ".", "--remove")
+        self.assertFalse(self.agent.exists())
+        self.agent.write_bytes(b"")
+        self.cli("init", ".")
+        self.cli("init", ".", "--remove")
+        self.assertEqual(self.agent.read_bytes(), b"")
+        self.agent.write_bytes(b"text")
+        self.cli("init", ".")
+        self.agent.write_bytes(b"more " + self.agent.read_bytes() + b"footer\n")
+        self.cli("init", ".", "--remove")
+        self.assertEqual(self.agent.read_bytes(), b"more textfooter\n")
+
+    def test_select_group_and_reject_other_projects(self):
+        peer = self.home / "peer"
+        peer.mkdir()
+        self.cli("register", "single", ".")
+        group = self.cli("register", "group", ".", peer)
+        self.cli("init", ".", status="ambiguous_workspace")
+        self.assertFalse(self.agent.exists())
+        self.cli("init", peer, "--workspace", "single", status="root_mismatch")
+        self.assertFalse((peer / "AGENTS.md").exists())
+        (peer / "more.py").write_bytes(b"def extra(): pass\n")
+        result = self.cli("init", ".", "--workspace", "group")
+        self.assertEqual(len(result["projects"]), 2)
+        self.assertNotEqual(result["snapshot"], group["snapshot"])
+        self.assertEqual(
+            self.cli("status", "--workspace", "group")["snapshot"], result["snapshot"]
+        )
+        self.assertFalse((peer / "AGENTS.md").exists())
+        self.cli("init", ".", "--remove")
+        self.assertFalse(self.agent.exists())
+
+    def test_new_sessions_and_interrupted_handoff(self):
+        self.cli("init", ".")
+        consumer = self.root / "user.py"
+        for change, name, expected in (
+            ("add", "first", ["use"]),
+            ("retarget", "first", []),
+            ("rename", "second", ["use"]),
+            ("delete", "second", []),
+        ):
+            if change == "add":
+                consumer.write_bytes(b"from analysis import first\ndef use(): first()\n")
+            elif change == "retarget":
+                consumer.write_bytes(b"from analysis import second\ndef use(): second()\n")
+            elif change == "rename":
+                consumer = consumer.rename(self.root / "renamed.py")
+            else:
+                consumer.unlink()
+            # The editing session ended without refreshing. Read-only requests
+            # must leave the stale map alone.
+            stale = self.cli("callers", name, status="stale")
+            self.assertNotIn("callers", stale)
+            self.assertEqual(
+                self.cli("status", status="stale")["digest"], stale["digest"]
+            )
+            self.cli("refresh")
+            answer = self.cli("callers", name)
+            self.assertEqual([item["caller"] for item in answer["callers"]], expected)
+            db = self.home / (change + ".sqlite")
+            self.cli("index", ".", "--db", db)
+            for target in ("first", "second"):
+                self.assertEqual(
+                    self.cli("callers", target), self.cli("callers", target, "--db", db)
+                )
+        clone = self.home / "another"
+        shutil.copytree(self.root, clone)
+        self.cli("status", cwd=clone, status="missing")
+        self.assertFalse(self.cli("init", ".", cwd=clone)["changed"])
+        self.cli("callers", "first", cwd=clone)
+
+    def test_failure_preserves_instructions(self):
+        self.agent.write_bytes(b"My rules")
+        self.code.write_bytes(b"def broken(")
+        self.cli("init", ".", "--client", "both", status="parse_error")
+        self.assertEqual(self.agent.read_bytes(), b"My rules")
+        self.assertFalse(self.claude.exists())
+        self.code.write_bytes(b"def fine(): pass")
+        self.cli("init", ".")
+        self.cli("callers", "fine")
+
+    def test_redirects_and_private_paths(self):
+        self.cli("init", self.home, status="invalid_path")
+        self.cli("init", ".", "--db", "inside.sqlite", status="invalid_path")
+        outside = self.home / "rules.md"
+        outside.write_bytes(b"untouched")
+        try:
+            self.agent.hardlink_to(outside)
+        except OSError:
+            self.skipTest("Hard links unavailable")
+        self.cli("init", ".", status="invalid_path")
+        self.agent.unlink()
+        try:
+            self.agent.symlink_to(outside)
+        except OSError:
+            self.skipTest("Symbolic links unavailable")
+        self.cli("init", ".", status="invalid_path")
+        self.assertEqual(outside.read_bytes(), b"untouched")

@@ -5,8 +5,9 @@ import os
 import re
 import sqlite3
 from contextlib import closing
-from dataclasses import astuple
+from dataclasses import astuple, asdict
 from pathlib import Path
+from functools import partial
 
 from . import adapters, search
 from .model import identity, resolve
@@ -99,20 +100,54 @@ def refresh(db, roots, previous=None, documentation=None):
     ):
         verify_inputs(db, roots, digest, config)
         return
-    db.execute("DROP TABLE IF EXISTS details")
     db.execute(
-        "CREATE TABLE details (id TEXT PRIMARY KEY, qualified_name TEXT, end_line INTEGER, metadata TEXT)"
+        "CREATE TABLE IF NOT EXISTS details (id TEXT PRIMARY KEY, qualified_name TEXT, end_line INTEGER, metadata TEXT)"
     )
+    db.execute("DELETE FROM details")
     for table in TABLES:
         db.execute(f"DELETE FROM {table}")
     db.executemany("INSERT INTO files VALUES (?, ?, ?)", hashes)
     workspace = identity(sorted(files))
     snapshot = identity(workspace, digest, config, DB_VERSION)
 
-    def extract(path, data):
-        return adapters.python_analyzer.analyze(path, data, documentation)
+    # Persist extraction only. Even an unchanged caller can gain or lose a target.
+    db.execute("""CREATE TABLE IF NOT EXISTS python_facts (
+        member TEXT, file TEXT, fingerprint TEXT, payload TEXT, PRIMARY KEY(member,file))""")
+    keys = {
+        (pid, path): identity(digest, config["python"], documentation)
+        for pid, path, digest in hashes
+        if path.endswith(".py")
+    }
+    prior_keys = {
+        (pid, path): key
+        for pid, path, key in db.execute(
+            "SELECT member,file,fingerprint FROM python_facts"
+        )
+    }
+    db.executemany(
+        "DELETE FROM python_facts WHERE member=? AND file=?",
+        prior_keys.keys() - keys.keys(),
+    )
 
-    graph = {pid: adapters.analyze(data, extract) for pid, data in files.items()}
+    def extract(member, path, data):
+        key = keys[member, path]
+        if prior_keys.get((member, path)) == key:
+            raw = db.execute(
+                "SELECT payload FROM python_facts WHERE member=? AND file=?",
+                (member, path),
+            ).fetchone()[0]
+            return adapters.python_analyzer.Facts(**json.loads(raw))
+        facts = adapters.python_analyzer.analyze(path, data, documentation)
+        db.execute(
+            "INSERT OR REPLACE INTO python_facts VALUES (?,?,?,?)",
+            (member, path, key, json.dumps(asdict(facts), separators=(",", ":"))),
+        )
+        return facts
+
+    graph = {
+        pid: adapters.analyze(data, partial(extract, pid))
+        for pid, data in files.items()
+    }
     ids = {}
     for root in roots:
         pid = member_id(root)

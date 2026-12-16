@@ -131,3 +131,50 @@ class Suite:
             if lang not in index["missing"]:
                 self.assertIn(lang, [item["language"] for item in matches])
         self.assertTrue(all(item["doc_line"] == 1 for item in matches))
+
+    def test_incremental_matches_rebuild(self):
+        from unittest.mock import patch
+        from syndesmos import python_analyzer
+        import os
+        import sqlite3
+        from contextlib import closing
+
+        path = self.root / "pkg/model.py"
+        store.run(self.db, self.root)
+
+        def check(parses):
+            with patch.object(
+                python_analyzer, "analyze", wraps=python_analyzer.analyze
+            ) as parse:
+                store.run(self.db, reconcile=True)
+                self.assertEqual(parse.call_count, parses)
+            clean = self.db.with_name("clean")
+            clean.unlink(missing_ok=True)
+            store.run(clean, self.root)
+            for command in ("context", "callers", "callees", "impact", "search"):
+                self.assertEqual(
+                    query(self.db, command, name="resolve"),
+                    query(clean, command, name="resolve"),
+                )
+            with (
+                closing(sqlite3.connect(self.db)) as a,
+                closing(sqlite3.connect(clean)) as b,
+            ):
+                for table in (*store.TABLES, "details"):
+                    sql = f"SELECT * FROM {table} ORDER BY rowid"
+                    self.assertEqual(list(a.execute(sql)), list(b.execute(sql)))
+
+        check(0)
+        previous = path.stat()
+        path.write_bytes(b"def resolve(): ... ")
+        os.utime(path, ns=(previous.st_atime_ns, previous.st_mtime_ns))
+        self.assertEqual(query(self.db, "context")["status"], "stale")
+        check(1)
+        extra = self.put("pkg/model/__init__.py", "def resolve(): pass")
+        check(1)
+        extra.unlink()
+        check(0)
+        path.rename(path.with_name("renamed.py"))
+        check(1)
+        self.put("pkg/model.py", "def resolve(): pass")
+        check(1)

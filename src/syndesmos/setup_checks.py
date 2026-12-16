@@ -25,7 +25,6 @@ def demo():
 
 
 def doctor(database, *, explicit):
-
     try:
         r = r_analyzer.version()
     except OSError:
@@ -36,7 +35,7 @@ def doctor(database, *, explicit):
         "r": r or "Install R with Rscript on PATH",
         "stata": registry
         if registry == "0.6.0"
-        else 'Install or repair the Stata extra. Run python -m pip check and from the checkout python -m pip install ".[stata]"',
+        else 'Install Stata support from the trusted source with python -I scripts/setup_agent.py install --stata or use python -m pip install ".[stata]" in a standalone environment',
         "lineage": tracer
         if registry == "0.6.0" and tracer == "1.1.0"
         else "Install the Stata extra for registry 0.6.0 and do2screen-py 1.1.0",

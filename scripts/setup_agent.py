@@ -14,10 +14,10 @@ ROOT = Path(__file__).resolve().parents[1]
 MARKER = "syndesmos-agent-v1"
 
 
-def invoke(command, hint, timeout=120, cwd=ROOT):
+def invoke(command, hint, timeout=120, cwd=ROOT, env=None):
     try:
         proc = subprocess.run(
-            command, capture_output=True, cwd=cwd, timeout=timeout, check=True
+            command, capture_output=True, cwd=cwd, timeout=timeout, check=True, env=env
         )
     except (OSError, subprocess.SubprocessError) as exc:
         raise ValueError(hint) from exc
@@ -164,9 +164,7 @@ def setup(args):
         raise ValueError(
             f"Restore the missing installation record {receipt} before continuing"
         )
-    tools = {
-        name: shutil.which(name) for name in ("git", "Rscript", "codex", "claude")
-    }
+    tools = {name: shutil.which(name) for name in ("git", "Rscript", "codex", "claude")}
     healthy = isolated(python, env)
     version = runtime_version(python, command) if healthy else None
     if extra.exists() and (not extra.is_file() or extra.read_bytes() != b"stata"):
@@ -203,7 +201,7 @@ def setup(args):
     if args.action == "uninstall":
         if app.exists() and set(app.iterdir()) - {marker, receipt, env, extra}:
             raise ValueError(f"Review extra files in {app} before removal")
-        if receipt.exists() and receipt.read_bytes() != b"{}":
+        if records:
             if not healthy:
                 raise ValueError("Run repair first to restore client management")
             integrations(python, args)
@@ -216,7 +214,9 @@ def setup(args):
                 raise ValueError(f"Review extra files left in {app}")
             marker.unlink()
             app.rmdir()
-        report.update(installed=False, retained=str(base / "workspaces"))
+        report.update(
+            installed=False, version=None, managed_clients=[], retained=str(base)
+        )
         return report
     stata = args.stata or extra.exists()
     if args.wheel:
@@ -273,7 +273,11 @@ def setup(args):
     hint = "Verification failed. Try repair from a trusted checkout"
     with tempfile.TemporaryDirectory() as tmp:
         demo = json.loads(invoke([*cli, "demo", "--json"], hint, cwd=tmp))
-        doctor = json.loads(invoke([*cli, "doctor", "--json"], hint, cwd=tmp))
+        # Verify tools independently of any damaged or locked user maps.
+        check_env = dict(os.environ, HOME=tmp, USERPROFILE=tmp)
+        doctor = json.loads(
+            invoke([*cli, "doctor", "--json"], hint, cwd=tmp, env=check_env)
+        )
     version = runtime_version(python, command)
     if not version or [row["caller"] for row in demo.get("callers", [])] != [
         "report",
@@ -304,9 +308,7 @@ def setup(args):
             )
         )
         report.update(workspace=args.workspace, counts=data["counts"])
-    if args.client or (
-        args.action in ("upgrade", "repair") and receipt.read_bytes() != b"{}"
-    ):
+    if args.client or (args.action in ("upgrade", "repair") and records):
         report["clients"] = integrations(python, args)
         report["next"] = "Restart the client to load the skill."
     return report
@@ -331,7 +333,10 @@ def display(report):
             print(" ", name, "-", path or "not found")
         print("Managed clients", ", ".join(report["managed_clients"]) or "none")
         if report["legacy_connections"]:
-            print("Disconnect before upgrading. See docs/MIGRATION.md", report["legacy_connections"])
+            print(
+                "Disconnect before upgrading. See docs/MIGRATION.md",
+                report["legacy_connections"],
+            )
         if not report["installed"]:
             print(f"Ready to install. Run {launcher} -I scripts/setup_agent.py install")
             return
@@ -355,8 +360,20 @@ def display(report):
         print(report["next"])
 
 
+class Parser(argparse.ArgumentParser):
+    def error(self, message):
+        if "--json" in sys.argv:
+            print(
+                json.dumps(
+                    dict(status="usage", error="Check setup arguments with --help")
+                )
+            )
+            self.exit(2)
+        super().error(message)
+
+
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = Parser(description=__doc__, allow_abbrev=False)
     parser.add_argument(
         "action", choices=("check", "install", "upgrade", "repair", "uninstall")
     )
@@ -402,7 +419,7 @@ def main():
         if args.workspace and not (args.project or args.sample):
             raise ValueError("Choose --sample or --project for this workspace")
         result = setup(args)
-    except (OSError, ValueError, RuntimeError) as exc:
+    except (OSError, ValueError, RuntimeError, IndexError) as exc:
         result = dict(status="error", error=str(exc))
     if args.json:
         print(json.dumps(result))

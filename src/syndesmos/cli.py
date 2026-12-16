@@ -54,6 +54,7 @@ def parse(argv):
             help=description,
             description=description,
             argument_default=argparse.SUPPRESS,
+            allow_abbrev=False,
         )
         if command == "register":
             sub.add_argument("workspace", metavar="NAME")
@@ -159,6 +160,8 @@ def main():
             root = args.get("root", Path.cwd()).expanduser().resolve()
             from .workspaces import select
 
+            if command == "index" and not root.is_dir():
+                raise Failure("invalid_path", "Choose an existing project directory")
             db, workspace, reuse = select(root, args.get("projects", ()))
             if command == "index" and reuse:
                 args.clear()
@@ -263,9 +266,7 @@ def main():
             print("Continue with --offset", result["next_offset"])
         if result.get("truncated"):
             print(result["more_context"])
-        if result["counts"]["unresolved"] or any(
-            p["missing"] for p in result["projects"]
-        ):
+        if result["counts"]["unresolved"] or result["missing"]:
             print(f"Coverage is incomplete. Check {status_hint} for diagnostics.")
         if command == "demo":
             print("Demo complete. Run syndesmos index . inside your own project.")
@@ -327,9 +328,7 @@ def main():
             print("No mapped names on this page.")
         if "next_offset" in result:
             print("Continue with --offset", result["next_offset"])
-        if result["counts"]["unresolved"] or any(
-            p["missing"] for p in result["projects"]
-        ):
+        if result["counts"]["unresolved"] or result["missing"]:
             print(f"Coverage is incomplete. Check {status_hint} for diagnostics.")
     elif result["status"] == "unknown":
         if command in ("events", "explain"):
@@ -343,7 +342,14 @@ def main():
             f"unknown - Check the name with syndesmos symbols and coverage with {status_hint}."
         )
     elif result["status"] == "unavailable":
-        print("unavailable - Run syndesmos doctor and check the optional analyzers.")
+        if command == "trace":
+            print(
+                "unavailable - Check manifest.json for file order and run syndesmos doctor."
+            )
+        else:
+            print(
+                "unavailable - Run syndesmos doctor and check the optional analyzers."
+            )
     elif result["status"] in ("stale", "missing") and workspace:
         print(result["status"])
         for item in result["diagnostics"][:5]:

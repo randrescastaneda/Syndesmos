@@ -414,6 +414,7 @@ def run(
             "snapshot": snapshot["id"],
             "workspace": snapshot["workspace"],
             "analyzers": json.loads(snapshot["analyzer"]),
+            "missing": sorted(set().union(*members.values())),
             "projects": [
                 dict(id=pid, label=Path(path).name, missing=members[pid])
                 for pid, path in db.execute("SELECT id, root FROM members ORDER BY id")
@@ -488,6 +489,16 @@ def trace_variable(db, name, members, project_id):
         project_id,
     )
     if not candidates:
+        unordered = db.execute(
+            """SELECT member FROM files WHERE (? IS NULL OR member=?)
+               GROUP BY member HAVING max(lower(file) LIKE '%.do') AND NOT max(file='manifest.json')""",
+            (project_id, project_id),
+        ).fetchone()
+        if unordered:
+            raise Failure(
+                "unavailable",
+                "Declare Stata file order in a root manifest.json before tracing",
+            )
         unavailable = any(
             "lineage" in v
             for k, v in members.items()

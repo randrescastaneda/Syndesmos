@@ -72,6 +72,7 @@ if __name__ == "__main__":
         ValueError,
         OSError,
         KeyError,
+        IndexError,
         TypeError,
         RecursionError,
     ) as exc:

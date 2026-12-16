@@ -76,6 +76,14 @@ def forget(client):
         if target not in records:
             continue
         record = records[target]
+        if (
+            not isinstance(record, dict)
+            or not record.get("locations")
+            or record.get("maps")
+        ):
+            raise Failure(
+                "conflict", "Review the managed installation record before removal"
+            )
         if record["locations"][0] == str(skill_path(target)):
             del records[target]
     return [(receipt, before, json.dumps(records, sort_keys=True).encode())]
@@ -83,7 +91,7 @@ def forget(client):
 
 def skill(client, action):
     content = SKILL.read_bytes()
-    changes, messages = [], []
+    changes, messages, skills = [], [], {}
     for target in clients(client):
         path = skill_path(target)
         before = original(path)
@@ -102,7 +110,8 @@ def skill(client, action):
                 )
             changes.append((path, before, content if action == "install" else None))
             state = "installed" if action == "install" else "absent"
+        skills[target] = dict(state=state, path=str(path))
         messages.append(f"{target} skill {state} at {path}")
     if action == "remove":
         changes.extend(forget(client))
-    return dict(status="ok", messages=messages, changed=apply(changes))
+    return dict(status="ok", messages=messages, skills=skills, changed=apply(changes))

@@ -159,7 +159,11 @@ class Setup(unittest.TestCase):
         self.assertFalse(self.setup_cli("check")["installed"])
         cfg.unlink()
         self.assertFalse(self.setup_cli("check")["installed"])
+        unrelated = db.with_name("map-unrelated.sqlite")
+        unrelated.write_bytes(b"damaged map")
         self.setup_cli("repair", *options)
+        self.assertEqual(unrelated.read_bytes(), b"damaged map")
+        unrelated.unlink()
         self.assertEqual(skill.read_bytes(), content)
         package = next(
             (state / "agent/venv").glob("**/site-packages/syndesmos/__main__.py")
@@ -185,8 +189,15 @@ class Setup(unittest.TestCase):
         receipt = app / "clients.json"
         original = b'{"codex":{"maps":["study"]}}'
         receipt.write_bytes(original)
-        self.assertEqual(self.setup_cli("check")["legacy_connections"], {"codex": ["study"]})
+        self.assertEqual(
+            self.setup_cli("check")["legacy_connections"], {"codex": ["study"]}
+        )
         for action in ("upgrade", "repair", "install", "uninstall"):
             self.assertIn("disconnect", self.setup_cli(action, ok=False)["error"])
             self.assertEqual(receipt.read_bytes(), original)
             self.assertFalse((app / "venv").exists())
+
+    def test_usage_error_is_machine_readable(self):
+        result = self.setup_cli("install", "--client", "unknown", ok=False)
+        self.assertEqual(result["status"], "usage")
+        self.assertFalse((self.home / ".syndesmos").exists())

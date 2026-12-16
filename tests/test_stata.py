@@ -134,7 +134,7 @@ class BrokenDependencies(unittest.TestCase):
         ):
             db = Path(tmp) / "db"
             info = setup_checks.doctor(db, explicit=False)
-            self.assertIn("Install", info["optional"]["stata"])
+            self.assertIn("setup_agent.py install --stata", info["optional"]["stata"])
             tools = adapters.versions(["file.do", "manifest.json"])
             self.assertIsNone(tools["stata"]["registry"])
             self.assertIsNone(tools["lineage"])

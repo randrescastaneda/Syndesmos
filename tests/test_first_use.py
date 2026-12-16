@@ -206,3 +206,29 @@ class FirstUse(unittest.TestCase):
             json.loads(self.cli("refresh", "--json"))["changes"]["files"], []
         )
         self.assertNotIn("helper", self.cli("symbols"))
+
+    def test_missing_child_cannot_refresh_parent(self):
+        self.cli("register", "parent", ".")
+        self.assertEqual(
+            json.loads(self.cli("index", "missing", "--json", success=False))["status"],
+            "invalid_path",
+        )
+
+    def test_stata_requires_declared_order(self):
+        (self.root / "make.do").write_bytes(b"gen amount = wage")
+        self.cli("index", ".")
+        result = json.loads(self.cli("trace", "amount", "--json", success=False))
+        self.assertEqual(result["status"], "unavailable")
+        self.assertIn("manifest.json", str(result["diagnostics"]))
+
+    def test_symbols_page_keeps_missing_coverage(self):
+        peer = self.home / "peer"
+        peer.mkdir()
+        (peer / "tool.R").write_bytes(b"example <- function() 1")
+        from unittest.mock import patch
+
+        with patch.dict(os.environ, PATH=""):
+            self.cli("register", "group", ".", peer)
+            result = json.loads(self.cli("symbols", "--limit", "1", "--json"))
+            self.assertIn("r", result["missing"])
+            self.assertIn("incomplete", self.cli("symbols", "--limit", "1"))

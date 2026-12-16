@@ -11,6 +11,12 @@ from .sources import Failure
 from .stata_analyzer import statements, unprefix
 
 
+PROGRAM_GAP = "program definition excluded from ordered lineage"
+STATEMENT_GAP = "statement excluded from ordered lineage"
+PARTIAL_GAP = "partial do2screen coverage"
+GAPS = (PROGRAM_GAP, STATEMENT_GAP, PARTIAL_GAP)
+
+
 def tracer_version():
     try:
         installed = version("do2screen-py")
@@ -67,7 +73,7 @@ def project(files, result, tmp):
             command = registry.canonical_command(token) if registry.is_command(token) else None
             if command == "program" and len(words) > 1 and words[1] not in ("drop", "list", "dir"):
                 in_program = True
-                result.warn(file, number, "program definition excluded from ordered lineage")
+                result.warn(file, number, PROGRAM_GAP)
             if in_program:
                 if command == "end":
                     in_program = False
@@ -85,7 +91,7 @@ def project(files, result, tmp):
             ):
                 lines[-1] = line
             else:
-                result.warn(file, number, "statement excluded from ordered lineage")
+                result.warn(file, number, STATEMENT_GAP)
         path.write_text("\n".join(lines) + "\n", encoding="utf8")
     return paths
 
@@ -122,7 +128,7 @@ def collect(files, result):
                 "parse_error", "Cannot trace ordered Stata files", file="manifest.json"
             ) from exc
         if inventory.unresolved_blocks or inventory.project_diagnostics:
-            result.warn("manifest.json", None, "partial do2screen coverage")
+            result.warn("manifest.json", None, PARTIAL_GAP)
         versions = {}
         names = {path.name: name for name, path in paths.items()}
         for ordinal, site in enumerate(ordered_sites, 1):

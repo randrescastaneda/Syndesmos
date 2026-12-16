@@ -43,6 +43,7 @@ class Analysis:
     diagnostics: list[dict] = field(default_factory=list)
     packages: dict[str, set[str]] = field(default_factory=dict)
     imports: set[str] = field(default_factory=set)
+    r_base_names: set[str] = field(default_factory=set)
     metadata: dict = field(default_factory=dict)
     ends: dict = field(default_factory=dict)
     missing: set[str] = field(default_factory=set)
@@ -95,4 +96,11 @@ def resolve(graph):
                 candidates = [d for d in candidates if d.ordinal == ref.version]
             if not reason and len(candidates) != 1:
                 reason = "ambiguous target" if candidates else "unresolved target"
+            # A familiar R name is only a hint after normal lookup fails.
+            if ref.owner.language == "r" and ref.target in facts.r_base_names and (
+                reason == "unresolved import"
+                or (reason == "unresolved target" and not ref.package and ref.scope == "project")
+                or (reason == "external package" and ref.package == "base")
+            ):
+                reason = "base R name"
             yield member, ref, None if reason else (destination, candidates[0]), reason

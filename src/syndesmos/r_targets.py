@@ -98,7 +98,7 @@ def drivers(files, expressions):
         return set()
     selected = {"_targets.R"}
     lines = files["_targets.R"].decode("utf8", "replace").splitlines()
-    for file, tokens in expressions:
+    for file, tokens, _ in expressions:
         if (
             file != "_targets.R"
             or len(tokens) != 4

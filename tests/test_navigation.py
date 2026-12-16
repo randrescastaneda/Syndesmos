@@ -94,6 +94,96 @@ class Navigation(unittest.TestCase):
                 callers(), original if target == "trace" else {"direct": "trace"}
             )
 
+    def test_package_attribute_competes_with_submodule(self):
+        self.put("api/trace.py", "def trace(): pass")
+        self.put(
+            "use.py",
+            """import api.trace
+def dotted(): api.trace.trace()
+def local():
+    import api.trace
+    api.trace.trace()
+def via_package():
+    from api import trace
+    trace.trace()
+def direct():
+    from api.trace import trace
+    trace()
+""",
+        )
+        for init in (
+            "from .trace import trace",
+            "from .other import *",
+            "def __getattr__(key): pass",
+        ):
+            self.put("api/__init__.py", init)
+            store.run(self.db, self.root)
+            self.assertEqual(
+                [
+                    r["caller"]
+                    for r in query(self.db, "callers", name="trace")["callers"]
+                ],
+                ["direct"],
+            )
+            for caller in ("dotted", "local", "via_package"):
+                self.assertIn(
+                    "ambiguous",
+                    query(self.db, "callees", name=caller)["callees"][0]["reason"],
+                )
+
+    def test_local_import_overrides_module_reassignment(self):
+        self.put(
+            "user.py",
+            """run = None
+run = other
+def valid():
+    from pkg.model import resolve as run
+    run()
+def invalid():
+    import pkg.model as model
+    model.resolve = other
+    model.resolve()
+""",
+        )
+        store.run(self.db, self.root)
+        self.assertEqual(
+            sorted(
+                r["caller"]
+                for r in query(self.db, "callers", name="resolve")["callers"]
+            ),
+            ["refresh", "valid"],
+        )
+
+    def test_nested_alias_leads(self):
+        self.put(
+            "other.py",
+            """from pkg.model import resolve as run
+import pkg.model as model
+def outer():
+    @run()
+    def inner(arg=run()):
+        run()
+        model.resolve()
+""",
+        )
+        store.run(self.db, self.root)
+        leads = query(self.db, "context", name="resolve")["uncertain_callers"]
+        self.assertEqual(
+            [(r["line"], r["caller"], r["target"]) for r in leads],
+            [
+                (6, "outer.<locals>.inner", "run"),
+                (7, "outer.<locals>.inner", "model.resolve"),
+            ],
+        )
+        self.assertEqual(
+            [r["caller"] for r in query(self.db, "callers", name="resolve")["callers"]],
+            ["refresh"],
+        )
+        gaps = store.run(self.db, direction="status")["diagnostics"]
+        self.assertTrue(
+            {4, 5}.issubset({r["line"] for r in gaps if "header" in r["reason"]})
+        )
+
     def test_reexport_uncertainty(self):
         self.put("src/api/impl.py", "def trace(): pass")
         self.put("src/api/bridge.py", "from api import trace")

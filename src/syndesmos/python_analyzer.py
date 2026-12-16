@@ -10,7 +10,7 @@ from .model import Definition, Reference
 from .sources import Failure
 from .search import summary
 
-VERSION = "python-ast/11"
+VERSION = "python-ast/12"
 FUNCTIONS = (ast.FunctionDef, ast.AsyncFunctionDef)
 
 
@@ -204,6 +204,13 @@ class Body(ast.NodeVisitor):
                 metadata(node, self.documentation),
             )
         )
+        for header in [*node.decorator_list, node.args, node.returns]:
+            if header:
+                for call in ast.walk(header):
+                    if isinstance(call, ast.Call):
+                        self.facts.unresolved.append(
+                            (self.caller, call.lineno, "nested function header")
+                        )
         nested = Body(self.facts, name, node, None, self.documentation)
         for statement in node.body:
             nested.visit(statement)
@@ -220,6 +227,7 @@ class Body(ast.NodeVisitor):
 
     def visit_Call(self, node):
         target = dotted(node.func) or "<dynamic>"
+        spelling = target
         local = None
         reason = "dynamic dispatch"
         if target != "<dynamic>":
@@ -244,7 +252,7 @@ class Body(ast.NodeVisitor):
                 else:
                     reason = ""
         self.facts.calls.append(
-            (self.caller, self.start, target, node.lineno, reason, local)
+            (self.caller, self.start, target, node.lineno, reason, local, spelling)
         )
         self.generic_visit(node)
 
@@ -383,11 +391,20 @@ def imported_target(file, target, binding, modules, parsed):
     choices = []
     for i in range(max(0 if level else 1, minimum, len(pieces) - 2), len(pieces)):
         prefix = ".".join(pieces[:i])
-        if permitted is not None and prefix not in permitted:
-            continue
         for candidate in sorted(modules.get(prefix, ())):
-            # An initializer competes with a submodule only if it binds the name.
-            if len(pieces) - i == 1 or pieces[i] in parsed[candidate].bound:
+            parent = parsed[candidate]
+            # A package attribute can hide a submodule even if the import
+            # names the submodule explicitly, as in import pkg.trace.
+            dynamic = "*" in parent.unsafe or "__getattr__" in parent.bound
+            if permitted is not None and prefix not in permitted:
+                # Loading a submodule sets the package attribute. An
+                # initializer that itself imports it can then overwrite it.
+                if (dynamic or pieces[i] in parent.imports) and any(
+                    m.startswith(prefix + ".") for m in permitted
+                ):
+                    return file, target, "ambiguous module"
+                continue
+            if len(pieces) - i == 1 or dynamic or pieces[i] in parent.bound:
                 choices.append((candidate, ".".join(pieces[i:])))
     if len(choices) != 1:
         return (
@@ -405,7 +422,9 @@ def destination(file, target, modules, parsed, local):
         facts = parsed[file]
         root = target.partition(".")[0]
         if any(
-            k == "*" or target == k or target.startswith(k + ".") for k in facts.unsafe
+            (local is None or "." in k)
+            and (k == "*" or target == k or target.startswith(k + "."))
+            for k in facts.unsafe
         ):
             return file, target, "ambiguous definition" if seen else "ambiguous binding"
         if local is not None:
@@ -446,12 +465,20 @@ def collect(files, result, extract_file=None):
 
     by_name = {(d.file, d.name): d.kind for d in definitions.values()}
     for file, facts in parsed.items():
-        for caller, start, spelling, line, reason, local in facts.calls:
+        for caller, start, lookup, line, reason, local, spelling in facts.calls:
             owner = definitions[file, caller, start]
-            target_file, target = file, spelling
-            if not reason:
+            target_file, target = file, lookup
+            # A possible imported name helps find a nested call, but never
+            # establishes a link through an unexamined enclosing scope.
+            if reason == "nested function binding":
+                possible_file, possible_name, gap = destination(
+                    file, lookup, modules, parsed, None
+                )
+                if not gap and (possible_file, possible_name) in by_name:
+                    target = possible_name
+            elif not reason:
                 target_file, target, reason = destination(
-                    file, spelling, modules, parsed, local
+                    file, lookup, modules, parsed, local
                 )
             kind = by_name.get((target_file, target))
             if not reason and not kind:
@@ -463,7 +490,9 @@ def collect(files, result, extract_file=None):
             result.references.append(
                 Reference(
                     owner,
-                    target if not reason else spelling,
+                    target
+                    if not reason or reason == "nested function binding"
+                    else spelling,
                     line,
                     target_kind=kind or "function",
                     reason=reason,

@@ -21,6 +21,13 @@ class Audit(unittest.TestCase):
             {"pip": 53, "reverse": 3, "stata": 10, "python": 27},
         )
         all_found = [{**site._asdict(), "status": "resolved"} for site in sites]
+        nested = next(
+            r for r in all_found if r["file"] == "tests/test_derivation_evidence.py"
+        )
+        nested["actual"] = (None, None, None, None, "", "inspect_example")
+        with self.assertRaisesRegex(ValueError, "owner"):
+            audit.require_progress(all_found)
+        nested["actual"] = (*nested["actual"][:-1], "inspect_example.<locals>.inspect")
         audit.require_progress(all_found)
         stata = next(r for r in all_found if r["group"] == "stata")
         stata["status"] = "missing"
@@ -28,9 +35,6 @@ class Audit(unittest.TestCase):
             audit.require_progress(all_found)
         stata["status"] = "resolved"
         imported = next(r for r in all_found if r["file"] == "tests/test_trace.py")
-        nested = next(
-            r for r in all_found if r["file"] == "tests/test_derivation_evidence.py"
-        )
         nested["status"] = "uncertain"
         audit.require_progress(all_found)
         for row, state in ((imported, "uncertain"), (nested, "missing")):

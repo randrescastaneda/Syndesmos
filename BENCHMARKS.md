@@ -399,7 +399,10 @@ links matched. The project supplies no order manifest, so no variable
 sequence was replayed.
 
 In [the ordered example](examples/stata/manifest.json), the build checked
-five program files and staged four do-files for one replay. An unchanged
+five program files and staged four do-files for one replay. The
+`lineage_replays` count measures project-level rebuilds. For this example
+one rebuild uses three calls to do2screen, one to inventory the variables
+and one each to trace `welfare` and `real_welfare`. An unchanged
 refresh did neither. A one-file program edit checked one program file.
 Changing the order checked zero program files. Each change replayed the
 ordered analysis once across the four staged do-files. The map used 90112

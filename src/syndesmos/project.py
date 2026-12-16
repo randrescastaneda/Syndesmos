@@ -1,5 +1,7 @@
 """Explicit project setup. Only the marked instruction block is portable."""
 
+from pathlib import Path
+
 from . import store, workspaces
 from .integrations import apply, clients, original
 from .sources import Failure, validate
@@ -35,6 +37,10 @@ def plan_file(path, remove):
         raise Failure("invalid_path", f"Refusing linked instructions in {path.name}")
     before = original(path)
     data = before or b""
+    try:
+        data.decode("utf8")
+    except UnicodeDecodeError:
+        raise Failure("conflict", f"Expected UTF-8 text in {path.name}") from None
     if b"\0" in data:
         raise Failure("conflict", f"Expected text in {path.name}")
     if MARKER in data.lower():
@@ -42,11 +48,29 @@ def plan_file(path, remove):
             for newline in (b"\n", b"\r\n"):
                 section = block(kind, newline)
                 if section in data and data.lower().count(MARKER) == 2:
-                    remaining = data.replace(section, b"", 1)
+                    left, _, right = data.partition(section)
+                    # Keep user paragraphs on separate lines when text was
+                    # added below an originally unterminated file.
+                    if (
+                        left
+                        and right
+                        and not left.endswith(b"\n")
+                        and not right.startswith((b"\r", b"\n"))
+                    ):
+                        left += newline
+                    remaining = left + right
                     after = None if not remaining and kind == "new" else remaining
                     return path, before, after if remove else before
         raise Failure(
             "conflict", f"Review edited or duplicate Syndesmos guidance in {path.name}"
+        )
+    if GUIDANCE.splitlines()[0].encode() in data or (
+        not remove
+        and b"trusted installed Syndesmos executable" in data
+        and b"workspaces --json" in data
+    ):
+        raise Failure(
+            "conflict", f"Review existing Syndesmos instructions in {path.name}"
         )
     if remove:
         return path, before, before
@@ -60,6 +84,7 @@ def initialize(root, client, db=None, *, preview=False, remove=False):
     validate(root, None)
     changes = [plan_file(root / FILES[target], remove) for target in clients(client)]
     action = "keep"
+    peers = []
     if not remove:
         if db is None:
             db, _, _ = workspaces.select(root, readonly=preview)
@@ -70,10 +95,12 @@ def initialize(root, client, db=None, *, preview=False, remove=False):
         action = "index"
         if db.exists() and db.stat().st_size:
             ids, _ = workspaces.membership(db, readonly=preview)
-            if str(root) not in ids:
+            peers = [Path(path) for path in ids]
+            if root not in peers:
                 raise Failure(
                     "root_mismatch", "Choose an exact project root from workspaces"
                 )
+            peers.remove(root)
             action = "refresh"
 
     instructions = {
@@ -103,13 +130,9 @@ def initialize(root, client, db=None, *, preview=False, remove=False):
                 undo.append((path, after, before))
         if not remove:
             # Include the new guidance in the saved Git change flag.
-            result.update(
-                store.run(
-                    db,
-                    root if action == "index" else None,
-                    reconcile=action == "refresh",
-                )
-            )
+            result.update(store.run(db, root, projects=peers))
+            if result["missing"]:
+                messages.append("Check missing coverage with syndesmos status --json")
     except (Exception, KeyboardInterrupt):
         apply(reversed(undo), preserve_mode=True)
         raise

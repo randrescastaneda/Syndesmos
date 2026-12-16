@@ -25,6 +25,7 @@
 | SYN-034 · Stata file reuse and ordered variables | [File selection and recovery](tests/test_native_reuse.py), [repeated includes](tests/test_stata.py), [replay counts](BENCHMARKS.md#stata-file-reuse) |
 | SYN-035 · Refresh costs | [Measurements and decision](BENCHMARKS.md#remaining-refresh-costs), [work counts](tests/test_refresh_profile.py), [revision switches](tests/test_workspace.py) |
 | SYN-036 · Git versions | [Saved versions and separate worktree maps](docs/DEVELOPMENT.md#compare-two-versions-of-a-project), [switches and recovery](tests/test_git_versions.py) |
+| SYN-037 · Optional project guidance | [Two sessions and removal](docs/DEVELOPMENT.md#optional-project-guidance), [fresh checkout, interrupted edit and recovery](tests/test_init.py) |
 
 ## Release verification
 
@@ -34,4 +35,4 @@ Follow the [release checklist](docs/RELEASE.md) for each version. Keep natural-l
 
 ## Next priorities
 
-Simplify project setup and complete authenticated client trials. Keep ordinary search until broader evidence justifies a change.
+Complete the paired client evaluation and verify the release candidate. Keep ordinary search until broader evidence justifies a change.

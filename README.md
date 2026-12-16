@@ -26,10 +26,13 @@ A skill is a guide an agent follows. Other agents with terminal access can read 
 
 With a current map, try “What breaks if I change resolve?” or “Where do we
 adjust household income for inflation?” The development skill asks agents
-to check for a matching map first. For clients that miss the skill, copy
-the [optional project instruction](docs/DEVELOPMENT.md#optional-project-guidance).
-Clients decide which guidance to follow. No project files are installed.
-Each clone and cloud session needs its own local map outside the project.
+to check for a matching map first. To save that guidance for later sessions,
+ask “Set up this project with Syndesmos for Codex” or use
+`syndesmos init . --preview` and then `syndesmos init .` with the development
+version. For Claude Code add `--client claude`. See [project setup and
+removal](docs/DEVELOPMENT.md#optional-project-guidance).
+Only this explicit setup edits project instructions. Clients decide whether
+to follow them. Each checkout needs its own local map outside the project.
 
 With the development version, try the [new queries and diagram](docs/DEVELOPMENT.md#find-evidence)
 and [managed update preview](docs/MIGRATION.md#managed-updates-after-v020).

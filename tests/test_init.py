@@ -2,7 +2,6 @@
 
 import json
 import os
-import shutil
 import stat
 import subprocess
 import sys
@@ -101,7 +100,7 @@ class ProjectInit(unittest.TestCase):
         self.cli("init", ".")
         self.agent.write_bytes(b"more " + self.agent.read_bytes() + b"footer\n")
         self.cli("init", ".", "--remove")
-        self.assertEqual(self.agent.read_bytes(), b"more textfooter\n")
+        self.assertEqual(self.agent.read_bytes(), b"more text\nfooter\n")
 
     def test_select_group_and_reject_other_projects(self):
         peer = self.home / "peer"
@@ -133,9 +132,13 @@ class ProjectInit(unittest.TestCase):
             ("delete", "second", []),
         ):
             if change == "add":
-                consumer.write_bytes(b"from analysis import first\ndef use(): first()\n")
+                consumer.write_bytes(
+                    b"from analysis import first\ndef use(): first()\n"
+                )
             elif change == "retarget":
-                consumer.write_bytes(b"from analysis import second\ndef use(): second()\n")
+                consumer.write_bytes(
+                    b"from analysis import second\ndef use(): second()\n"
+                )
             elif change == "rename":
                 consumer = consumer.rename(self.root / "renamed.py")
             else:
@@ -156,11 +159,6 @@ class ProjectInit(unittest.TestCase):
                 self.assertEqual(
                     self.cli("callers", target), self.cli("callers", target, "--db", db)
                 )
-        clone = self.home / "another"
-        shutil.copytree(self.root, clone)
-        self.cli("status", cwd=clone, status="missing")
-        self.assertFalse(self.cli("init", ".", cwd=clone)["changed"])
-        self.cli("callers", "first", cwd=clone)
 
     def test_failure_preserves_instructions(self):
         self.agent.write_bytes(b"My rules")
@@ -189,3 +187,94 @@ class ProjectInit(unittest.TestCase):
             self.skipTest("Symbolic links unavailable")
         self.cli("init", ".", status="invalid_path")
         self.assertEqual(outside.read_bytes(), b"untouched")
+
+    def test_partial_edits_and_existing_manual_guidance(self):
+        self.cli("init", ".")
+        full = self.agent.read_bytes()
+        for value in (
+            full + full,
+            full.split(b"<!-- syndesmos:end")[0],
+            full.replace(b"<!-- syndesmos:", b"<!-- manually edited:"),
+            b"My own text\n\xff",
+        ):
+            self.agent.write_bytes(value)
+            self.cli("init", ".", status="conflict")
+            self.assertEqual(self.agent.read_bytes(), value)
+
+    def test_preview_and_external_selection(self):
+        db = self.home / "outside.sqlite"
+        self.cli("init", ".", "--db", db)
+        self.assertTrue(db.is_file())
+        self.assertEqual(self.cli("workspaces")["workspaces"], [])
+        self.code.write_bytes(b"def changed(): pass\n")
+        before = [(f.read_bytes(), f.stat().st_mtime_ns) for f in (self.agent, db)]
+        plan = self.cli("init", ".", "--client", "both", "--preview", "--db", db)
+        self.assertEqual(plan["map_action"], "refresh")
+        self.assertFalse(self.claude.exists())
+        self.assertEqual(
+            before, [(f.read_bytes(), f.stat().st_mtime_ns) for f in (self.agent, db)]
+        )
+        self.cli("status", "--db", db, status="stale")
+        self.cli("init", ".", "--db", db)
+        self.cli("callers", "changed", "--db", db)
+
+    def test_round_trip_after_checkout_changes_line_endings(self):
+        self.agent.write_bytes(b"Original.\n")
+        self.cli("init", ".")
+        self.agent.write_bytes(self.agent.read_bytes().replace(b"\n", b"\r\n"))
+        self.assertFalse(self.cli("init", ".")["changed"])
+        self.cli("init", ".", "--remove")
+        self.assertEqual(self.agent.read_bytes(), b"Original.\r\n")
+
+    def test_rollback_when_second_file_changes(self):
+        from unittest.mock import patch
+        from syndesmos import project
+        from syndesmos.sources import Failure
+
+        self.agent.write_bytes(b"Keep this")
+        apply = project.apply
+
+        def concurrent(changes, **kwargs):
+            result = apply(changes, **kwargs)
+            if not self.claude.exists():
+                self.claude.write_bytes(b"Concurrent edit")
+            return result
+
+        with patch.object(project, "apply", concurrent), self.assertRaises(Failure):
+            project.initialize(self.root, "both", db=self.home / "temp.db")
+        self.assertEqual(self.agent.read_bytes(), b"Keep this")
+        self.assertEqual(self.claude.read_bytes(), b"Concurrent edit")
+
+    def test_checkout_in_another_home(self):
+        def git(folder, *args):
+            subprocess.run(
+                [
+                    "git",
+                    "-C",
+                    folder,
+                    "-c",
+                    "user.name=Test",
+                    "-c",
+                    "user.email=test@example.invalid",
+                    *args,
+                ],
+                env=self.env,
+                check=True,
+                capture_output=True,
+            )
+
+        git(self.root, "init", "-q")
+        self.cli("init", ".", "--client", "both")
+        git(self.root, "add", "AGENTS.md", "CLAUDE.md", "analysis.py")
+        git(self.root, "commit", "-qm", "Add portable project guidance")
+        colleague = self.home / "colleague"
+        colleague.mkdir()
+        clone = colleague / "clone"
+        git(colleague, "clone", "-q", "--no-local", str(self.root), str(clone))
+        self.env.update(HOME=str(colleague), USERPROFILE=str(colleague))
+        self.cli("status", cwd=clone, status="missing")
+        self.assertFalse(
+            self.cli("init", ".", "--client", "both", cwd=clone)["changed"]
+        )
+        self.cli("callers", "first", cwd=clone)
+        self.assertFalse(self.cli("status", cwd=clone)["projects"][0]["git"]["dirty"])

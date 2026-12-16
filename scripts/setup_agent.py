@@ -112,9 +112,11 @@ def integrations(python, args):
         )
     )
     if "error" in result:
-        hint = " Resolve the conflict and repeat the same setup command."
+        hint = ". Resolve the conflict and repeat the same setup command."
         raise ValueError(
-            "Engine installed. Client setup incomplete. " + result["error"] + hint
+            "Engine installed. Client setup incomplete. "
+            + result["error"].rstrip(".")
+            + hint
             if not request["uninstall"]
             else result["error"]
         )
@@ -342,7 +344,7 @@ def display(report):
     for target, maps in report.get("clients", {}).items():
         print(
             target,
-            "skill ready.",
+            "configuration checked.",
             "Managed workspaces " + ", ".join(maps) if maps else "",
         )
     if report.get("next"):

@@ -25,7 +25,7 @@ def docs() -> int:
     pages = sorted(ROOT.glob("*.md")) + sorted((ROOT / "docs").rglob("*.md"))
     required = {"VISION", "PRD", "ARCHITECTURE", "KNOWLEDGE_MODEL", "ROADMAP",
                 "BENCHMARKS", "AGENTS", "README", "CLAUDE", "docs/CODEX_CLOUD",
-                "docs/FIRST_TASK", "docs/PILOT"}
+                "docs/GETTING_STARTED", "docs/PILOT"}
     for key in required:
         check(ROOT / (key + ".md") in pages, f"missing {key}")
     for page in pages:

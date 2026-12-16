@@ -2,7 +2,7 @@
 
 The project must earn the cost of building and maintaining an index. Track technical accuracy separately from the effect on an agent's work.
 
-See the [private preview report](docs/RELEASE.md) for B01–B10 checks and cross-platform timings and the [GitNexus comparison](docs/GITNEXUS.md) for optional enrichment.
+See the [release checklist](docs/RELEASE.md) for verification and the [GitNexus comparison](docs/GITNEXUS.md) for optional enrichment.
 
 ## Reference cases
 
@@ -16,7 +16,7 @@ See the [private preview report](docs/RELEASE.md) for B01–B10 checks and cross
 | B06 · [Public PIP sites](benchmarks/pip-sites.csv) | 53 sites, 45 distinct pairs, 13 target names. See [pinned sources](docs/PILOT.md) | Treating pair counts as site counts |
 | B07 · Refresh | Add, rename, modify and remove a caller. Change NAMESPACE without editing R files. Restart after an offline edit | Stale edges, duplicate sites or incorrect exports |
 | B08 · Isolation | Two same-named packages in different worktrees. Excluded files and an escaping symlink | Wrong checkout or unintended disclosure |
-| B09 · Agent context | Same prompt in both clients with no explicit map request | Empty, stale, duplicated or oversized context |
+| B09 · Agent context | Same question in both clients with the skill installed | Empty, stale, duplicated or oversized context |
 | B10 · Runs and notes | Compare a CPI-present run and a CPI-absent run, then change an assumption | Mixing run histories or presenting stale intent as reviewed |
 
 The initial checker validates the reference material only. Add analyzer tests as each capability lands. Work in temporary copies. The Stata files are parser inputs. Run any behavioral checks separately with controlled synthetic data in a licensed environment.
@@ -34,5 +34,5 @@ The initial checker validates the reference material only. Add analyzer tests as
 - Compare static sites by project, caller, qualified target, relative path and line, retaining multiplicity. Compute pair scores separately. Recall is matched reference facts divided by reference facts. Compute precision only after adjudicating extra predictions. Report unscorable cases.
 - Require all applicable synthetic assertions to pass, including negative cases. For the pinned PIP boundary target 45 of 45 pairs and account for all 53 sites. The reference set covers only explicit qualified calls in one direction.
 - Require incremental and clean results to agree after normalizing volatile metadata. Require zero cross-worktree leakage in isolation tests.
-- Measure cold indexing separately from warm queries. Target p95 under 300 ms for a warm hook on the reference setup and an initial 1,000-token context budget. Document hardware, tokenizer and corpus. These are design targets.
+- Measure cold indexing separately from warm queries. Target p95 under 300 ms for a caller query on the reference setup and an initial 1,000-token context budget. Document hardware, tokenizer and corpus. These are design targets.
 - Report paired changes in correctness, median token use, elapsed time and files opened. Include setup cost amortized over 1, 10 and 100 sessions. Accept efficiency gains only if task correctness is preserved. No agent savings have been demonstrated yet.

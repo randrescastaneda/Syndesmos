@@ -179,6 +179,46 @@ syndesmos refresh --workspace research
 
 Each path in the workspace list has its own project ID. With `workspaces --json`, look up the full path in `workspaces[].project_ids`. Use this to distinguish folders with the same name. One folder also works. Use disjoint folders. Names begin with a lowercase letter and allow up to 40 lowercase letters, digits, hyphens or underscores. Repeating registration with the same folders is safe. Use a new name for a different group. Each map has its own notes and runs. Unnamed groups can use `syndesmos index analysis --project helpers`. Custom maps need the same `--db PATH` outside the projects on every command.
 
+## Compare two versions of a project
+
+Use a separate named map for each Git worktree (a folder holding another
+version of a project). This keeps the original checkout, callers, notes
+and runs separate. If you already have a second worktree, skip its creation.
+For a fixed commit, use its full code in place of `feature-x` below. Run
+the Git command only in a trusted repository where you intend to create a
+folder. Syndesmos itself never switches versions.
+
+```sh
+git -C pkgb worktree add --detach ../pkgb-review feature-x
+syndesmos register baseline pkgb
+syndesmos register review pkgb-review
+syndesmos workspaces --json
+syndesmos callers new_fn --workspace review --json
+syndesmos callers new_fn --workspace baseline --json
+```
+
+Use `git -C pkgb worktree add ../pkgb-review feature-x` instead if the
+second folder should follow the branch. A detached worktree stays at the
+chosen commit until someone changes it. Check for local edits before citing it.
+
+- In this development version, answers and `workspaces` include
+  `projects[].git` when a Git checkout was detected. The local `repository`
+  identifier matches across linked worktrees. Each folder retains its own
+  project ID. Separate clones have separate identifiers. For large groups,
+  page through `status --json` for the complete list.
+- `branch` is null for a detached commit. `commit` is the full Git identifier,
+  or null before the first commit. `dirty` describes the project folder at
+  the last index or refresh, including staged, unstaged and untracked changes.
+  Ignored files and submodules are excluded. The check skips system and
+  global Git configuration. If local settings could run filters or redirect
+  the worktree, the flag is null with a warning. Git failures leave version
+  information unavailable. Plain folders require no Git.
+- A changed branch or commit produces a warning even if the mapped files are
+  identical. Run `syndesmos refresh --workspace review` to update the label.
+  Refresh old maps once to add labels. A change to eligible file contents
+  still withholds stale answers. A clean Git flag alone cannot prove freshness.
+  Diagram output keeps Git messages separate from the diagram text.
+
 ## Compare a standalone map with a grouped map
 
 **Agent** — “Use pip-single to check load_gmd_valid_inv in pipload alone.

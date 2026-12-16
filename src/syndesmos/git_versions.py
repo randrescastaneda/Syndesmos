@@ -32,6 +32,7 @@ def checkout(root, *, changes):
         GIT_CONFIG_NOSYSTEM="1",
         GIT_CONFIG_GLOBAL=os.devnull,
         GIT_NO_LAZY_FETCH="1",
+        GIT_ALLOW_PROTOCOL="",
         GIT_TERMINAL_PROMPT="0",
         LC_ALL="C",
     )
@@ -108,10 +109,25 @@ def saved(db):
         "SELECT 1 FROM sqlite_master WHERE type='table' AND name='git_versions'"
     ).fetchone():
         return {}
-    return {
-        pid: json.loads(data)
-        for pid, data in db.execute("SELECT member, data FROM git_versions")
-    }
+    result = {}
+    for pid, data in db.execute("SELECT member, data FROM git_versions"):
+        try:
+            item = json.loads(data)
+            if item != {"warning": UNAVAILABLE} and not (
+                isinstance(item, dict)
+                and isinstance(item.get("repository"), str)
+                and (item["branch"] is None or isinstance(item["branch"], str))
+                and (item["commit"] is None or isinstance(item["commit"], str))
+                and (item["dirty"] is None or type(item["dirty"]) is bool)
+                and isinstance(item.get("warning", ""), str)
+            ):
+                raise ValueError
+            result[pid] = item
+        except (TypeError, KeyError, ValueError):
+            result[pid] = dict(
+                warning="Invalid saved Git version. Run syndesmos refresh"
+            )
+    return result
 
 
 def capture(roots):

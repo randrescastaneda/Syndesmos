@@ -89,13 +89,14 @@ def refresh(db, roots, previous=None, documentation=None):
 
         return add
 
+    checkouts = git_versions.capture(roots)
     digest = inventory(roots, ingest)
     config = adapters.versions(path for _, path, _ in hashes)
     prior = json.loads(previous["analyzer"]) if previous else {}
     documentation = documentation or prior.get("documentation", "hash")
     config["documentation"] = documentation
     if previous and previous["digest"] == digest and prior == config:
-        verify_inputs(db, roots, digest, config)
+        verify_inputs(db, roots, digest, config, checkouts)
         return
     if prior.get("python") != config["python"]:
         db.execute("DROP TABLE IF EXISTS details")
@@ -256,10 +257,11 @@ def refresh(db, roots, previous=None, documentation=None):
         "INSERT INTO snapshot VALUES (?, ?, ?, ?, ?)",
         (str(roots[0]), digest, json.dumps(config), snapshot, workspace),
     )
-    verify_inputs(db, roots, digest, config)
+    verify_inputs(db, roots, digest, config, checkouts)
 
 
-def verify_inputs(db, roots, digest, config):
+def verify_inputs(db, roots, digest, config, checkouts):
+    git_versions.save(db, roots, checkouts, member_id)
     if digest != inventory(roots) or versions(db, config) != config:
         raise Failure(
             "stale", "Sources or analyzers changed during indexing. Retry index"
@@ -526,9 +528,7 @@ def run(
                 )
             if direction == "refresh":
                 before = file_hashes(db)
-            checkouts = git_versions.capture(roots)
             refresh(db, roots, previous, documentation)
-            git_versions.save(db, roots, checkouts, member_id)
             snapshot = open_snapshot(db, False, expected)
         else:
             snapshot = previous

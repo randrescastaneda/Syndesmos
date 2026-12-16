@@ -69,6 +69,10 @@ class GitVersions(unittest.TestCase):
         self.assertEqual(saved["commit"], self.first)
         self.assertIs(saved["dirty"], False)
         self.assertNotIn(str(self.root), str(saved))
+        with sqlite3.connect(self.db) as conn:
+            conn.execute("UPDATE git_versions SET data='{}'")
+        self.assertIn("warning", store.run(self.db)["projects"][0]["git"])
+        self.assertEqual(store.run(self.db, reconcile=True), result)
         self.git("commit", "--allow-empty", "-qm", "metadata only")
         query = store.run(self.db, name="work")
         self.assertEqual(query["status"], "ok")
@@ -169,15 +173,15 @@ class GitVersions(unittest.TestCase):
         from syndesmos.sources import Failure
 
         original = store.run(self.db, self.root)
-        refresh = store.refresh
+        verify = store.verify_inputs
 
         def switch(*args):
-            refresh(*args)
             self.git("checkout", "-qb", "other")
+            verify(*args)
 
         self.code.write_bytes(b"def change(): pass\n")
         with (
-            patch.object(store, "refresh", switch),
+            patch.object(store, "verify_inputs", switch),
             self.assertRaises(Failure) as error,
         ):
             store.run(self.db, reconcile=True)
@@ -207,3 +211,23 @@ class GitVersions(unittest.TestCase):
                 "1",
             )
             self.assertEqual(response["projects"], [project])
+
+    def test_check_for_source_edits_after_git_status(self):
+        from syndesmos import git_versions
+        from syndesmos.sources import Failure
+
+        original = store.run(self.db, self.root)
+        save = git_versions.save
+
+        def edit(*args):
+            save(*args)
+            self.code.write_bytes(b"def late(): pass\n")
+
+        with (
+            patch.object(git_versions, "save", edit),
+            self.assertRaises(Failure) as error,
+        ):
+            store.run(self.db, reconcile=True)
+        self.assertEqual(error.exception.status, "stale")
+        self.assertEqual(store.run(self.db)["digest"], original["digest"])
+        self.assertEqual(store.run(self.db)["status"], "stale")

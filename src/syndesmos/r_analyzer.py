@@ -54,7 +54,7 @@ def runtime(executable, modified):
                 stderr=subprocess.DEVNULL,
                 text=True,
             )
-        return "r-parse/4-" + version if version else None
+        return "r-parse/5-" + version if version else None
     except (OSError, subprocess.SubprocessError):
         return None
 
@@ -194,9 +194,11 @@ def collect(files, result):
             reason = ""
             if target == "-":
                 reason = "unsupported R identifier"
-            elif i >= 2 and tokens[i - 1][2] == "NS_GET":
+            elif i >= 2 and tokens[i - 1][2] in ("NS_GET", "NS_GET_INT"):
+                if tokens[i - 1][2] == "NS_GET_INT":
+                    scope = "internal"
                 packages.add(tokens[i - 2][3])
-            elif tokens[i - 1][2] in ("NS_GET_INT", "'$'", "'@'") or target == "do.call":
+            elif tokens[i - 1][2] in ("'$'", "'@'") or target == "do.call":
                 reason = "unsupported R dispatch"
             elif (line, col) <= callback_end:
                 reason = "callback scope"

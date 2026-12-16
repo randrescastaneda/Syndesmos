@@ -83,7 +83,10 @@ def resolve(graph):
                     reason = "ambiguous package"
                 else:
                     destination = choices[0]
-                    if ref.target not in graph[destination].packages[ref.package]:
+                    if (
+                        ref.scope != "internal"
+                        and ref.target not in graph[destination].packages[ref.package]
+                    ):
                         reason = "target not exported"
             candidates = index[destination, ref.owner.language, ref.target_kind, ref.target]
             if not ref.package and ref.scope == "file":

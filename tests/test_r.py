@@ -32,6 +32,38 @@ class RTests(unittest.TestCase):
             )
 
     @unittest.skipUnless(shutil.which("Rscript"), "Rscript unavailable")
+    def test_explicit_internal_package_calls(self):
+        (self.b / "NAMESPACE").write_bytes(b"")
+        (self.a / "R/report.R").write_bytes(
+            b"report <- function() {\n"
+            b"  prices:::deflate(1, 2)\n"
+            b"  prices::deflate(1, 2)\n"
+            b"  absent:::deflate(1, 2)\n"
+            b"  prices:::missing(1)\n"
+            b"}\n"
+        )
+        self.build()
+        sites = store.run(self.db, name="deflate")["callers"]
+        self.assertEqual([(s["caller"], s["line"]) for s in sites], [("report", 2)])
+
+        def reasons():
+            rows = store.run(self.db, name="report", direction="callees")["callees"]
+            return {r["line"]: r["reason"] for r in rows}
+
+        self.assertEqual(
+            reasons(),
+            {2: "", 3: "target not exported", 4: "external package", 5: "unresolved target"},
+        )
+        (self.b / "NAMESPACE").write_bytes(b"export(deflate)\n")
+        store.run(self.db, reconcile=True)
+        self.assertEqual([s["line"] for s in store.run(self.db, name="deflate")["callers"]], [2, 3])
+        duplicate = self.b.with_name("duplicate")
+        shutil.copytree(self.b, duplicate)
+        self.db = self.db.with_name("duplicate-map")
+        store.run(self.db, self.a, projects=[self.b, duplicate])
+        self.assertEqual(reasons()[2], "ambiguous package")
+
+    @unittest.skipUnless(shutil.which("Rscript"), "Rscript unavailable")
     def test_base_only_startup(self):
         with patch.dict(os.environ, R_DEFAULT_PACKAGES="NULL"):
             self.build()

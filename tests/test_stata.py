@@ -23,6 +23,21 @@ class StataTests(unittest.TestCase):
         self.root, self.db = base / "stata", base / "db"
         shutil.copytree(FIXTURE, self.root)
 
+    @unittest.skipUnless(REGISTRY, "needs registry")
+    def test_search_program_before_file_and_qualified_path(self):
+        folder = self.root / "tools"
+        folder.mkdir()
+        (folder / "example.ado").write_bytes(b"program define example\nend\n")
+        store.run(self.db, self.root)
+        matches = query(self.db, "search", name="example")["results"]
+        self.assertEqual([m["kind"] for m in matches[:2]], ["program", "file"])
+        item = query(self.db, "search", name="tools/example.ado.example")["results"][0]
+        self.assertEqual(item["why"]["exact"], "qualified_name")
+        self.assertEqual(item["id"], matches[0]["id"])
+        self.assertEqual(
+            query(self.db, "context", name="@" + item["id"])["definition"]["kind"], "program"
+        )
+
     def test_missing_registry(self):
         with patch("syndesmos.stata_analyzer.registry_version", return_value=None):
             store.run(self.db, self.root)

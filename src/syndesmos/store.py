@@ -658,15 +658,21 @@ def run(
                 result["overview_total"] = group.pop("total_groups")
         elif direction == "symbols":
             check_scope(members, project_id, language)
+            if name is not None:
+                name = name.strip()
             result["symbols"] = rows(
                 db,
                 SYMBOL
                 + """ WHERE (? IS NULL OR member=?) AND (? IS NULL OR language=?)
+                AND (? IS NULL OR d.name=? OR m.qualified_name=?)
                 ORDER BY member, file, line, name, d.id LIMIT ? OFFSET ?""",
                 project_id,
                 project_id,
                 language,
                 language,
+                name,
+                name,
+                name,
                 *page,
             )
         elif direction in ("status", "refresh"):

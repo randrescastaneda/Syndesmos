@@ -97,6 +97,27 @@ class FirstUse(unittest.TestCase):
         self.assertEqual(proc.returncode, 0 if success else 1, proc.stdout)
         return proc.stdout
 
+    def test_exact_unused_name_and_search_order(self):
+        self.source.write_bytes(
+            b"def cost_index_more(cost_index): pass\ndef Cost_index(): pass\ndef cost_index(): pass"
+        )
+        self.cli("index", ".")
+        exact = json.loads(self.cli("symbols", "cost_index", "--json"))["symbols"]
+        self.assertEqual([(r["file"], r["line"]) for r in exact], [("sample.py", 3)])
+        self.assertIn("@" + exact[0]["id"], self.cli("symbols", "cost_index"))
+        self.assertFalse(json.loads(self.cli("symbols", "cost%", "--json"))["symbols"])
+        self.assertEqual(len(json.loads(self.cli("symbols", "--json"))["symbols"]), 3)
+        self.assertEqual(
+            json.loads(self.cli("context", "@" + exact[0]["id"], "--json"))["callers"],
+            [],
+        )
+        output = self.cli("search", "cost_index")
+        result = json.loads(self.cli("search", "cost_index", "--json"))["results"]
+        self.assertEqual(result[0]["id"], exact[0]["id"])
+        positions = [output.index(r["id"]) for r in result]
+        self.assertEqual(positions, sorted(positions))
+        self.assertIn("exact", self.cli("search", "--help").lower())
+
     def test_demo_help_and_doctor_do_not_create_state(self):
         self.assertIn("syndesmos demo", self.cli("--help"))
         self.assertIn("syndesmos", self.cli("--version"))

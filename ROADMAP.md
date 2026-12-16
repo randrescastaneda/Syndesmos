@@ -18,6 +18,7 @@
 | SYN-027 · R package and pipeline callers | [Internal calls and targets steps](tests/test_r.py), [supported forms and limits](docs/DEVELOPMENT.md) |
 | SYN-028 · Focused query output | [Warnings, filters and complete pages](tests/test_query.py), [measured sizes](BENCHMARKS.md#focused-answers-and-warning-cost) |
 | SYN-029 · Incomplete caller lists | [All candidate pages](tests/test_first_use.py), [grouped and standalone maps](docs/DEVELOPMENT.md#compare-a-standalone-map-with-a-grouped-map) |
+| SYN-030 · Exact definitions and search | [Duplicate names and filtered pages](tests/test_navigation.py), [four public targets](BENCHMARKS.md#exact-definitions), [questions for later evaluation](benchmarks/discovery-protocol.md) |
 
 ## Release verification
 

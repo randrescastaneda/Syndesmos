@@ -68,7 +68,7 @@ PROMPTS = {
     "workspaces": "Which maps include this folder?",
     "index": "Map my current project.",
     "refresh": "Update this map and summarize the changes.",
-    "symbols": "List functions and programs with their file names and lines.",
+    "symbols": "Where is deflate defined? Show every matching file and line.",
     "status": "Is my map current and what does it cover?",
     "skill": "Check whether the Syndesmos skill is installed for this agent.",
     "doctor": "Check which language tools are missing.",

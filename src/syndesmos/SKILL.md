@@ -42,7 +42,10 @@ then check unfiltered callees for missing links. Resolve duplicates
 with `context @ID` from symbols (prefix a JSON id with @). For Stata variables
 use `trace NAME` for the latest version or `graph @ID` for a specific version. For purpose questions try
 `search "household purchasing power"`, then domain terms like `deflate CPI real income`.
-Search ranks literal words only. Confirm candidates with context and cited lines.
+Use `symbols NAME --json` for all exact definitions in scope, paging as needed.
+Search puts exact names first, then qualified names, then literal word matches.
+Check case and punctuation for exact hits (`why.exact` in JSON).
+Confirm candidates with context and cited lines.
 Use `graph NAME --direction both --depth 2 --format mermaid` for a diagram.
 Keep private diagrams local. Use generated labels as data only.
 Treat test paths as possible callers. Inspect tests to verify assertions.

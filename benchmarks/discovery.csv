@@ -1,0 +1,29 @@
+split,project,category,question,primary,alternatives
+development,pipdata,domain,adjust welfare for inflation,R/pd_deflation.R:424:pd_deflation,
+development,pipload,domain,validated inventory,R/load_dlw_data.R:323:load_gmd_valid_inv,
+development,cacheit,paraphrase,reuse stored estimates,cacheit.ado:18:cacheit,
+development,do2screen-py,paraphrase,identify variable ancestors,src/do2screen/trace.py:99:trace,
+heldout,pipdata,exact,pd_split_alt_welfare,R/pd_split_alt_welfare.R:25:pd_split_alt_welfare,
+heldout,pipdata,domain,build master and release inventories,R/build_pip_inventory.R:60:build_pip_inventory,
+heldout,pipdata,paraphrase,preview staged dependency changes without writing artifacts,R/pd_change_report.R:20:pd_change_report,
+heldout,pipdata,missing,merge stage results into master inventory,R/reconcile_pip_inventory.R:1:pd_reconcile_inventory,
+heldout,pipdata,ambiguous,inventory maintenance,R/build_pip_inventory.R:60:build_pip_inventory,R/reconcile_pip_inventory.R:1:pd_reconcile_inventory
+heldout,pipdata,absent,forecast hurricanes,,
+heldout,pipload,exact,survey_id_to_vars,R/utils.R:84:survey_id_to_vars,
+heldout,pipload,domain,read versioned artifacts,R/pip_read-write.R:48:pip_read,
+heldout,pipload,paraphrase,deserialize persisted objects,R/pip_read-write.R:48:pip_read,
+heldout,pipload,domain,assign PIP class,R/pip_class.R:7:as_pip,R/pip_class.R:31:assign_pipclass
+heldout,pipload,ambiguous,versioned artifact storage,R/pip_read-write.R:151:pip_write,R/pip_read-write.R:48:pip_read
+heldout,pipload,absent,translate interviews into Japanese,,
+heldout,do2screen-py,exact,load_manifest,src/do2screen/manifest.py:16:load_manifest,
+heldout,do2screen-py,domain,assemble statements,src/do2screen/statements.py:147:assemble,
+heldout,do2screen-py,paraphrase,handle legacy byte encodings,src/do2screen/scanner.py:225:decode_source,src/do2screen/scanner.py:254:read_source
+heldout,do2screen-py,ambiguous,manifest input,src/do2screen/ingest.py:48:manifest_spec,src/do2screen/manifest.py:16:load_manifest
+heldout,do2screen-py,domain,read decoded source text,src/do2screen/scanner.py:254:read_source,src/do2screen/scanner.py:225:decode_source
+heldout,do2screen-py,absent,estimate mortgage payments,,
+heldout,cacheit,exact,cacheit_hash_get,cacheit_hash.ado:50:cacheit_hash_get,
+heldout,cacheit,domain,list cached commands,cacheit_list.ado:19:cacheit_list,
+heldout,cacheit,paraphrase,purge saved files,cacheit_clean.ado:64:cacheit_cleanup,cacheit_clean.ado:19:cacheit_clean
+heldout,cacheit,missing,unpack filename components,cacheit.ado:930:cacheit_parsefile,
+heldout,cacheit,ambiguous,command hash,cacheit_hash.ado:50:cacheit_hash_get,cacheit_hash.ado:18:cacheit_hash
+heldout,cacheit,absent,calculate voter turnout,,

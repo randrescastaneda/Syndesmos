@@ -32,6 +32,89 @@ class RTests(unittest.TestCase):
             )
 
     @unittest.skipUnless(shutil.which("Rscript"), "Rscript unavailable")
+    def test_targets_package_and_shadowing(self):
+        (self.b / "_targets.R").write_bytes(
+            b"list(tar_target(ordinary, deflate(1, 2)), targets::tar_target(real, deflate(1, 2)))"
+        )
+        (self.b / "R/other.R").write_bytes(b"tar_target <- function(name, command) NULL")
+        store.run(self.db, self.b)
+        result = store.run(self.db, name="deflate")
+        self.assertEqual([s["caller"] for s in result["callers"]], ["real"])
+
+    @unittest.skipUnless(shutil.which("Rscript"), "Rscript unavailable")
+    def test_targets_sources_and_unsupported_commands(self):
+        root = self.a.parent / "pipeline"
+        root.mkdir()
+        (root / "steps.R").write_bytes(
+            b"work <- function(x) x\nstages <- list(tar_target(imported, work(1)))\n"
+        )
+        (root / "other.R").write_bytes(b"tar_target(unrelated, work(1))\n")
+        driver = root / "_targets.R"
+        driver.write_bytes(
+            b'source("steps.R")\n'
+            b"list(tar_target(final, work(nested(imported, 2))),\n"
+            b"     tar_target(dynamic(), work(1)),\n"
+            b"     tar_target(example, quote(work(1))),\n"
+            b"     tar_map(values, tar_target(generated, work(1))),\n"
+            b"     other::tar_target(wrong, work(1)))\n"
+        )
+        store.run(self.db, root)
+        self.assertEqual(
+            sorted(s["caller"] for s in store.run(self.db, name="work")["callers"]),
+            ["final", "imported"],
+        )
+        self.assertEqual(store.run(self.db, name="imported")["callers"], [])
+        impact = store.run(self.db, name="imported", direction="impact")["impact"]
+        self.assertEqual([(s["name"], s["kind"]) for s in impact], [("final", "DEPENDS_ON")])
+        self.assertIn(
+            "unsupported targets declaration",
+            {r["reason"] for r in store.run(self.db, direction="status")["diagnostics"]},
+        )
+        driver.write_bytes(b"list(tar_target(invalid, work(1))")
+        with self.assertRaises(Failure):
+            store.run(self.db, reconcile=True)
+        self.assertEqual(store.run(self.db, name="work")["status"], "stale")
+
+    @unittest.skipUnless(shutil.which("Rscript"), "Rscript unavailable")
+    def test_targets_pipeline(self):
+        root = self.a.parent / "pipeline"
+        (root / "R").mkdir(parents=True)
+        (root / "R/functions.R").write_bytes(
+            b"load_raw <- function() 1\nclean_data <- function(raw) raw\n"
+        )
+        driver = root / "_targets.R"
+        driver.write_bytes(
+            b'library(targets)\nsource("R/functions.R")\n'
+            b"list(\n  tar_target(raw, load_raw()),\n"
+            b"  targets::tar_target(name = clean, command = clean_data(raw), format = other())\n)\n"
+        )
+        store.run(self.db, root)
+
+        def callers(name):
+            return [
+                (s["caller"], s["file"], s["line"])
+                for s in store.run(self.db, name=name)["callers"]
+            ]
+
+        self.assertEqual(callers("clean_data"), [("clean", "_targets.R", 5)])
+        self.assertEqual(callers("load_raw"), [("raw", "_targets.R", 4)])
+        self.assertEqual(
+            [s["target"] for s in store.run(self.db, name="clean", direction="callees")["callees"]],
+            ["clean_data"],
+        )
+        self.assertEqual(
+            [s["name"] for s in store.run(self.db, name="load_raw", direction="impact")["impact"]],
+            ["raw", "clean"],
+        )
+        driver.write_bytes(b"list(tar_target(fresh, clean_data(1)))\n")
+        store.run(self.db, reconcile=True)
+        self.assertEqual(callers("load_raw"), [])
+        self.assertEqual(callers("clean_data"), [("fresh", "_targets.R", 1)])
+        driver.unlink()
+        store.run(self.db, reconcile=True)
+        self.assertEqual(callers("clean_data"), [])
+
+    @unittest.skipUnless(shutil.which("Rscript"), "Rscript unavailable")
     def test_explicit_internal_package_calls(self):
         (self.b / "NAMESPACE").write_bytes(b"")
         (self.a / "R/report.R").write_bytes(

@@ -8,6 +8,7 @@ import tempfile
 from functools import lru_cache
 from pathlib import Path
 
+from . import r_targets
 from .model import Definition, Reference
 from .sources import Failure
 
@@ -54,7 +55,7 @@ def runtime(executable, modified):
                 stderr=subprocess.DEVNULL,
                 text=True,
             )
-        return "r-parse/5-" + version if version else None
+        return "r-parse/6-" + version if version else None
     except (OSError, subprocess.SubprocessError):
         return None
 
@@ -135,10 +136,13 @@ def collect(files, result):
     if package:
         result.packages[package[1]] = exports
 
-        inputs = {p: data for p, data in inputs.items() if p.startswith("R/")}
+        inputs = {p: data for p, data in inputs.items() if p.startswith("R/") or p == "_targets.R"}
 
     functions = []
-    for file, tokens in parse(inputs):
+    declarations = []
+    expressions = list(parse(inputs)) if "_targets.R" in inputs else parse(inputs)
+    drivers = r_targets.drivers(inputs, expressions)
+    for file, tokens in expressions:
         if not tokens:
             continue
         if (
@@ -147,8 +151,13 @@ def collect(files, result):
             or tokens[1][2] not in ("LEFT_ASSIGN", "EQ_ASSIGN")
             or ":" not in tokens[2][3]
         ):
-            if any(t[2] == "SYMBOL_FUNCTION_CALL" for t in tokens):
+            if file in drivers:
+                declarations.append((file, tokens))
+            elif any(t[2] == "SYMBOL_FUNCTION_CALL" for t in tokens):
                 result.warn(file, tokens[0][0], "outside named R function")
+            continue
+        if package and file == "_targets.R":
+            result.warn(file, tokens[0][0], "pipeline function outside package R folder")
             continue
         if tokens[0][3] == "-":
             result.warn(file, tokens[0][0], "unsupported R identifier")
@@ -160,7 +169,12 @@ def collect(files, result):
         functions.append((definition, tokens))
 
     local = {d.name for d, _ in functions}
-    for owner, tokens in functions:
+    steps = [
+        step for file, tokens in declarations
+        for step in r_targets.declarations(tokens, file, result, local)
+    ]
+    r_targets.dependencies(steps, result)
+    for owner, tokens in functions + steps:
         bound = set()
         callback_end = (0, 0)
         nested_end = (0, 0)
@@ -198,7 +212,7 @@ def collect(files, result):
                 if tokens[i - 1][2] == "NS_GET_INT":
                     scope = "internal"
                 packages.add(tokens[i - 2][3])
-            elif tokens[i - 1][2] in ("'$'", "'@'") or target == "do.call":
+            elif (i and tokens[i - 1][2] in ("'$'", "'@'")) or target == "do.call":
                 reason = "unsupported R dispatch"
             elif (line, col) <= callback_end:
                 reason = "callback scope"

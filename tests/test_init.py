@@ -253,6 +253,8 @@ class ProjectInit(unittest.TestCase):
                     "-C",
                     folder,
                     "-c",
+                    "core.autocrlf=false",
+                    "-c",
                     "user.name=Test",
                     "-c",
                     "user.email=test@example.invalid",
@@ -278,3 +280,95 @@ class ProjectInit(unittest.TestCase):
         )
         self.cli("callers", "first", cwd=clone)
         self.assertFalse(self.cli("status", cwd=clone)["projects"][0]["git"]["dirty"])
+
+    def test_unnamed_group_from_second_member(self):
+        peer = self.home / "sibling"
+        peer.mkdir()
+        initial = self.cli("index", ".", "--project", peer)
+        plan = self.cli("init", ".", "--preview", cwd=peer)
+        self.assertEqual(plan["map_action"], "refresh")
+        self.assertFalse((peer / "AGENTS.md").exists())
+        result = self.cli("init", ".", cwd=peer)
+        self.assertEqual(initial["snapshot"], result["snapshot"])
+        self.assertEqual(len(result["projects"]), 2)
+        self.assertTrue((peer / "AGENTS.md").exists())
+        self.assertFalse(self.agent.exists())
+
+    def test_restore_independent_files_even_on_conflict(self):
+        from unittest.mock import patch
+        from syndesmos import project
+        from syndesmos.sources import Failure
+
+        self.agent.write_bytes(b"Original")
+
+        def interrupt(*args, **kwargs):
+            self.claude.write_bytes(b"New user edit")
+            raise Failure("parse_error", "Failed to index")
+
+        with (
+            patch.object(project.store, "run", interrupt),
+            self.assertRaises(Failure) as error,
+        ):
+            project.initialize(self.root, "both", db=self.home / "temp.db")
+        self.assertEqual(error.exception.status, "conflict")
+        self.assertIn("CLAUDE.md", str(error.exception))
+        self.assertEqual(self.agent.read_bytes(), b"Original")
+        self.assertEqual(self.claude.read_bytes(), b"New user edit")
+
+    def test_readonly_instruction_file(self):
+        self.agent.write_bytes(b"Do not modify")
+        self.addCleanup(self.agent.chmod, 0o600)
+        self.agent.chmod(0o444)
+        self.cli("init", ".", "--preview")
+        self.cli("init", ".", status="conflict")
+        self.assertEqual(self.agent.read_bytes(), b"Do not modify")
+        self.agent.chmod(0o600)
+        self.cli("init", ".")
+        self.agent.chmod(0o444)
+        self.cli("init", ".", "--remove", status="conflict")
+        self.assertFalse(self.cli("init", ".")["changed"])
+
+    def test_preview_never_creates_database_side_files(self):
+        import sqlite3
+        from contextlib import closing
+
+        db = self.home / "preview.sqlite"
+        self.cli("index", ".", "--db", db)
+        with closing(sqlite3.connect(db)) as conn:
+            self.assertEqual(
+                conn.execute("PRAGMA journal_mode=WAL").fetchone()[0], "wal"
+            )
+        before = set(self.home.iterdir())
+        self.cli("init", ".", "--db", db, "--preview")
+        self.assertEqual(set(self.home.iterdir()), before)
+        self.assertFalse(self.agent.exists())
+        with closing(sqlite3.connect(db)) as writer:
+            writer.execute("BEGIN IMMEDIATE")
+            self.cli("init", ".", "--db", db, "--preview", status="conflict")
+            writer.rollback()
+
+    def test_failed_file_write_leaves_no_temporary_copy(self):
+        from unittest.mock import patch
+        from syndesmos import project
+
+        new_file = tempfile.NamedTemporaryFile
+
+        def interrupted(*args, **kwargs):
+            file = new_file(*args, **kwargs)
+
+            def fail(data):
+                file.file.write(data)
+                raise OSError("write failed")
+
+            file.write = fail
+            return file
+
+        self.agent.write_bytes(b"Preserve this text")
+        before = set(self.root.iterdir())
+        with (
+            patch("tempfile.NamedTemporaryFile", interrupted),
+            self.assertRaises(OSError),
+        ):
+            project.initialize(self.root, "codex", db=self.home / "map.db")
+        self.assertEqual(set(self.root.iterdir()), before)
+        self.assertEqual(self.agent.read_bytes(), b"Preserve this text")

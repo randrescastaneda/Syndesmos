@@ -34,7 +34,8 @@ no machine paths. Share those instructions in version control if desired.
 Installation and ordinary `index` leave these files alone.
 
 Preview reads the map's membership and instruction files without applying
-changes or testing the source. Setup creates a missing map outside the folder
+changes or testing the source. Finish any active map writes first.
+Setup creates a missing map outside the folder
 or refreshes a matching map, including its peers. Only the requested root
 receives instructions. If several maps match, inspect `syndesmos workspaces`
 and use `--workspace NAME`. For a custom map, supply the same external

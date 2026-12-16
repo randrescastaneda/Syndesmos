@@ -30,7 +30,11 @@ def named(name):
 
 def membership(path, listing=False, *, readonly=False):
     path, expected = database_path(path)
-    mode = "ro" if readonly else "rw"
+    # Even mode=ro may create temporary files for a write-ahead log.
+    # Preview reads only settled membership, never an active journal.
+    if readonly and any(Path(str(path) + suffix).exists() for suffix in ("-journal", "-wal")):
+        raise Failure("conflict", "Close active map writers before preview")
+    mode = "ro&immutable=1" if readonly else "rw"
     with closing(
         sqlite3.connect(path.as_uri() + "?mode=" + mode, uri=True, timeout=0.5)
     ) as db:

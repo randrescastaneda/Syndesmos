@@ -90,8 +90,6 @@ def initialize(root, client, db=None, *, preview=False, remove=False):
             db, _, _ = workspaces.select(root, readonly=preview)
         db, expected = store.database_path(db)
         validate(root, db)
-        if expected and expected != store.member_id(root):
-            raise Failure("root_mismatch", "Use the project's own map")
         action = "index"
         if db.exists() and db.stat().st_size:
             ids, _ = workspaces.membership(db, readonly=preview)
@@ -102,6 +100,8 @@ def initialize(root, client, db=None, *, preview=False, remove=False):
                 )
             peers.remove(root)
             action = "refresh"
+        elif expected and expected != store.member_id(root):
+            raise Failure("root_mismatch", "Use the project's own map")
 
     instructions = {
         path.name: "unchanged" if before == after else "remove" if remove else "add"
@@ -134,7 +134,17 @@ def initialize(root, client, db=None, *, preview=False, remove=False):
             if result["missing"]:
                 messages.append("Check missing coverage with syndesmos status --json")
     except (Exception, KeyboardInterrupt):
-        apply(reversed(undo), preserve_mode=True)
+        conflicts = []
+        for change in reversed(undo):
+            try:
+                apply([change], preserve_mode=True)
+            except (Failure, OSError, RuntimeError):
+                conflicts.append(change[0].name)
+        if conflicts:
+            raise Failure(
+                "conflict",
+                "Setup failed. Check unrestored files " + ", ".join(conflicts),
+            )
         raise
     result["changed"] = bool(undo)
     return result

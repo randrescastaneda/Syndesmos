@@ -207,3 +207,30 @@ class Suite:
         overview = query(self.db, "graph")
         self.assertNotIn("[click]", overview["mermaid"])
         self.assertIn("unresolved", overview["mermaid"])
+
+    def test_package_root_and_attribute_rebinding(self):
+        self.put("__init__.py", "")
+        self.put("prices.py", "def cost(): pass")
+        self.put("api.py", "from .prices import cost\ndef report(): cost()")
+        self.put(
+            "override.py",
+            "import prices\nprices.cost = custom\ndef wrong(): prices.cost()",
+        )
+        store.run(self.db, self.root)
+        self.assertEqual(
+            [
+                item["caller"]
+                for item in query(self.db, "callers", name="cost")["callers"]
+            ],
+            ["report"],
+        )
+
+    def test_overview_offset_and_documentation(self):
+        self.put("a.py", "def a():\n    '''Adjust inflation'''\n    missing()")
+        store.run(self.db, self.root)
+        first = query(self.db, "context", limit=1)
+        second = query(self.db, "context", limit=1, offset=1)
+        self.assertNotEqual(first["overview"][0]["file"], second["overview"][0]["file"])
+        result = query(self.db, "context", name="a")
+        self.assertEqual(result["definition"]["doc_line"], 2)
+        self.assertEqual(result["diagnostics"][0]["reason"], "unresolved target")

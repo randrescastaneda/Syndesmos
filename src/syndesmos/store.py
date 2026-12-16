@@ -93,11 +93,7 @@ def refresh(db, roots, previous=None, documentation=None):
     prior = json.loads(previous["analyzer"]) if previous else {}
     documentation = documentation or prior.get("documentation", "hash")
     config["documentation"] = documentation
-    if (
-        previous
-        and previous["digest"] == digest
-        and json.loads(previous["analyzer"]) == config
-    ):
+    if previous and previous["digest"] == digest and prior == config:
         verify_inputs(db, roots, digest, config)
         return
     if prior.get("python") != config["python"]:
@@ -722,9 +718,18 @@ def impact(db, symbol, depth):
 def context(db, definition, depth):
     from .notes import explain
 
+    meta = json.loads(
+        db.execute(
+            "SELECT metadata FROM details WHERE id=?", (definition["id"],)
+        ).fetchone()[0]
+    )
+    meta.pop("terms", None)
+    definition.update(meta)
     result = {"definition": definition}
     for direction in ("callers", "callees", "impact"):
         result.update(relationships(db, definition, direction, depth))
+    # Unresolved calls have their own location in diagnostics.
+    result["callees"] = [s for s in result["callees"] if not s["reason"]]
     # Keep project identity on the definition, omit repeated local IDs and empty fields.
     for key in ("impact", "callers", "callees"):
         result[key] = [

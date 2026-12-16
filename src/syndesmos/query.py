@@ -98,7 +98,11 @@ def query(db, command, **arguments):
             or key not in ("diagnostics", "projects")
             or command == "status"
         )
-        start = offset if pageable and key not in ("diagnostics", "symbols") else 0
+        start = (
+            offset
+            if pageable and key not in ("diagnostics", "symbols", "overview")
+            else 0
+        )
         if pageable and command == "context" and key == "diagnostics":
             start = offset
         if len(values) > start + limit:

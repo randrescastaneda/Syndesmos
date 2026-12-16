@@ -10,7 +10,7 @@ from .model import Definition, Reference
 from .sources import Failure
 from .search import summary
 
-VERSION = "python-ast/5"
+VERSION = "python-ast/6"
 FUNCTIONS = (ast.FunctionDef, ast.AsyncFunctionDef)
 
 
@@ -78,7 +78,11 @@ class Body(ast.NodeVisitor):
         self.caller = owner
         args = function.args.posonlyargs + function.args.args
         self.receiver = None
-        if "." in owner and args and args[0].arg in ("self", "cls"):
+        static = any(
+            isinstance(d, ast.Name) and d.id == "staticmethod"
+            for d in function.decorator_list
+        )
+        if not static and "." in owner and args and args[0].arg in ("self", "cls"):
             name = args[0].arg
             symbol = scope.lookup(name)
             if not symbol.is_assigned() and not symbol.is_imported():
@@ -115,8 +119,9 @@ class Body(ast.NodeVisitor):
             target = ".".join([name, *reversed(parts)])
             symbol = self.scope.lookup(name)
             if name == self.receiver and len(parts) == 1:
-                target = self.caller.split(".")[0] + "." + parts[0]
-                reason = ""
+                if target not in self.facts.unsafe:
+                    target = self.caller.split(".")[0] + "." + parts[0]
+                    reason = ""
             elif not symbol.is_global():
                 reason = "local binding"
             elif symbol.is_assigned() or symbol.is_imported():
@@ -156,6 +161,15 @@ def extract(tree, module, documentation):
     bindings = ModuleBindings()
     bindings.visit(tree)
     facts.unsafe = [k for k, v in bindings.counts.items() if v > 1 or k == "*"]
+    for item in ast.walk(tree):
+        if (
+            isinstance(item, ast.Attribute)
+            and isinstance(item.ctx, (ast.Store, ast.Del))
+            and isinstance(item.value, ast.Name)
+        ):
+            facts.unsafe.append(item.value.id + "." + item.attr)
+        if isinstance(item, ast.Global):
+            facts.unsafe.extend(item.names)
     for node in tree.body:
         if isinstance(node, (ast.Import, ast.ImportFrom)):
             for item in node.names:
@@ -269,19 +283,21 @@ def collect(files, result, extract_file=None):
             owner = definitions[file, caller, start]
             root, dot, rest = spelling.partition(".")
             target, destination = spelling, file
-            if not reason and (root in facts.unsafe or "*" in facts.unsafe):
+            if not reason and any(k in facts.unsafe for k in (root, spelling, "*")):
                 reason = "ambiguous binding"
             if not reason and root in facts.imports:
                 level, path = facts.imports[root]
                 pieces = path.split(".") + (rest.split(".") if dot else [])
                 if level:
                     parents = file.split("/")[:-level]
-                    if not parents:
+                    if not parents and (
+                        level != len(file.split("/")) or "__init__.py" not in parsed
+                    ):
                         reason = "relative import outside package"
                     pieces = parents + pieces
                 choices = [
                     (p, ".".join(pieces[i:]))
-                    for i in range(1, len(pieces))
+                    for i in range(0 if level else 1, len(pieces))
                     for p in sorted(modules.get(".".join(pieces[:i]), ()))
                     if len(pieces) - i <= 2
                 ]

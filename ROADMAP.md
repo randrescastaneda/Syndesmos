@@ -23,6 +23,7 @@
 | SYN-032 · Purpose-based search evaluation | [Decision and measurements](BENCHMARKS.md#search-decision), [questions](benchmarks/discovery.csv), [offline scoring checks](tests/test_discovery.py) |
 | SYN-033 · R file reuse | [Rebuild and rollback checks](tests/test_native_reuse.py), [export changes and costs](BENCHMARKS.md#r-file-reuse), [pipeline limits](docs/DEVELOPMENT.md#check-missing-coverage) |
 | SYN-034 · Stata file reuse and ordered variables | [File selection and recovery](tests/test_native_reuse.py), [repeated includes](tests/test_stata.py), [replay counts](BENCHMARKS.md#stata-file-reuse) |
+| SYN-035 · Refresh costs | [Measurements and decision](BENCHMARKS.md#remaining-refresh-costs), [work counts](tests/test_refresh_profile.py), [revision switches](tests/test_workspace.py) |
 
 ## Release verification
 
@@ -32,4 +33,4 @@ Follow the [release checklist](docs/RELEASE.md) for each version. Keep natural-l
 
 ## Next priorities
 
-Measure the remaining refresh costs and complete authenticated client trials. Keep ordinary search until broader evidence justifies a change.
+Identify mapped Git versions, simplify project setup and complete authenticated client trials. Keep ordinary search until broader evidence justifies a change.

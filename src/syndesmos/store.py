@@ -172,7 +172,8 @@ def refresh(db, roots, previous=None, documentation=None):
         )
         lines = {}
         for symbol in facts.definitions:
-            key = identity(snapshot, pid, astuple(symbol))
+            definition = astuple(symbol)
+            key = identity(snapshot, pid, definition)
             ids[pid, symbol] = key
             if symbol.language == "python":
                 prefix = symbol.file[:-3].removesuffix("/__init__").replace("/", ".")
@@ -210,7 +211,7 @@ def refresh(db, roots, previous=None, documentation=None):
             )
             db.execute(
                 "INSERT INTO definitions VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-                (key, pid, *astuple(symbol)),
+                (key, pid, *definition),
             )
         for item in facts.diagnostics:
             db.execute(

@@ -28,16 +28,20 @@ class Workspace(unittest.TestCase):
 
         git("init", "-q")
         (self.a / "x.py").write_text("def f(): pass\ndef g(): f(); f()", encoding="utf8")
-        git("add", "x.py")
-        git(
-            "-c",
-            "user.name=Test",
-            "-c",
-            "user.email=test@example.invalid",
-            "commit",
-            "-m",
-            "sample",
-        )
+
+        def commit():
+            git("add", "x.py")
+            git(
+                "-c",
+                "user.name=Test",
+                "-c",
+                "user.email=test@example.invalid",
+                "commit",
+                "-m",
+                "sample",
+            )
+
+        commit()
         git("worktree", "add", "--detach", str(self.b))
         first = self.build()
         self.assertEqual(first, store.run(self.db, self.b, projects=[self.a]))
@@ -49,6 +53,15 @@ class Workspace(unittest.TestCase):
         for pid in ids:
             sites = store.run(self.db, name="f", project_id=pid)["callers"]
             self.assertEqual([s["project_id"] for s in sites], [pid, pid])
+        # Switch the revision of one member without touching the second.
+        (self.a / "x.py").write_bytes(b"def changed(): pass\n")
+        commit()
+        self.assertEqual(store.run(self.db, name="f")["status"], "stale")
+        self.assertNotEqual(self.build(), first)
+        self.assertEqual(len(store.run(self.db, name="f")["callers"]), 2)
+        git("checkout", "--detach", "HEAD^")
+        self.assertEqual(store.run(self.db, name="f")["status"], "stale")
+        self.assertEqual(self.build(), first)
         (self.b / "x.py").write_text("def f(): pass", encoding="utf8")
         self.assertEqual(store.run(self.db, name="f")["status"], "stale")
         self.assertEqual(self.build(), store.run(self.base / "fresh", self.a, projects=[self.b]))

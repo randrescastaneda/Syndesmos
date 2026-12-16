@@ -13,7 +13,7 @@
 
 ## Release verification
 
-The [PR 8 review](https://github.com/randrescastaneda/Syndesmos/pull/8) added [recovery and concurrent edit checks](tests/test_cli.py), [project selection and missing coverage checks](tests/test_first_use.py), [version, skill location and terminal shortcut tests](tests/test_agent_setup.py) and [command reference checks](website/check.py).
+The [PR 8 review](https://github.com/randrescastaneda/Syndesmos/pull/8) added [recovery and concurrent edit checks](tests/test_cli.py), [project selection and missing coverage checks](tests/test_first_use.py), [version, skill location and terminal shortcut tests](tests/test_agent_setup.py) and [command reference checks](website/README.md#what-changes-automatically).
 
 Follow the [release checklist](docs/RELEASE.md) for each version. Keep natural-language trials in authorized Codex and Claude Code sessions separate from automated checks. Verify first use, selection among overlapping maps, missing tools and approval boundaries.
 

@@ -1,6 +1,6 @@
 # Syndesmos documentation site
 
-The public site is generated in `dist/site`. The private repository is the only source of truth. GitHub Actions validates pull requests and publishes every successful push to main. For a manual rebuild, run **Syndesmos website** on main under Actions. GitHub Pages must use **GitHub Actions** as its source.
+The public site is generated in `dist/site`. The repository is the source of truth. GitHub Actions validates pull requests and publishes every successful push to main. For a manual rebuild, run **Syndesmos website** on main under Actions. GitHub Pages must use **GitHub Actions** as its source.
 
 From the checkout in a trusted Python 3.11+ environment, run
 
@@ -26,6 +26,6 @@ Open http://localhost:8000/ and test search, the language tabs, source highlight
 
 ## Public content boundary
 
-Only add public material to the website, synthetic examples and CLI help. Never include survey records, logs, private notes, repository-wide documentation, credentials, or SQLite files. The builder reads a fixed set of inputs and the checker verifies output filenames, internal links, anchors and example results. Keep the source repository private unless a separate release decision is made.
+Only add public material to the website, synthetic examples and CLI help. Never include survey records, logs, private notes, repository-wide documentation, credentials, or SQLite files. The builder reads a fixed set of inputs and the checker verifies output filenames, internal links, anchors and example results.
 
-The deploy job alone gets Pages and OIDC permissions. It runs without a source checkout. A failing build leaves the last deployment in place. To roll back, revert the offending change on main and let the same workflow run again.
+Only pushes or manual runs on main can upload the site. Restrict the github-pages environment to the main branch. The deploy job alone gets Pages and OIDC permissions. It runs without a source checkout. A failing build leaves the last deployment in place. To roll back, revert the offending change on main and let the same workflow run again.

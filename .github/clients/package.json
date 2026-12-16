@@ -1,0 +1,6 @@
+{
+  "dependencies": {
+    "@anthropic-ai/claude-code": "2.1.347",
+    "@openai/codex": "0.177.4"
+  }
+}

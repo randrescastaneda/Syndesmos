@@ -1,6 +1,6 @@
 # SYN-012 · Private preview assessment
 
-**Keep the preview private.** The tested wheel supports a first local session without runtime downloads. Public distribution still needs decisions on licensing, history disclosure, package metadata and the distribution name. No package has been published.
+This assessment records the original preview. Syndesmos now uses [Apache-2.0](../LICENSE). The tested wheel supports a first local session without runtime downloads.
 
 ## Installation and correctness
 
@@ -22,7 +22,7 @@ Use Python 3.11+ with build and twine installed for packaging. Use separate, emp
 
 ```sh
 python -m build
-python -m twine check --strict dist/*
+python -m twine check --strict dist/*.whl dist/*.tar.gz
 python -m venv .verify
 . .verify/bin/activate
 python -m pip install --no-index --find-links dist syndesmos
@@ -52,15 +52,17 @@ These samples meet the [proposed budgets](../BENCHMARKS.md) on the tiny fixture.
 
 ## Privacy and release gates
 
-- **History.** A local scan through `8adb63c` covered 29 reachable commits and 165 distinct file blobs. No matches for conventional credential, data, log or index filenames, private key headers, selected provider token patterns or embedded URL passwords. This limited check cannot clear arbitrary content. Author metadata includes personal and institutional email addresses. Review consent, reference data rights, all reachable history and any future artifacts before public access. The repository remains private.
+The following assessment records the original preview. See the [publication review](PUBLICATION.md) for the subsequent audit and outstanding decisions.
+
+- **History.** A local scan through `8adb63c` covered 29 reachable commits and 165 distinct file blobs. No matches for conventional credential, data, log or index filenames, private key headers, selected provider token patterns or embedded URL passwords. This limited check cannot clear arbitrary content. Author metadata includes personal and institutional email addresses. See the [subsequent audit](PUBLICATION.md) for the decision to preserve history.
 - **Local data.** Keep the database and backups private. Notes and recorded event labels can contain sensitive text. Connected clients may send context to a model provider. The native core works offline, with no automatic registration. Only inspect trusted databases. Never publish a local workspace as a demonstration.
 - **Attribution.** Core runtime uses the Python standard library and SQLite. R is an external tool. The [registry](https://github.com/randrescastaneda/stata-command-registry/blob/7d3d6a979b73d257f52a8e4fcbaa8fed6b7a20e2/LICENSE) and [tracer](https://github.com/randrescastaneda/do2screen-py/blob/4b53197dc69e45299aad4b618e89cf7400d6a2c2/LICENSE) carry MIT notices for R.Andrés Castañeda, 2026. Retain these notices with any redistributed copies. The wheel bundles neither dependency. Review transitive dependencies before redistribution. GitNexus declares PolyForm Noncommercial 1.0.0 and stays outside the distribution.
-- **Publishing.** The [Stata extra](../pyproject.toml) uses direct Git URLs. PyPI rejects direct references even in extras. Move these to a separate installation path or obtain compatible indexed releases before attempting a public upload. PyPI returned 404 for syndesmos and stata-registry during review. This reserves neither name. Recheck availability and naming rights. Choose a project license and obtain an explicit visibility and publication decision first.
+- **Publishing.** The [Stata extra](../pyproject.toml) uses direct Git URLs. PyPI rejects direct references even in extras. Move these to a separate installation path or obtain compatible indexed releases before attempting a public upload. PyPI returned 404 for syndesmos and stata-registry during review. This reserves neither name. Recheck availability and naming rights. Obtain separate authorization before uploading to a registry.
 
 ## Version selection for agent installs
 
-The [copyable prompt](AGENT_SETUP.md#copy-this-prompt) starts from an authenticated GitHub download. The default selects GitHub’s latest stable release. To reproduce the first private release, request `v0.1.0` explicitly. A missing tag, denied access or a failed API request must stop the install. A release marked as a prerelease requires an explicit tag.
+The [copyable prompt](AGENT_SETUP.md#copy-this-prompt) uses an official GitHub download with authentication when required. The default selects GitHub’s latest stable release. To reproduce the first private release, request `v0.1.0` explicitly. A missing tag, denied access or a failed API request must stop the install. A release marked as a prerelease requires an explicit tag.
 
-For each private release, choose a reviewed commit after the platform and client checks pass. Match the tag `vX.Y.Z` to the package version in `pyproject.toml`. Create an annotated tag and publish a GitHub Release inside the private repository when authorized. Mark the preferred stable version as latest. GitHub generates its source ZIP automatically. Keep existing tags fixed and issue a new version for changes.
+For each release, choose a reviewed commit after the platform and client checks pass. Match the tag `vX.Y.Z` to the package version in `pyproject.toml`. Create an annotated tag and publish a GitHub Release only when authorized. Run the extended Tests workflow on the candidate before tagging. Verify tag validation before publishing. The release event validates again after publication and cannot block it retroactively. Mark the preferred stable version as latest. GitHub generates its source ZIP automatically. Keep existing tags fixed and issue a new version for changes.
 
 Repeat the [agent setup](AGENT_SETUP.md) from empty directories with both the default request and the exact tag. Check the resolved commit, installed `--version`, both survey callers and client discovery. A private GitHub Release retains repository access controls.

@@ -7,7 +7,6 @@ from pathlib import Path
 
 from . import lineage, r_analyzer, stata_analyzer
 from .query import query
-from .sources import Failure
 from .store import run
 
 
@@ -25,9 +24,7 @@ def demo():
         return query(db, "callers", name="total")
 
 
-def doctor(database, *, explicit, home=None):
-    from .hooks import SETTINGS, configure
-
+def doctor(database, *, explicit):
     try:
         r = r_analyzer.version()
     except OSError:
@@ -38,7 +35,7 @@ def doctor(database, *, explicit, home=None):
         "r": r or "Install R with Rscript on PATH",
         "stata": registry
         if registry == "0.6.0"
-        else 'Install or repair the Stata extra. Run python -m pip check and from the checkout python -m pip install ".[stata]"',
+        else 'Install Stata support from the trusted source with python -I scripts/setup_agent.py install --stata or use python -m pip install ".[stata]" in a standalone environment',
         "lineage": tracer
         if registry == "0.6.0" and tracer == "1.1.0"
         else "Install the Stata extra for registry 0.6.0 and do2screen-py 1.1.0",
@@ -58,26 +55,4 @@ def doctor(database, *, explicit, home=None):
         result["workspace_check"] = check["status"]
     else:
         result["workspace_check"] = "No index here. Run syndesmos index . in a project"
-    if home is not None:
-        results = {}
-        for client in SETTINGS:
-            try:
-                results[client] = configure(
-                    database, client, home, install=True, inspect=True
-                )
-            except Failure as exc:
-                results[client] = (
-                    "invalid" if exc.status != "unavailable" else exc.detail["reason"]
-                )
-                if result["status"] == "ok":
-                    result["status"] = (
-                        "invalid_settings"
-                        if exc.status != "unavailable"
-                        else "unavailable"
-                    )
-            except (ValueError, OSError):
-                results[client] = "invalid"
-                if result["status"] == "ok":
-                    result["status"] = "invalid_settings"
-        result["hooks"] = results
     return result

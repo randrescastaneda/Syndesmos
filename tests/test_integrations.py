@@ -33,12 +33,12 @@ class Integrations(unittest.TestCase):
         self.cli("skill", "install", "--client", "both")
         for folder in (".agents", ".claude"):
             file = self.home / folder / "skills/syndesmos/SKILL.md"
-            self.assertTrue(file.read_text().startswith("---\nname: syndesmos\n"))
+            self.assertTrue(file.read_text(encoding="utf8").startswith("---\nname: syndesmos\n"))
         self.assertFalse(self.cli("skill", "install", "--client", "both")["changed"])
         file.write_bytes(b"edited")
-        self.assertIn(
-            "modified", self.cli("skill", "status", "--client", "both")["messages"][1]
-        )
+        skills = self.cli("skill", "status", "--client", "both")["skills"]
+        self.assertEqual(skills["claude"]["state"], "modified")
+        self.assertEqual(skills["codex"]["state"], "installed")
         for action in ("install", "remove"):
             self.cli("skill", action, "--client", "both", ok=False)
             self.assertEqual(file.read_bytes(), b"edited")
@@ -72,71 +72,6 @@ class Integrations(unittest.TestCase):
         self.assertEqual(len(self.cli("status", "--workspace", "group")["projects"]), 2)
         self.cli("status", "--workspace", "research", "--db", "test.db", ok=False)
 
-    def test_connect(self):
-        import tomllib
-
-        self.register()
-        codex = self.home / ".codex/config.toml"
-        codex.parent.mkdir()
-        first = b'# important\r\nmodel = "abc"\r\n'
-        codex.write_bytes(first)
-        claude = self.home / ".claude.json"
-        claude.write_bytes(b'{"theme":"dark"}')
-        flags = ["--client", "both", "--workspace", "research"]
-        self.cli("connect", *flags)
-        self.assertFalse(self.cli("connect", *flags)["changed"])
-        key = "syndesmos-research"
-        spec = tomllib.loads(codex.read_text())["mcp_servers"][key]
-        config = json.loads(claude.read_bytes())
-        self.assertEqual(config["mcpServers"][key]["args"], spec["args"])
-        request = dict(
-            jsonrpc="2.0", id=1, method="tools/call", params={"name": "status"}
-        )
-        answer = subprocess.check_output(
-            [spec["command"], *spec["args"]],
-            input=json.dumps(request).encode() + b"\n",
-            env=self.env,
-            cwd=self.home,
-            timeout=10,
-        )
-        self.assertFalse(json.loads(answer)["result"]["isError"])
-        saved = claude.read_bytes()
-        config["mcpServers"][key]["command"] = "other"
-        edited = json.dumps(config).encode()
-        claude.write_bytes(edited)
-        for action in ("connect", "disconnect"):
-            self.cli(action, *flags, ok=False)
-            self.assertEqual(claude.read_bytes(), edited)
-            self.assertIn(key, codex.read_text())
-        claude.write_bytes(saved)
-        self.cli("disconnect", *flags)
-        self.assertEqual(codex.read_bytes(), first)
-        self.assertEqual(json.loads(claude.read_bytes()), {"theme": "dark"})
-        self.assertFalse(self.cli("disconnect", *flags)["changed"])
-
-    def test_plugin(self):
-        self.register()
-        result = self.cli("plugin", "research")
-        root = Path(result["marketplace"])
-        package = root / "plugins/syndesmos-research"
-        self.assertTrue((package / "skills/syndesmos/SKILL.md").is_file())
-        self.assertTrue((root / ".agents/plugins/marketplace.json").is_file())
-        self.assertTrue((root / ".claude-plugin/marketplace.json").is_file())
-        self.assertFalse(self.cli("plugin", "research")["changed"])
-        file = package / ".mcp.json"
-        file.write_bytes(b"custom")
-        self.cli("plugin", "research", ok=False)
-        self.assertEqual(file.read_bytes(), b"custom")
-
-    def test_legacy_settings(self):
-        self.register()
-        legacy = self.home / ".claude/.config.json"
-        legacy.parent.mkdir()
-        legacy.write_bytes(b"{}")
-        self.cli("connect", "--workspace", "research", "--client", "claude")
-        self.assertIn("mcpServers", json.loads(legacy.read_bytes()))
-        self.assertFalse((self.home / ".claude.json").exists())
-
     def test_bad_parent(self):
         (self.home / ".claude").write_bytes(b"file")
         self.cli("skill", "install", "--client", "both", ok=False)
@@ -152,53 +87,14 @@ class Integrations(unittest.TestCase):
         self.assertEqual(self.cli("workspaces")["diagnostics"], [])
         self.assertIn("register", self.cli("workspaces")["messages"][0])
 
-    def test_plugin_boundaries(self):
-        base = self.home / ".syndesmos/plugins"
-        base.mkdir(parents=True)
-        self.cli("register", "conflict", base)
-        self.cli("plugin", "conflict", ok=False)
-        self.assertEqual(list(base.iterdir()), [])
-        project = self.home / "source"
-        project.mkdir()
-        self.cli("register", "con", project)
-        root = Path(self.cli("plugin", "con")["marketplace"])
-        self.assertNotEqual(root.name.lower(), "con")
-
-    def test_codex_removes_marker(self):
+    def test_redirected_map(self):
         self.register()
-        flags = ["--client", "codex", "--workspace", "research"]
-        self.cli("connect", *flags)
-        config = self.home / ".codex/config.toml"
-        other = b'[mcp_servers.other]\r\ncommand = "true"\r\n'
-        reformatted = config.read_bytes().split(b"\n", 2)[2].replace(b"\n", b"\r\n")
-        config.write_bytes(reformatted + other)
-        self.cli("disconnect", *flags)
-        self.assertEqual(config.read_bytes(), other)
-
-    def test_mcp_rejects_redirected_map_after_connection(self):
-        self.register()
-        self.cli("connect", "--workspace", "research", "--client", "claude")
-        spec = json.loads((self.home / ".claude.json").read_bytes())["mcpServers"][
-            "syndesmos-research"
-        ]
-        path = Path(spec["args"][-1])
+        path = self.home / ".syndesmos/workspaces/map-research.sqlite"
         other = path.with_name("second.sqlite")
         path.rename(other)
         try:
             path.symlink_to(other)
         except OSError:
             self.skipTest("Symlinks unavailable")
-        request = dict(
-            jsonrpc="2.0", id=1, method="tools/call", params={"name": "status"}
-        )
-        response = subprocess.check_output(
-            [spec["command"], *spec["args"]],
-            input=json.dumps(request).encode() + b"\n",
-            env=self.env,
-            cwd=self.home,
-            timeout=10,
-        )
-        result = json.loads(response)["result"]
-        self.assertEqual(
-            json.loads(result["content"][0]["text"])["status"], "invalid_path"
-        )
+        for args in (("--workspace", "research"), ("--db", path)):
+            self.assertEqual(self.cli("status", *args, ok=False)["status"], "invalid_path")

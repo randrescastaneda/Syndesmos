@@ -108,49 +108,10 @@ jobs:
           syndesmos demo
           syndesmos doctor
       - run: python -m scripts.ci_tests
-      - name: Measure first index and 30 warm hooks
+      - name: Measure first index and 30 caller queries
         if: matrix.python == '3.11'
         shell: bash
         run: python scripts/check_preview.py | tee -a "$GITHUB_STEP_SUMMARY"
-      - name: Test the Windows getting started guide
-        if: runner.os == 'Windows' && matrix.python == '3.11'
-        shell: pwsh
-        run: |
-          $PSNativeCommandUseErrorActionPreference = $true
-          python -m venv .venv
-          .\.venv\Scripts\python.exe -m pip install .
-          $syn = (Resolve-Path .\.venv\Scripts\syndesmos.exe).Path
-          & $syn demo
-          & $syn doctor
-          & $syn index examples/python --db .venv/sample.sqlite
-          $sites = & $syn callers total --db .venv/sample.sqlite
-          if ($sites -notcontains 'survey.py:13  report -> total' -or
-              $sites -notcontains 'survey.py:20  baseline -> total') { throw "Unexpected callers" }
-      - name: Test the macOS and Linux getting started guide
-        if: runner.os != 'Windows' && matrix.python == '3.11'
-        shell: bash
-        run: |
-          python3 -m venv .venv
-          . .venv/bin/activate
-          python -m pip install .
-          syndesmos demo
-          syndesmos doctor
-          syndesmos index examples/python --db .venv/sample.sqlite
-          sites=$(syndesmos callers total --db .venv/sample.sqlite)
-          grep -Fx 'survey.py:13  report -> total' <<< "$sites"
-          grep -Fx 'survey.py:20  baseline -> total' <<< "$sites"
-
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        if: runner.os != 'Linux' && matrix.python == '3.11'
-        with:
-          node-version: '22'
-          cache: npm
-          cache-dependency-path: .github/clients/package-lock.json
-      - name: Exercise Claude Code and Codex against loopback
-        if: runner.os != 'Linux' && matrix.python == '3.11'
-        run: |
-          npm ci --prefix .github/clients --no-audit --no-fund
-          python scripts/check_clients.py .github/clients
 
   adapters:
     needs: fast

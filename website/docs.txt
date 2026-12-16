@@ -1,278 +1,236 @@
-Get started
-Install Syndesmos, check the bundled survey, then connect a project you choose. The sample works without R, Stata, or a Git checkout.
+Start with your project
+Syndesmos reads your code and maps where calculations connect. It never runs the project. Use an agent with terminal access or type the commands yourself.
 
-## agent-install Install Syndesmos
-Use the agent prompt or choose your operating system for terminal commands. Both routes use the <a href="@@repo/releases/latest">GitHub release</a> and <a href="https://www.python.org/downloads/">Python 3.11+</a> with SQLite, venv, and ensurepip. You can download the source ZIP without a GitHub account.
+## agent-install Install and verify
+These instructions cover version @@version. For an older installation, see <a href="@@repo/blob/main/docs/MIGRATION.md">moving from v0.1</a> first.
 
 [installer]
 
-Close other client sessions before changing settings. The prompt checks the latest stable ZIP against its commit and configures only the current client. The client can share query results with its model provider. Hooks and watchers stay off.
+For offline use, get the matching wheel (an installable Python package) from a reviewed main or tag <a href="@@repo/actions/workflows/tests.yml">Tests run</a>. Sign in and extract the syndesmos-wheel download within seven days.
 
-## survey Verify the sample
-Using Codex or Claude Code? Restart it, review any trust prompts, then ask this question in a new session.
+:::Agent
+Install Syndesmos offline from this core wheel and matching source folder. Verify the installation.
 
-:::Ask your agent
-Use the syndesmos skill and the survey workspace. Check status and coverage, then find the callers of total. Cite each file and line. Do not edit anything.
-
-For the same check in a terminal, pick your managed platform in the command menu. Choose Standard CLI if `syndesmos` is already on your PATH. Your choice applies to the command blocks across these guides in this tab.
-
-:::Terminal
-syndesmos --version
-syndesmos status --workspace survey
-syndesmos callers total --workspace survey
-
-:::Output
-@@callers
-
-Look for four definitions and three possible calls. The two lines above show who uses `total`. The third call goes from `report` to `deflate`. <a href="examples.html#callees">See when the report skips it</a>.
-
-The installer keeps the sample in `~/.syndesmos/samples/survey`. The built-in `demo` runs a shorter example in a temporary folder, so it gives different line numbers. If your sample uses a different name, substitute it for `survey` throughout.
+:::Setup
+python3 -I scripts/setup_agent.py install --wheel "PATH.whl"
 
 ## project Map your own project
-Open a terminal in a small, trusted project folder. Use a new workspace name such as `research`. Registering it locally leaves it disconnected from your agents. Keep raw data and credentials outside the selected folder.
+Open the folder containing your code. Keep private data and credentials outside it. A plain folder works without Git.
+
+:::Agent
+Use Syndesmos to map my current project. Reuse its map if it already has one.
 
 :::Terminal
-syndesmos register research .
 syndesmos workspaces
-syndesmos status --workspace research --json
+syndesmos index .
+syndesmos status
 
-Substitute a real function name for `my_function`. Named queries work from any directory.
+Expect file and definition counts and a list of missing tools. A workspace is one or more project folders sharing a map. A unique match reuses that map, even from a subfolder. If several match, choose the group you intend to use.
 
-:::Terminal
-syndesmos callers my_function --workspace research
-syndesmos impact my_function --workspace research --depth 3
+## structure Understand the code
+A symbol is a name in your map, such as a function or program. Start with the list of names and look for a report or main calculation. Substitute its name for NAME in the commands.
 
-Use 1–40 characters, starting with a lowercase letter. The other characters can be lowercase letters, digits, underscores, or hyphens. Never register your whole home directory. To change the folder list, use a new name.
-
-### Give your agent access
-
-After reviewing coverage, run the following from the retained release folder if you want the installer to manage the new connection. For Claude Code replace `codex` with `claude`. Choose `both` only to configure both. The registered workspace already supplies the paths.
-
-:::macOS or Linux
-python3 -I scripts/setup_agent.py install --client codex --workspace research
-
-:::Windows PowerShell
-py -3 -I scripts/setup_agent.py install --client codex --workspace research
-
-Restart the client and ask for a status check on `research`. For a new workspace you can also register and connect in the same installer command by adding `--project "/path/to/project"` for each disjoint folder. Use `--client` alone with `install` to add only the skill.
-
-## workspace Work across folders
-A named workspace can contain sibling packages and scripts. From the extracted release folder, try this group after enabling <a href="#languages">R support</a>. The directories must be separate and cannot contain each other.
+:::Agent
+Explain how this project works. Identify likely starting points and follow one calculation. Cite files and lines and flag gaps.
 
 :::Terminal
-syndesmos register team_demo examples/python examples/r/prices examples/r/survey
-syndesmos status --workspace team_demo --json
-syndesmos callers deflate --language r --workspace team_demo
+syndesmos symbols
+syndesmos callees NAME
 
-The Python and R examples both define `deflate`. Use `--language` to distinguish them or `--project-id` from status to choose a particular member. A shared name alone cannot establish a call between languages.
+Look for the file and line of each definition and the names it uses. Check the surrounding source to see when those calls can happen.
 
-### Directory and database alternatives
+## dependencies Investigate a change
+:::Agent
+What would happen if I changed this function? Show direct callers, affected reports and what to test.
 
-For a quick local check, run `syndesmos index .` and query from that directory without a workspace flag. To choose your own database, pass the same `--db PATH` on each command and keep the file outside indexed folders. Repeat the same roots and `--project` flags on refresh. Use either `--workspace` or `--db` on a query.
+:::Terminal
+syndesmos callers NAME
+syndesmos impact NAME --depth 3
 
-## refresh Refresh after edits
-A query checks the source against its stored snapshot. If it reports `stale`, refresh the named map. Fix any syntax error and retry. A failed parse preserves the last valid snapshot.
+Callers point to direct uses. Impact follows chains of calls up to the chosen number of steps. These are possibilities. Even a result with zero resolved callers can miss a dynamic call.
+
+## workspace Work across projects
+Open the parent of two separate folders. Replace analysis and helpers with their actual names. Use research or another unused workspace name.
+
+:::Agent
+Map the analysis and helpers folders together as research. Show the projects and list their functions.
+
+:::Terminal
+syndesmos register research analysis helpers
+syndesmos workspaces
+syndesmos status --workspace research
+syndesmos symbols --workspace research
+
+Expect two projects. One folder also works. Repeat registration with the same paths, or use another name for a different group. Each map keeps separate evidence. Names start with a lowercase letter and allow up to 40 lowercase letters, digits, hyphens and underscores. For R, register each package root separately in the group.
+
+:::Agent
+Find every map containing this folder. Let me choose if several fit.
+
+:::Terminal
+syndesmos workspaces
+
+An asterisk marks matches. Each path is paired with its project ID. In `workspaces --json` use `workspaces[].project_ids` to distinguish folders with the same name. Use `--workspace research` from any directory or `--db "PATH"` for a particular database. Custom databases outside the default locations always require the path.
+
+## evidence Preserve reasons and runs
+Keep a decision with the file supporting it. Replace NAME, FILE and the claim with your own. Continue with the research group. Replace PROJECT_ID with the ID next to the full folder path in the workspace list. FILE is relative to that folder.
+
+:::Agent
+In the research group, remember why we made this decision. Confirm which project the file belongs to. Cite the relevant file and show me the draft for review.
+
+:::Terminal
+syndesmos note NAME --author Analyst --author-type human --claim "Reason for the decision" --evidence FILE --workspace research --project-id PROJECT_ID
+syndesmos explain NAME --workspace research --project-id PROJECT_ID
+
+Review the claim and its sources. Only approve a specific draft you agree with. The <a href="examples.html#notes">worked example</a> shows how to approve and revise one.
+
+:::Agent
+Import the sanitized summary run.json into research. Show what happened and distinguish it from possible calls.
+
+:::Terminal
+syndesmos import-run run.json --workspace research
+syndesmos runs --workspace research
+syndesmos events RUN_ID --workspace research
+
+Use the returned ID for RUN_ID. A summary describes one execution and must match the recorded map version. See the <a href="examples.html#runs">event format and examples</a>. Never supply raw logs or data.
+
+## refresh Update a map
+Return to a project folder with a single matching map for the remaining examples. For a named group you can stay in the parent folder and add `--workspace research` to each map command.
+:::Agent
+Update the map and tell me what changed. Flag decisions that need another review.
+
+:::Terminal
+syndesmos refresh
+syndesmos status
+
+Refresh reports files added, removed or modified since the last saved map, with up to 50 paths. It also flags changes in analysis tools. A rename counts as a removal and an addition. To refresh a named group from elsewhere use
+
+:::Agent
+Refresh all folders in research and check coverage.
 
 :::Terminal
 syndesmos refresh --workspace research
 syndesmos status --workspace research
 
-For active editing, start a foreground watcher in a second terminal. It checks for changes on startup and then every two seconds. Stop it with Ctrl+C. Polling reads the eligible files, so larger projects take longer.
+For continuous updates during an editing session only
+
+:::Agent
+Keep the research map current during this session. Stop watching when we finish.
 
 :::Terminal
-syndesmos watch --workspace research --interval 2
+syndesmos watch --workspace research
 
-## languages Language support
-<strong>Python.</strong> Bare calls in top-level function bodies, including async functions, resolve to definitions in the same file. Methods, nested scopes, imports, comprehensions, decorators, defaults, and dynamic dispatch can leave gaps.
+This checks every two seconds until stopped. Press Ctrl+C in a terminal. No permanent service is installed.
 
-<strong>R.</strong> Install <a href="https://cran.r-project.org/">base R</a> and verify `Rscript --version`. Each package needs its own root with DESCRIPTION, NAMESPACE, and R sources. The parser runs with `--vanilla`. Explicit namespace calls and simple imports can resolve across packages. Dynamic dispatch and nonstandard evaluation remain incomplete.
+## languages Check language support
+:::Agent
+Check my map for missing language tools. Explain any gaps and help me fix them.
 
-<strong>Stata.</strong> Install <a href="https://git-scm.com/downloads">Git</a> and the optional dependencies below from the extracted release. Git downloads the pinned command registry and do2screen-py. Analysis works without a Stata license. Simple programs and literal file paths are supported. Macros, continuations, and complex control flow can leave gaps. Variable lineage needs a <a href="examples.html#stata">manifest</a>.
+:::Terminal
+syndesmos doctor
+syndesmos status --json
 
-For a managed installation, use the retained release folder to add the pinned analyzers. This setting carries over to repair and upgrade.
+Python is built in. It resolves direct calls in top-level functions within a file. Methods, imports and dynamic calls can be missed. R needs Rscript on the system search path. Package exports and declared imports can be linked, with limits on dynamic calls.
 
-:::macOS or Linux
+Stata needs Git and two optional packages. Use the extracted source folder for installation. Return to your project and refresh afterward. A manifest declares the order of do-files. For tracing, each project with do-files needs its own `manifest.json` in the project root. Status identifies any missing manifests. A folder alone gives no execution order.
+
+:::Agent
+Install the optional Stata tools for Syndesmos, verify them and refresh my map.
+
+:::Setup
 python3 -I scripts/setup_agent.py install --stata
 
-:::Windows PowerShell
-py -3 -I scripts/setup_agent.py install --stata
-
-For a separate activated virtual environment use `python -m pip install ".[stata]"` instead. Run `syndesmos doctor` after setup and refresh each affected workspace. Look for `projects[].missing` in status JSON before trusting an empty result.
-
-## evidence Interpret the evidence
-<strong>Static calls</strong> show possible paths. <strong>Declared order</strong> describes the sequence you supplied. <strong>Recorded runs</strong> report what was observed for one scenario. <strong>Reviewed notes</strong> document why someone chose a rule. Each answers a different question.
-
-Only `ok` exits zero. A known function can have zero resolved callers. An `unknown` name has no matching definition. An `ambiguous` result lists candidates. An `unavailable` analyzer leaves a coverage gap. Check diagnostics in every case.
-
-Most commands accept `--json`. Read `status`, `schema_version`, `digest`, and `diagnostics`. Use `--limit` from 1 to 100 and `--offset` with the returned `next_offset`. Keep the same snapshot across pages. If results are truncated, narrow the query. File locations are relative and lines start at one.
-
-## agents Codex and Claude Code
-The skill tells the agent how to investigate. The read-only MCP server gives it access to one workspace. If you installed with the prompt, the survey connection already exists. To check it, use the command for your client.
-
-:::Codex
-codex mcp get syndesmos-survey
-
-:::Claude Code
-claude mcp get syndesmos-survey
-
-A connection is user-scoped. Sessions with access to the server can query the entire connected workspace. The server exposes `status`, `callers`, `callees`, `impact`, `trace`, `explain`, `runs`, and `events`. Use the CLI for writes and refreshes.
-
-### Standalone connection
-
-For an independent CLI installation with an existing `research` workspace, run these commands once, substituting `claude` for `codex` if needed. Skip them if the installer already manages this connection.
+:::Agent
+Trace this Stata variable back to its inputs. Distinguish declared order from a recorded run.
 
 :::Terminal
-syndesmos skill install --client codex
+syndesmos trace NAME
+
+Look for source lines and inputs outside the calculation. See the <a href="examples.html#stata">Stata example</a>.
+
+## help Solve common problems
+:::Agent
+Diagnose my map. Check its location, freshness, missing tools and unresolved names. Tell me what is still uncertain.
+
+:::Terminal
+syndesmos workspaces
+syndesmos doctor
+syndesmos status --json
+syndesmos symbols
+
+<strong>Missing or stale map?</strong> Check the selected folder. Map it if new or refresh it after edits. A failed analysis keeps the old map. Correct the reported file before retrying. If a folder moved, keep the old map for its history.
+
+<strong>Unknown or ambiguous name?</strong> Check spelling. Select the right language or project ID. More than one definition may still match.
+
+:::Agent
+Show matching definitions of NAME in Python. Ask me which one if necessary.
+
+:::Terminal
+syndesmos symbols --language python
+syndesmos callers NAME --language python --project-id ID
+
+Use the ID shown for the intended project. For more results follow `next_offset` with `--offset`. Use `--limit` from 1 to 100. Operations return zero on success. Structured output includes status, a source fingerprint called digest and diagnostics describing gaps.
+
+## agents Add or remove a skill
+A skill is a guide your agent follows. Use codex for Codex, claude for Claude Code or both. Restart the selected agent afterward. Other terminal agents can read the <a href="@@repo/blob/main/src/syndesmos/SKILL.md">same guide</a>.
+
+:::Agent
+Install the Syndesmos skill for Codex and verify it. Leave my other settings alone.
+
+:::Setup
+python3 -I scripts/setup_agent.py install --client codex
+
+:::Terminal
 syndesmos skill status --client codex
-syndesmos connect --workspace research --client codex
 
-Restart and check `syndesmos-research` with your client. For custom stdio configuration, use the absolute executable and arguments `["mcp", "--workspace", "research"]`. Choose a single connection method per workspace and client.
+:::Agent
+Remove only my Codex Syndesmos skill. Keep the program and maps.
 
-### Disconnect or remove guidance
-
-Use the same executable and client that installed the integration. The first command removes just the named connection. The second removes the client’s shared skill for all workspaces. Run it only if you no longer need the guidance. Managed repair respects explicit removals.
-
-:::Remove one connection
-syndesmos disconnect --workspace research --client codex
-
-:::Remove the shared skill
+:::Terminal
 syndesmos skill remove --client codex
 
-## plugins Native plugins
-For clients with marketplace support you can package a registered workspace as a local plugin with its own skill and read-only connection. Use this route on a client without a duplicate standalone setup. Keep the generated marketplace private because it contains absolute paths.
-
-:::Terminal
-syndesmos plugin research
-
-Review the files, replace `MARKETPLACE_PATH` with the directory printed above and use the matching pair of commands. Restart and check the plugin list.
-
-:::Codex
-codex plugin marketplace add "MARKETPLACE_PATH"
-codex plugin add syndesmos-research@syndesmos-research-local
-codex plugin list
-
-:::Claude Code
-claude plugin marketplace add "MARKETPLACE_PATH"
-claude plugin install syndesmos-research@syndesmos-research-local
-claude plugin list
-
-### Remove a plugin
-
-Use the corresponding client before removing the engine. Generated files remain available for inspection.
-
-:::Codex
-codex plugin remove syndesmos-research@syndesmos-research-local
-codex plugin marketplace remove syndesmos-research-local
-
-:::Claude Code
-claude plugin uninstall syndesmos-research@syndesmos-research-local
-claude plugin marketplace remove syndesmos-research-local
-
-## hooks Optional hooks
-`syndesmos install` configures event hooks. Use <a href="#agent-install">the managed installer</a> to install the engine. For an isolated hook trial on macOS or Linux, use an activated standalone environment and a registered `research` workspace. Run these commands in a separate shell.
-
-:::POSIX shell · standard CLI
-demo_home=$(mktemp -d)
-syndesmos install --client codex --home "$demo_home" --workspace research
-syndesmos doctor --home "$demo_home" --workspace research
-export CODEX_HOME="$demo_home/.codex"
-
-For Claude Code use `--client claude` and `export CLAUDE_CONFIG_DIR="$demo_home/.claude"`. Start the client from that shell inside a workspace member. Review trust prompts. Hooks can refresh the map and inject up to 3,000 characters of context. To remove them before closing the shell, match the original client, home, and workspace.
-
-:::POSIX shell · standard CLI
-syndesmos uninstall --client codex --home "$demo_home" --workspace research
-
-## access Manual download
-Open the <a href="@@repo/releases/latest">latest release</a> and choose <strong>Assets → Source code (zip)</strong>. Extract the ZIP and open the folder containing `scripts/setup_agent.py`. The v0.1.0 archive includes earlier instructions written during the private preview. Use the <a href="#agent-install">platform tabs above</a> for current commands.
-
-Choose <strong>CLI only</strong> to try the sample without changing any agent settings. To skip installation altogether, <a href="index.html#explore">explore the interactive maps</a>.
-
-## install Standalone CLI and demo
-Start in the extracted release folder. Choose this alternative if you prefer to manage your own virtual environment. It leaves client settings alone. Skip it after a managed installation.
-
-:::macOS or Linux
-python3 -m venv .venv
-. .venv/bin/activate
-python -m pip install .
-syndesmos demo
-syndesmos doctor
-
-:::Windows PowerShell
-py -3 -m venv .venv
-.\.venv\Scripts\python.exe -m pip install .
-$syn = (Resolve-Path .\.venv\Scripts\syndesmos.exe).Path
-& $syn demo
-& $syn doctor
-
-The demo creates a temporary example and removes it afterward. Here is its output from this build.
-
-:::Output
-@@demo
-
-An initial “No index here” from `doctor` is expected. The R and Stata analyzers are optional. In PowerShell, substitute `& $syn` for `syndesmos` in subsequent commands. In a new terminal, run the activation or `$syn` line again from the installation folder.
-
-### Other installation options
-
-With uv, run `uv tool install .` from the checkout.
-
-<strong>Offline installation.</strong> Sign in to GitHub and open a successful full <a href="@@repo/actions/workflows/tests.yml">Tests run</a> on a reviewed main commit or release tag. Download the `syndesmos-wheel` artifact within seven days. Documentation-only runs can omit it. Avoid pull request artifacts.
-
-Extract the wheel archive on the offline machine. In that folder, follow the virtual environment steps above, replacing `install .` with `install --no-index --find-links . syndesmos`. The wheel includes the demo. The longer examples require the source ZIP.
-
-To run the survey walkthrough after a standalone install, register the example once from the extracted root. In PowerShell use `& $syn` for the command.
-
-:::Terminal
-syndesmos register survey examples/python
-
-For a managed offline core setup, use the installer in your extracted release with `install --wheel PATH --sample` and a trusted core wheel. Supply the wheel again on offline repairs and upgrades. This option cannot be combined with Stata support.
-
-## privacy Privacy and local storage
-Index only the source you intend to inspect. The analyzer reads syntax without executing the selected scripts. Hidden entries, symlinks, common build folders, and some credential filenames are skipped. Filename rules cannot identify all sensitive files. Keep raw survey data, credentials, and logs out of the project.
-
-The local map holds paths, hashes, identifiers, and locations. Notes and runs can add private metadata. Only grant trusted clients access to a workspace. Context shared with a client can reach its model provider. The interactive website uses fixed examples and never asks for your code.
-
-Use a trusted environment and PATH. In unfamiliar directories use `python -I -m syndesmos` from the trusted environment. Back up SQLite databases privately before upgrading, moving, or removing them. Notes and histories do not migrate automatically.
-
-## help Troubleshooting
-<strong>GitHub cannot find the release?</strong> Check the tag in <a href="@@repo/releases">GitHub Releases</a>. If your agent cannot fetch the ZIP, use the <a href="#access">manual download</a> for that tag. Stop if the requested release is missing. Never substitute a branch or paste credentials into chat.
-
-<strong>The terminal cannot find Syndesmos?</strong> Pick the managed command format for your OS in a command block. The executable is under `~/.syndesmos/agent/venv/bin` or `%USERPROFILE%\.syndesmos\agent\venv\Scripts` on Windows. A standalone install requires its own environment.
-
-<strong>Engine installed but agent tools missing?</strong> Run the installer’s `check --json`. The `installed` flag covers the engine. Inspect `managed_clients` and the <a href="#agents">MCP entry</a> separately. Check the original client home, restart the client, and review trust prompts. Back up conflicting edits before resolving them, then repeat the same install command.
-
-<strong>Workspace name already taken?</strong> Keep your existing project. Add `--workspace survey_test` alongside `--sample` and use that name in subsequent queries. Inspect unexpected sample contents before proceeding.
-
-<strong>Stale or missing results?</strong> Run `syndesmos workspaces`, confirm the name, refresh the right workspace, and inspect `status --json` with that same workspace. Check missing analyzers and unresolved calls before interpreting the result.
+Use the managed command so future repairs honor your choice. Modified files are preserved. Keep skill locations outside mapped projects.
 
 ## update Upgrade, repair or remove
-Close the clients first. In the release folder, run the installer with one action at a time. Windows users should replace `python3` with `py -3`.
+Use the trusted source folder for each action. Check first. For old connections follow the <a href="@@repo/blob/main/docs/MIGRATION.md">migration guide</a> before upgrading.
 
-:::Inspect the managed installation
-python3 -I scripts/setup_agent.py check --json
+:::Agent
+Check my installation and identify anything to migrate before an upgrade. Make no changes yet.
 
-### Upgrade
+:::Setup
+python3 -I scripts/setup_agent.py check
 
-Download the desired release into a fresh folder. Run this from the new folder, including when an older development build shows the same version. Ordinary installation can reuse the current engine. Keep the new folder for maintenance.
+### Upgrade to a new version
 
-:::Upgrade from the new release
+Download the <a href="@@repo/releases/latest">new release ZIP</a>, extract it and open its folder before running upgrade. The installer uses the local source. An offline wheel must match that version.
+
+:::Agent
+Upgrade Syndesmos to the latest stable release. Verify the version and my maps.
+
+:::Setup
 python3 -I scripts/setup_agent.py upgrade
 
-### Repair
+### Restore missing files from the same version
 
-Use the retained release folder to restore missing managed files. Preserve the ownership record at `~/.syndesmos/agent/clients.json`. Review conflicting files before retrying. Repair and upgrade remember the original client locations and the Stata option.
+:::Agent
+Repair Syndesmos and verify that the demo passes. Preserve any edited skills.
 
-:::Repair the current version
+:::Setup
 python3 -I scripts/setup_agent.py repair
 
-### Uninstall
+A successful upgrade or repair reports the version and a passing demo. Refresh affected maps. For an edited skill, save your changes privately before moving it aside.
 
-Stop watchers. Remove separately configured connections, plugins, skills, and hooks before their runtime. Repair a damaged runtime first if the installer needs it to remove integrations. This command removes managed client entries and the environment. Your workspace maps, notes, and runs remain under `~/.syndesmos`.
+### Remove the managed installation
 
-:::Remove the managed installation
+:::Agent
+Uninstall the managed copy of Syndesmos. Keep my projects, maps, decisions and runs.
+
+:::Setup
 python3 -I scripts/setup_agent.py uninstall
 
-### Manual installations
+The managed program and its owned skills are removed. Maps remain available after reinstallation.
 
-Update the trusted checkout and run `python -m pip install --upgrade .` in the environment. Repeat the Stata installation if applicable. For uv, run `uv tool install --force .`. Check `doctor` and refresh the map.
+## privacy Keep your work private
+Maps live under `~/.syndesmos` by default. They hold paths, names, file fingerprints, notes and event summaries. Hidden folders, links and common credential names are skipped. Filters cannot identify every secret. Keep backups private. Only share approved evidence with an agent because its provider may receive the results.
 
-To remove Syndesmos, stop watchers and uninstall client hooks first. Use `python -m pip uninstall syndesmos` or `uv tool uninstall syndesmos`. Maps remain in place. Check the path reported by status and back up any decision and run history before deleting local state.
+## survey Optional household example
+Try <a href="examples.html#python">the fictional household income analysis</a>. The name survey is just an example workspace name. It has no special meaning. Use the <a href="reference.html">reference</a> for all available operations.

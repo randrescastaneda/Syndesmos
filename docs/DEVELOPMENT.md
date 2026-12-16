@@ -1,88 +1,49 @@
-# Offline workspace guide
+# Explore and maintain your map
 
-## Install
+Start with [your own folder](GETTING_STARTED.md). For NAME use an exact spelling from the map.
 
-Start with the [installation and two-caller demo](../README.md#install-and-try-it). Python 3.11+ with SQLite runs the core. A source installation normally downloads build tools. The wheel installs offline. For editable development using preinstalled build tools, see the [Cloud guide](CODEX_CLOUD.md). Keep the environment trusted and outside the projects you plan to analyze.
+| Ask your agent | Terminal | Look for |
+|---|---|---|
+| Explain the structure and show the main functions. | `syndesmos status`, then `syndesmos symbols` | Coverage, names, files and lines |
+| What depends on NAME? | `syndesmos callers NAME` | Each possible call site |
+| What does NAME use? | `syndesmos callees NAME` | Targets and unresolved references |
+| Which reports could change if I edit NAME? | `syndesmos impact NAME --depth 3` | One shortest path per upstream name, up to 1,000 names and depth 1–8 |
+| Trace NAME to its Stata inputs. | `syndesmos trace NAME` | Latest version, inputs and dataset boundaries |
+| Update the map and tell me what changed. | `syndesmos refresh` | Added, removed and changed files, up to 50 paths and any tool change |
+| Keep this map fresh during this session. | `syndesmos watch` | Checks every two seconds. Stop with Ctrl+C or ask the agent to stop. |
 
-### Choose language support
+## Work across folders
 
-- Python works immediately. Run `syndesmos doctor` from the project directory to check the installation. The optional entries can be absent on a healthy core installation. If Stata is unexpectedly missing, run `python -m pip check` in the active environment and repeat the Stata install to repair missing dependencies.
-- For R install base R with `Rscript` on PATH. Check `Rscript --version` in the same terminal. CI tests 4.5.0. The parser runs in a temporary directory with `--vanilla` and never loads the indexed packages.
-- For Stata, install Git and run `python -m pip install ".[stata]"` in the same virtual environment from the checkout. On Windows use `.\.venv\Scripts\python.exe` in place of `python`. With uv, use `uv tool install --force ".[stata]"` from the checkout. Initial setup fetches the [pinned](../pyproject.toml) registry 0.6.0 and do2screen-py 1.1.0 from GitHub. No licensed runtime is used. The registry and tracer supply command metadata and variable provenance respectively.
-- After changing tools, repeat the original index command. Check `projects[].missing` in JSON or read the coverage warnings in `status`. A missing analyzer can yield `unavailable` on a query.
+**Agent** — “Group my analysis and helpers folders as research. Check both and show where they call one another.”
 
-### Diagnose, upgrade or remove
-
-| Symptom | What to do |
-|---|---|
-| Command missing | Reactivate the virtual environment, or use its Python executable with `-I -m syndesmos demo`. Run `syndesmos --version` to confirm the selected install. |
-| No index here | Run `syndesmos index .` in a project. Use the same directory for queries. If you set `--db`, supply it every time. |
-| Stale results | Repeat your index command with the same project list. Fix any reported syntax error, then retry. |
-| Unexpected callers | Check `status --json` and narrow by language or project ID. Unresolved diagnostics signal limits on coverage. |
-| No client context | Run `syndesmos doctor --db PATH --home HOME` using the same interpreter and home as installation. Only an explicit `--home` inspects hook files. Configured means matching commands exist for all events. Check client trust separately. |
-
-For an upgrade in place, update the trusted checkout and run `python -m pip install --upgrade .` or repeat the Stata installation command. For uv use `uv tool install --force .`. Back up local databases first. If the database format is incompatible, keep the original and select a new path. There is no automatic migration of notes and run history to a new database.
-
-To remove the tool, stop watchers and [uninstall hooks](#codex-and-claude-code) before changing interpreters or removing the environment. Run `python -m pip uninstall syndesmos` in the same environment or `uv tool uninstall syndesmos`. This leaves databases in place. Use the path printed by `status` to identify the right one before deleting any private state.
-
-## Create and query a workspace
-
-For a single root the CLI defaults to `~/.syndesmos/<project-id>.sqlite`. The first root of an index command determines the default. Redirected default paths and databases missing the named project are rejected. Use an explicit external path for a custom location. Later commands use the current directory. For groups, choose an explicit external database per group. The following examples use a temporary folder in a POSIX shell. In PowerShell assign a fresh directory under the system temporary folder to `$state`. The CLI creates missing database parents.
+**Terminal** — From the parent folder run
 
 ```sh
-state=$(mktemp -d)
-db="$state/research.sqlite"
-syndesmos index examples/python --project examples/r/prices --project examples/r/survey --project examples/stata --db "$db" --json
-syndesmos status --db "$db" --json
-syndesmos callers total --db "$db" --json
-syndesmos callers deflate --language r --db "$db" --json
-syndesmos callees driver.do --db "$db" --json
-syndesmos impact total --depth 3 --db "$db" --json
-syndesmos trace real_welfare --db "$db" --json
+syndesmos register research analysis helpers
+syndesmos workspaces
+syndesmos status --workspace research
+syndesmos symbols --workspace research
+syndesmos refresh --workspace research
 ```
 
-Expect Python callers `report` and `baseline`, the R caller `report` at line 4 and two Stata file drivers followed by the program call. The ordered lineage reaches labor, transfers and CPI through two statements. Origins distinguish possible static sites from declared order. There is no observed runtime evidence.
+Each path in the workspace list has its own project ID. With `workspaces --json`, look up the full path in `workspaces[].project_ids`. Use this to distinguish folders with the same name. One folder also works. Use disjoint folders. Names begin with a lowercase letter and allow up to 40 lowercase letters, digits, hyphens or underscores. Repeating registration with the same folders is safe. Use a new name for a different group. Each map has its own notes and runs. Unnamed groups can use `syndesmos index analysis --project helpers`. Custom maps need the same `--db PATH` outside the projects on every command.
 
-- Repeat `--project` to add explicit disjoint peers during creation. Keep the same set on refresh. Paths resolve to canonical directories. Each checkout has its own project ID even at the same commit. A new membership or incompatible storage version needs a new database. Do not share databases between machines or use an untrusted database.
-- Supply `--project-id` from status to select the definition, and `--language python`, `r` or `stata` for call queries. An ambiguity includes candidate locations. A duplicate name within one member can still be ambiguous. File driver names use project-relative slash-separated paths.
-- The source digest covers members, paths and bytes. Snapshot identity also covers analyzer configuration. Queries rehash all inputs and reject stale results. A full rebuild stages all facts before a second inventory. A failed member leaves the previous snapshot intact.
-- Start `syndesmos watch --db "$db" --interval 2 --json` in a separate terminal for a foreground polling watcher. It reconciles on startup and retries after invalid edits. Stop with Ctrl+C. No service is installed. Restart after switching tools. Small projects are the current target. Refresh reads eligible files into memory and full scans cost more than incremental analysis.
-- Query responses default to 50 records per collection. Use `--limit` from 1 to 100 and `--offset` with `next_offset`. Check that the snapshot stays the same across pages. The maximum offset is 1,000,000. If a further page would exceed it, the response reports `truncated` and suggests narrowing the query. Page through diagnostic details with status. Impact follows incoming calls and literal file drivers by breadth first search, records one shortest witness per symbol and stops at depth 3 by default, maximum 8, or 1,000 symbols. If truncated, continue at an affected symbol.
+## Check missing coverage
 
-## Language coverage
+**Agent** — “Check which languages this map covers. Show me any missing tools, help me add them and refresh.”
 
-Python uses the subset described in the [README](../README.md). Give each R package its own root with DESCRIPTION, NAMESPACE and R sources. For a package, only files under R/ provide definitions. The adapter handles ordinary named definitions, shorthand functions, explicit namespace calls, simple export, import and importFrom directives. Exported definitions are eligible only when package selection is unique. Explicit namespace calls in anonymous callbacks are grouped under their enclosing function with a diagnostic. Named nested scopes, arbitrary rebinding, generated namespaces, dispatch and nonstandard evaluation remain incomplete. Base and external symbols may appear as unresolved. The static site counts do not establish execution.
+**Terminal** — Run `syndesmos doctor` and `syndesmos status --json`. Inspect each project's missing list and unresolved references.
 
-The Stata adapter handles simple single-line commands, literal file drivers and local programs. Macro targets and unsupported syntax produce diagnostics. Use a root-level [manifest](../examples/stata/manifest.json) with version 1 and an ordered list of eligible relative do files for lineage. Without it a directory has no global order. Only approved inputs are staged for tracing. Literal includes use generated local filenames. The adapter projects simple effects and dataset changes, preserves repeated occurrences and labels external inputs. Complex control flow, macros, continuation syntax, dynamic paths and some prefixes are outside this projection. Trace starts from the latest indexed version. Inspect diagnostics before relying on a partial slice.
+- Python uses the standard library. It resolves direct names in top-level functions in the same file. Imports, methods, decorators, nested scopes and dynamic calls can escape analysis.
+- R needs Rscript on the system search path. Use each package root separately for declared imports and exported calls. Dynamic dispatch is limited. In the source folder try `syndesmos register survey_r examples/r/survey examples/r/prices` then `syndesmos callers deflate --language r --workspace survey_r`. Expect report.R line 4.
+- Stata analysis needs Git and `python3 -I scripts/setup_agent.py install --stata` from the trusted source (Windows uses `py -3`). No Stata license is needed for analysis. Try `syndesmos register survey_stata examples/stata` then `syndesmos trace real_welfare --workspace survey_stata`. Expect labor, transfers and CPI. The [manifest](../examples/stata/manifest.json) declares file order. Each project containing do-files needs its own root `manifest.json` for tracing. Status flags missing manifests by project, even if a neighboring project has one. Macros can leave targets unresolved.
 
-## MCP
+## Recover from problems
 
-Start `syndesmos mcp --db "$db"` as a stdio server. In a client use the absolute installed executable and arguments `["mcp", "--db", "/absolute/path/to/research.sqlite"]`. The tools include `status`, `callers`, `callees`, `impact` and `trace`. See the [evidence guide](EVIDENCE.md) for explain, runs and events. The tool result contains the CLI JSON in a text block. Schema fields use underscores. There is no write tool or client-supplied database parameter. Use the CLI or watcher for refresh. Only connect trusted clients with access to the whole selected workspace.
+**Agent** — “Diagnose this map. Resolve routine freshness problems and tell me what remains uncertain.”
 
-## Codex and Claude Code
+**Terminal** — Add `--json` for structured results. Each operation reports status, schema_version, digest and diagnostics. Success exits zero. A stale digest identifies the previous map. Refresh after edits or tool changes. Correct the reported file on parse errors. A failed build keeps the previous map. If the files change during a scan, retry refresh after edits stop. The next read can recover an interrupted write. Verify project paths with `workspaces` if a folder moved.
 
-Install only for a trusted workspace. Use a virtual environment or uv. Hooks run under isolated Python, which excludes user-site installs. The installer checks that this interpreter can load the same copy of Syndesmos. Use one workspace per project for each client. Overlapping registrations can inject duplicate context. The doctor and uninstall commands match the selected database and interpreter only. To try both clients without changing your own settings, use a disposable home and launch the clients with their respective configuration directory overrides in a separate shell.
+For ambiguous names use `--language` or `--project-id` from status where supported. For unknown names check spelling with symbols. A known name may have zero resolved callers. Use `--offset` with next_offset and `--limit` from 1 to 100. Review truncated results and diagnostics before drawing conclusions.
 
-```sh
-demo_home=$(mktemp -d)
-syndesmos install --client codex --home "$demo_home" --db "$db"
-syndesmos install --client claude --home "$demo_home" --db "$db"
-syndesmos doctor --home "$demo_home" --db "$db"
-export CODEX_HOME="$demo_home/.codex"
-export CLAUDE_CONFIG_DIR="$demo_home/.claude"
-```
-
-The installer merges command groups into `.codex/hooks.json` or `.claude/settings.json` beneath the selected home. Review the commands and approve them through the client's normal trust UI. Start a fresh session inside a workspace member. For example ask “Which callers use total?” in the Python fixture. Use the same interpreter, home and database for removal. Client trust records belong to the client.
-
-```sh
-syndesmos uninstall --client codex --home "$demo_home" --db "$db"
-syndesmos uninstall --client claude --home "$demo_home" --db "$db"
-```
-
-SessionStart reconciles the workspace. UserPromptSubmit and supported PreToolUse events select symbols by name or file. PostToolUse reconciles edits. Stop can warn about staleness. Hooks emit at most 3,000 characters of additional context and never request permission changes. They ignore unrelated directories. The hook does not persist prompts, tool input or source bodies. Injected metadata including relative paths and identifiers becomes visible to the chosen client and potentially its model provider. To disable, uninstall the hooks and stop the watcher. To exclude a project, bind a new database with only the desired members. Back up decision and run history first. After stopping clients and watchers, remove the disposable database and its SQLite sidecars to discard local state.
-
-## Reproducible checks
-
-Run `python scripts/check_foundation.py` and `python -m unittest discover -s tests -v` after installing. The adapter tests skip optional tools when absent. The client unit tests use synthetic payloads. For the pinned public R comparison place clean pipdata and pipload checkouts at the [pilot revisions](PILOT.md) under one directory and run `python scripts/check_r_sites.py PARENT`. The script copies only package sources and metadata into temporary folders.
-
-The [workflow](../.github/workflows/tests.yml) also runs [real client smoke tests](../scripts/check_clients.py) with pinned CLI binaries, disposable homes, synthetic source and loopback model responses. The test verifies the exact Codex command and source before simulating trust in the temporary fixture. It checks that a caller absent from the prompt reaches each model request and that uninstall removes the generated hooks. This does not test interactive trust dialogs, paid model responses or client upgrades.
+Keep databases under `~/.syndesmos` private. The map stores paths, names, locations and file fingerprints. Hidden folders, links and common credential names are skipped. Filters cannot recognize all sensitive material. Select only approved folders. Use a trusted installation with no project entries on the command or Python search paths. In unfamiliar folders use the trusted Python executable with `-I -m syndesmos`. See [evidence](EVIDENCE.md) for storage of notes and events.

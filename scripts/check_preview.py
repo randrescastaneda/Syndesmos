@@ -1,4 +1,4 @@
-"""Measure cold indexing and warm CLI hooks against the B01 synthetic example."""
+"""Measure cold indexing and caller queries against the B01 synthetic example."""
 
 import argparse
 import json
@@ -29,12 +29,11 @@ def main():
         (project / "survey.dta").write_bytes(b"SURVEY_CANARY")
         db = Path(tmp) / "map.sqlite"
 
-        def invoke(*command, payload=None):
+        def invoke(*command):
             start = time.perf_counter()
             raw = subprocess.check_output(
                 [sys.executable, "-I", "-m", "syndesmos", *command, "--db", db],
                 cwd=project,
-                input=payload,
                 timeout=15,
             )
             elapsed = (time.perf_counter() - start) * 1000
@@ -45,22 +44,14 @@ def main():
         index, cold = invoke("index", ".", "--json")
         if index["counts"] != dict(files=1, definitions=4, calls=3, unresolved=0):
             raise SystemExit("Unexpected B01 counts")
-        payload = json.dumps(
-            dict(
-                cwd=str(project),
-                hook_event_name="UserPromptSubmit",
-                prompt="What uses total? PROMPT_CANARY",
-            )
-        ).encode()
-        invoke("hook", payload=payload)
         timings = []
         for _ in range(30):
-            result, elapsed = invoke("hook", payload=payload)
-            context = result["hookSpecificOutput"]["additionalContext"]
+            result, elapsed = invoke("callers", "total", "--json")
+            context = json.dumps(result)
             if len(context) > 3000 or not all(
                 word in context for word in ("report", "baseline", index["snapshot"])
             ):
-                raise SystemExit("Missing, stale or oversized hook context")
+                raise SystemExit("Missing, stale or oversized caller evidence")
             timings.append(elapsed)
         if b"CANARY" in db.read_bytes():
             raise SystemExit("Excluded metadata in database")

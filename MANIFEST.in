@@ -8,3 +8,4 @@ include .github/workflows/tests.yml
 
 include .github/workflows/pages.yml
 include website/README.md
+exclude GLOSSARY.md

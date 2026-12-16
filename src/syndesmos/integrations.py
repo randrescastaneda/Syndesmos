@@ -2,6 +2,7 @@
 
 import json
 import os
+import re
 import sys
 import tempfile
 from pathlib import Path
@@ -50,20 +51,12 @@ def apply(changes):
     return changed
 
 
-def client_dir(client):
-    key = "CODEX_HOME" if client == "codex" else "CLAUDE_CONFIG_DIR"
-    path = Path(
-        os.environ.get(key) or Path.home().resolve() / ("." + client)
-    ).expanduser()
-    if not path.is_absolute():
-        raise Failure("invalid_path", f"Set {key} to an absolute path")
-    return path
-
-
 def skill_path(target):
-    base = (
-        Path.home().resolve() / ".agents" if target == "codex" else client_dir(target)
-    )
+    base = Path.home().resolve() / (".agents" if target == "codex" else ".claude")
+    if target == "claude" and os.environ.get("CLAUDE_CONFIG_DIR"):
+        base = Path(os.environ["CLAUDE_CONFIG_DIR"]).expanduser()
+        if not base.is_absolute():
+            raise Failure("invalid_path", "Set CLAUDE_CONFIG_DIR to an absolute path")
     return base / "skills/syndesmos/SKILL.md"
 
 
@@ -71,7 +64,47 @@ def receipt_path():
     return Path.home().resolve() / ".syndesmos/agent/clients.json"
 
 
-def forget(client, workspace=None):
+def check_skill_paths(targets):
+    from .workspaces import discover
+
+    maps, _ = discover(Path.cwd().resolve(), listing=True)
+    for target in sorted(targets):
+        path = skill_path(target).resolve()
+        if any(path.is_relative_to(root) for item in maps for root in item["roots"]):
+            raise Failure("conflict", "Choose a skill location outside mapped projects")
+
+
+def client_records(before):
+    try:
+        records = json.loads(before)
+        if isinstance(records, dict) and records.keys() <= set(CLIENTS):
+            for record in records.values():
+                if not isinstance(record, dict) or record.get("maps"):
+                    break
+                locations = record.get("locations")
+                if (
+                    not isinstance(locations, list)
+                    or not locations
+                    or any(
+                        not isinstance(x, str) or not Path(x).is_absolute()
+                        for x in locations
+                    )
+                ):
+                    break
+                if "digest" in record and not re.fullmatch(
+                    "[a-f0-9]{64}", str(record["digest"])
+                ):
+                    break
+            else:
+                return records
+    except (ValueError, RecursionError):
+        pass
+    raise Failure(
+        "conflict", "Review the managed installation record before continuing"
+    )
+
+
+def forget(client):
     """An explicit removal also withdraws permission to restore it during repair."""
     receipt = receipt_path()
     if Path(sys.executable).parent.parent.resolve() != receipt.parent / "venv":
@@ -79,30 +112,21 @@ def forget(client, workspace=None):
     before = original(receipt)
     if before is None:
         return []
-    records = json.loads(before)
+    records = client_records(before)
     for target in clients(client):
         if target not in records:
             continue
         record = records[target]
-        if workspace is None:
-            if record["locations"][0] != str(skill_path(target)):
-                continue
-            record.pop("digest", None)
-        else:
-            from .bindings import settings
-
-            if record["locations"][1] != str(settings(target)):
-                continue
-            if workspace in record["maps"]:
-                record["maps"].remove(workspace)
-        if not record["maps"] and "digest" not in record:
+        if record["locations"][0] == str(skill_path(target)):
             del records[target]
     return [(receipt, before, json.dumps(records, sort_keys=True).encode())]
 
 
 def skill(client, action):
+    if action != "status":
+        check_skill_paths(clients(client))
     content = SKILL.read_bytes()
-    changes, messages = [], []
+    changes, messages, skills = [], [], {}
     for target in clients(client):
         path = skill_path(target)
         before = original(path)
@@ -121,7 +145,8 @@ def skill(client, action):
                 )
             changes.append((path, before, content if action == "install" else None))
             state = "installed" if action == "install" else "absent"
+        skills[target] = dict(state=state, path=str(path))
         messages.append(f"{target} skill {state} at {path}")
     if action == "remove":
         changes.extend(forget(client))
-    return dict(status="ok", messages=messages, changed=apply(changes))
+    return dict(status="ok", messages=messages, skills=skills, changed=apply(changes))

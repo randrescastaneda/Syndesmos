@@ -6,9 +6,32 @@ from functools import partial
 from importlib.metadata import version
 from pathlib import Path
 
-from .query import COMMANDS, query, schema
+from .query import BOUNDS, OPTIONS, query
 from .sources import Failure
-from .store import SCHEMA_VERSION, member_id, run
+from .store import SCHEMA_VERSION, run
+
+COMMANDS = {
+    "register": "Name and index one or more project directories",
+    "refresh": "Refresh a map and summarize changed files",
+    "workspaces": "List maps and mark those containing this directory with *",
+    "skill": "Manage a local Syndesmos skill",
+    "demo": "Find two callers in a temporary Python example",
+    "doctor": "Check runtimes, workspace freshness and optional analyzers",
+    "index": "Build or refresh a map of a project directory",
+    "symbols": "List mapped names, kinds and source locations",
+    "status": "Check freshness, counts and analyzer coverage",
+    "callers": "Find possible callers of a symbol",
+    "callees": "List calls and file drivers from a symbol",
+    "impact": "Follow incoming calls and file drivers",
+    "trace": "Trace a Stata variable using a manifest",
+    "explain": "Read workflow notes and evidence",
+    "note": "Propose a decision with supporting evidence",
+    "review": "Approve a draft by ID",
+    "import-run": "Import a normalized event summary",
+    "runs": "List recorded runs",
+    "events": "Read events for a run ID",
+    "watch": "Refresh the workspace until interrupted",
+}
 
 
 class Parser(argparse.ArgumentParser):
@@ -26,64 +49,22 @@ def parse(argv):
         "--version", action="version", version="%(prog)s " + version("syndesmos")
     )
     commands = parser.add_subparsers(required=True, dest="command", metavar="COMMAND")
-    descriptions = {
-        "connect": "Connect a named workspace to a client over read-only MCP",
-        "disconnect": "Remove a matching client MCP entry",
-        "plugin": "Build a private Codex and Claude Code marketplace",
-        "register": "Name and index one or more project directories",
-        "refresh": "Refresh every registered project by workspace name",
-        "workspaces": "List registered workspaces and project paths",
-        "skill": "Manage a local Syndesmos skill",
-        "demo": "Find two callers in a temporary Python example",
-        "doctor": "Check runtimes, workspace freshness and optional hook settings",
-        "index": "Build or refresh a map of a project directory",
-        "status": "Check freshness, counts and analyzer coverage",
-        "callers": "Find possible callers of a symbol",
-        "callees": "List calls and file drivers from a symbol",
-        "impact": "Follow incoming calls and file drivers",
-        "trace": "Trace a Stata variable using a manifest",
-        "explain": "Read workflow notes and evidence",
-        "note": "Propose a decision with supporting evidence",
-        "review": "Approve a draft by ID",
-        "import-run": "Import a normalized event summary",
-        "runs": "List recorded runs",
-        "events": "Read events for a run ID",
-        "watch": "Refresh the workspace until interrupted",
-        "mcp": "Serve read-only queries over stdio",
-        "install": "Add client hooks to an explicit home",
-        "uninstall": "Remove matching client hooks",
-        "hook": "Handle a client event on stdin",
-    }
-    for command, description in descriptions.items():
+    for command, description in COMMANDS.items():
         sub = commands.add_parser(
             command,
             help=description,
             description=description,
             argument_default=argparse.SUPPRESS,
+            allow_abbrev=False,
         )
-        if command in ("connect", "disconnect"):
-            sub.add_argument("--workspace", required=True)
-            sub.add_argument(
-                "--client", choices=("codex", "claude", "both"), required=True
-            )
-        elif command == "plugin":
-            sub.add_argument("workspace", metavar="NAME")
-        elif command == "register":
+        if command == "register":
             sub.add_argument("workspace", metavar="NAME")
             sub.add_argument("root", type=Path)
             sub.add_argument("projects", type=Path, nargs="*", default=[])
-        elif command == "refresh":
-            sub.add_argument("--workspace", required=True)
         elif command == "skill":
             sub.add_argument("action", choices=("status", "install", "remove"))
             sub.add_argument(
                 "--client", choices=("codex", "claude", "both"), required=True
-            )
-        elif command == "doctor":
-            sub.add_argument(
-                "--home",
-                type=Path,
-                help="Inspect Codex and Claude hook settings under this home",
             )
         elif command == "index":
             sub.add_argument(
@@ -113,18 +94,15 @@ def parse(argv):
         elif command == "review":
             sub.add_argument("note_id", type=int)
             sub.add_argument("--reviewer", required=True)
-        elif command in ("install", "uninstall"):
-            sub.add_argument("--home", type=Path, required=True)
-            sub.add_argument("--client", choices=["codex", "claude"], required=True)
         elif command == "watch":
             sub.add_argument("--interval", type=float, default=2.0)
-        elif command in COMMANDS:
-            for field, spec in schema(command)["properties"].items():
+        elif command in OPTIONS:
+            for field in OPTIONS[command] + ("limit", "offset"):
                 flag = field if field == "name" else "--" + field.replace("_", "-")
                 help_text = {
                     "name": "Exact symbol, subject or run ID",
                     "language": "python, r or stata",
-                    "project_id": "Project ID from status --json",
+                    "project_id": "Project ID from workspaces or status --json",
                     "scenario": "Only include runs for this scenario",
                     "offset": "Skip this many matches (default 0)",
                     "limit": "Page size from 1 to 100 (default 50)",
@@ -132,18 +110,14 @@ def parse(argv):
                 }
                 sub.add_argument(
                     flag,
-                    type=int if spec["type"] == "integer" else str,
+                    type=int if field in BOUNDS else str,
                     help=help_text[field],
                 )
         if command not in (
             "demo",
             "skill",
             "register",
-            "plugin",
             "workspaces",
-            "refresh",
-            "connect",
-            "disconnect",
         ):
             location = sub.add_mutually_exclusive_group()
             if command != "index":
@@ -151,12 +125,11 @@ def parse(argv):
             location.add_argument(
                 "--db",
                 type=Path,
-                help="External SQLite path. Defaults to a per-directory map under ~/.syndesmos",
+                help="External SQLite path. Overrides automatic selection under ~/.syndesmos",
             )
-        if command != "mcp":
-            sub.add_argument(
-                "--json", action="store_true", help="Print machine-readable JSON"
-            )
+        sub.add_argument(
+            "--json", action="store_true", help="Print machine-readable JSON"
+        )
     return vars(parser.parse_args(argv or ["--help"]))
 
 
@@ -171,10 +144,12 @@ def display(value):
 
 def main():
     command = workspace = None
+    selector = ""
     result = {"schema_version": SCHEMA_VERSION, "digest": None, "diagnostics": []}
     try:
         args = parse(sys.argv[1:])
         db = args.pop("db", None)
+        selector = " --db PATH" if db is not None else ""
         workspace = args.pop("workspace", None)
         if workspace is not None:
             from .workspaces import named
@@ -183,32 +158,21 @@ def main():
         explicit = db is not None
         command = args.pop("command")
         as_json = args.pop("json", False)
+        reuse = False
         if not explicit and command not in ("demo", "skill", "workspaces"):
             root = args.get("root", Path.cwd()).expanduser().resolve()
-            db = Path.home() / ".syndesmos" / (member_id(root) + ".sqlite")
-        if command == "mcp":
-            from .mcp import serve
+            from .workspaces import select
 
-            serve(db)
-            return 0
+            if command == "index" and not root.is_dir():
+                raise Failure("invalid_path", "Choose an existing project directory")
+            db, workspace, reuse = select(root, args.get("projects", ()))
+            if command == "index" and reuse:
+                args.clear()
         if command == "watch":
             from .watch import watch
 
             watch(db, args["interval"], as_json)
-        if command == "hook":
-            from .hooks import hook
-
-            hook(db)
-            return 0
-        if command in ("connect", "disconnect"):
-            from .bindings import bind
-
-            result.update(bind(db, workspace, install=command == "connect", **args))
-        elif command == "plugin":
-            from .plugins import package
-
-            result.update(package(db, workspace))
-        elif command == "workspaces":
+        if command == "workspaces":
             from .workspaces import list_maps
 
             result.update(list_maps())
@@ -224,10 +188,6 @@ def main():
             from .setup_checks import doctor
 
             result.update(doctor(db, explicit=explicit, **args))
-        elif command in ("install", "uninstall"):
-            from .hooks import configure
-
-            result.update(configure(db, install=command == "install", **args))
         elif command == "import-run":
             from .observations import load, record
 
@@ -239,7 +199,14 @@ def main():
                 run(db, write=partial(propose if command == "note" else review, **args))
             )
         elif command in ("index", "register", "refresh"):
-            result.update(run(db, reconcile=command == "refresh", **args))
+            result.update(
+                run(
+                    db,
+                    reconcile=command == "refresh" or reuse,
+                    direction=command,
+                    **args,
+                )
+            )
         else:
             result = query(db, command, **args)
     except Failure as error:
@@ -248,27 +215,32 @@ def main():
         result.update(
             status="usage", diagnostics=[{"reason": "Check query arguments or bounds"}]
         )
-    except (OSError, sqlite3.Error, RuntimeError):
+    except (OSError, sqlite3.Error, RuntimeError, OverflowError):
         result.update(
             status="error", diagnostics=[{"reason": "Check paths and database access"}]
         )
     except KeyboardInterrupt:
         return 130
 
-    if workspace and result["status"] == "stale":
+    if workspace and result["status"] != "usage":
+        selector = " --workspace " + display(workspace)
+    status_hint = "syndesmos status" + selector
+    if command == "index" and result["status"] == "ambiguous_workspace":
+        result["diagnostics"][0]["reason"] = (
+            "Choose syndesmos refresh --workspace NAME or syndesmos refresh --db PATH"
+        )
+    if result["status"] == "stale":
         for detail in result["diagnostics"]:
             detail["reason"] = detail["reason"].replace(
-                "Run index", f"Run syndesmos refresh --workspace {workspace}"
+                "Run index", "Run syndesmos refresh" + selector
             )
-    if workspace and result["status"] == "missing":
-        result["diagnostics"] = [
-            dict(
-                reason=f"Check syndesmos workspaces or run syndesmos register {workspace} PATH"
-            )
-        ]
-    status_hint = "syndesmos status" + (
-        " --workspace " + display(workspace) if workspace else ""
-    )
+    if result["status"] == "missing":
+        reason = (
+            f"Check syndesmos workspaces or run syndesmos register {workspace} PATH"
+            if workspace
+            else "Check the project directory and run syndesmos index ." + selector
+        )
+        result["diagnostics"] = [dict(reason=reason)]
     if "--json" in sys.argv:
         print(json.dumps(result, sort_keys=True))
     elif "messages" in result:
@@ -276,9 +248,7 @@ def main():
             print(display(message))
     elif command == "doctor" and "runtime" in result:
         print("Workspace", result["workspace_check"])
-        if "hooks" in result:
-            print("Checking hooks for this interpreter and database only.")
-        for group in ("runtime", "optional", "hooks"):
+        for group in ("runtime", "optional"):
             for key, value in result.get(group, {}).items():
                 print(group, key, "-", display(value))
         for item in result["diagnostics"][:5]:
@@ -302,9 +272,7 @@ def main():
             print("Continue with --offset", result["next_offset"])
         if result.get("truncated"):
             print(result["more_context"])
-        if result["counts"]["unresolved"] or any(
-            p["missing"] for p in result["projects"]
-        ):
+        if result["counts"]["unresolved"] or result["missing"]:
             print(f"Coverage is incomplete. Check {status_hint} for diagnostics.")
         if command == "demo":
             print("Demo complete. Run syndesmos index . inside your own project.")
@@ -312,8 +280,8 @@ def main():
         command in ("index", "register", "refresh", "status")
         and result["status"] == "ok"
     ):
-        if command == "register":
-            print("Try syndesmos status --workspace", display(workspace))
+        if workspace:
+            print("Workspace", display(workspace))
         print("Database", display(db.expanduser().resolve()))
         counts = result["counts"]
         print(
@@ -322,6 +290,23 @@ def main():
                 for key in ("files", "definitions", "calls", "unresolved")
             )
         )
+        if "changes" in result:
+            changes = result["changes"]
+            print(
+                "Files",
+                changes["added"],
+                "added,",
+                changes["removed"],
+                "removed,",
+                changes["modified"],
+                "modified",
+            )
+            for change in changes["files"]:
+                print(change["change"], display(change["file"]), change["project_id"])
+            if changes["truncated"]:
+                print("Showing the first 50 changes.")
+            if changes["analyzers_changed"]:
+                print("Analyzer versions changed.")
         for project in result["projects"]:
             print(
                 display(project["label"])
@@ -335,47 +320,48 @@ def main():
         if result.get("truncated"):
             print(result["more_context"])
         elif len(result["diagnostics"]) > 5 or "next_offset" in result:
-            print("Use status --json for details and pagination.")
+            print(f"Use {status_hint} --json for details and pagination.")
         if result.get("needs_review"):
             print("Notes needing review", result["needs_review"])
-    elif command in ("install", "uninstall") and result["status"] == "ok":
-        print(
-            result["client"],
-            "hooks",
-            "updated" if result["changed"] else "unchanged",
-            "for this interpreter and database",
-        )
-        if result.get("other_hooks"):
+    elif command == "symbols" and result["status"] == "ok":
+        for item in result["symbols"]:
             print(
-                "Other Syndesmos hooks remain. Avoid overlapping workspaces to prevent duplicate context."
+                display(
+                    f"[{item['project_id']}] {item['file']}:{item['line']}  {item['language']} {item['kind']} {item['name']}"
+                )
             )
+        if not result["symbols"]:
+            print("No mapped names on this page.")
+        if "next_offset" in result:
+            print("Continue with --offset", result["next_offset"])
+        if result["counts"]["unresolved"] or result["missing"]:
+            print(f"Coverage is incomplete. Check {status_hint} for diagnostics.")
     elif result["status"] == "unknown":
+        if command in ("events", "explain"):
+            print(
+                f"Unknown run ID. Check syndesmos runs{selector}."
+                if command == "events"
+                else "No notes found for this subject."
+            )
+            return 1
         print(
-            f"unknown - Check the exact name, project and language with {status_hint}."
+            f"unknown - Check the name with syndesmos symbols{selector} and coverage with {status_hint}."
         )
     elif result["status"] == "unavailable":
-        if command in ("install", "connect", "plugin") and result["diagnostics"]:
-            print("unavailable -", display(result["diagnostics"][0]["reason"]))
+        if command == "trace":
+            print(
+                f"unavailable - Check manifest.json for file order and run syndesmos doctor{selector}."
+            )
         else:
             print(
-                "unavailable - Run syndesmos doctor and check the optional analyzers."
+                f"unavailable - Run syndesmos doctor{selector} and check the optional analyzers."
             )
-    elif result["status"] in ("stale", "missing") and workspace:
+    elif result["status"] in ("stale", "missing"):
         print(result["status"])
         for item in result["diagnostics"][:5]:
             print(display(item["reason"]))
-        if result["status"] == "stale":
-            if command == "refresh":
-                print("Check registered project paths with syndesmos workspaces.")
-            elif not any(
-                "refresh --workspace" in d["reason"] for d in result["diagnostics"]
-            ):
-                print("Run syndesmos refresh --workspace", display(workspace))
-    elif result["status"] in ("stale", "missing"):
-        print(
-            result["status"],
-            "- Run syndesmos index . from the project root, or repeat your original index command. Check --db if you selected a database.",
-        )
+        if command == "refresh" and result["status"] == "stale":
+            print("Check project paths with syndesmos workspaces.")
     else:
         print(result["status"], result["digest"] or "")
         for key in (
@@ -387,6 +373,7 @@ def main():
             "needs_review",
             "counts",
             "projects",
+            "missing",
             "matches",
             "callers",
             "callees",

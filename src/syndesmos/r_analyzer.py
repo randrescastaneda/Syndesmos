@@ -48,7 +48,7 @@ def runtime(executable, modified):
             version = subprocess.check_output(
                 [executable, "--vanilla", "-e", "cat(as.character(getRversion()))"],
                 cwd=tmp,
-                # getRversion is in base. Avoid starting graphics, stats and methods on every hook.
+                # getRversion is in base. Avoid starting graphics, stats and methods on every query.
                 env={**os.environ, "R_DEFAULT_PACKAGES": "NULL"},
                 timeout=10,
                 stderr=subprocess.DEVNULL,
@@ -85,7 +85,9 @@ def parse(files):
             (Path(tmp) / name).write_bytes(data)
         try:
             output = subprocess.check_output(
-                [rscript(), "--vanilla", "-e", PARSER],
+                # Pass our parser verbatim. Some Rscript launchers unescape -e arguments.
+                [rscript(), "--vanilla", "-"],
+                input=PARSER,
                 cwd=tmp,
                 env={**os.environ, "R_DEFAULT_PACKAGES": "NULL"},
                 timeout=90,

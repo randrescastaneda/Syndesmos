@@ -1,6 +1,8 @@
 """Install a private Syndesmos environment from a trusted checkout or local wheel."""
 
 import argparse
+import base64
+import hashlib
 import json
 import os
 import re
@@ -8,16 +10,19 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from email.parser import BytesParser
+from importlib.metadata import distributions
 from pathlib import Path
+from zipfile import BadZipFile, ZipFile
 
 ROOT = Path(__file__).resolve().parents[1]
 MARKER = "syndesmos-agent-v1"
 
 
-def invoke(command, hint, timeout=120, cwd=ROOT):
+def invoke(command, hint, timeout=120, cwd=ROOT, env=None):
     try:
         proc = subprocess.run(
-            command, capture_output=True, cwd=cwd, timeout=timeout, check=True
+            command, capture_output=True, cwd=cwd, timeout=timeout, check=True, env=env
         )
     except (OSError, subprocess.SubprocessError) as exc:
         raise ValueError(hint) from exc
@@ -58,8 +63,61 @@ def isolated(python, env):
         return False
 
 
+def installed_package(env):
+    folders = [env / "Lib/site-packages", *env.glob("lib/python*/site-packages")]
+    return next(distributions(name="syndesmos", path=folders), None)
+
+
+def verify_wheel(wheel, expected):
+    hint = f"Use a trusted Syndesmos wheel matching version {expected}"
+    if not wheel.name.startswith(f"syndesmos-{expected}-"):
+        raise ValueError(hint)
+    try:
+        with ZipFile(wheel) as archive:
+            entries = [
+                name
+                for name in archive.namelist()
+                if name.endswith(".dist-info/METADATA")
+            ]
+            if entries != [f"syndesmos-{expected}.dist-info/METADATA"]:
+                raise ValueError(hint)
+            metadata = BytesParser().parsebytes(
+                archive.read(entries[0]), headersonly=True
+            )
+            if metadata.get_all("Name") != ["syndesmos"] or metadata.get_all(
+                "Version"
+            ) != [expected]:
+                raise ValueError(hint)
+    except BadZipFile as exc:
+        raise ValueError(hint) from exc
+
+
 def runtime_version(python, command):
     if not command.is_file() or not os.access(command, os.X_OK):
+        return None
+    # Verify the command against pip's installation record without running it.
+    package = installed_package(command.parent.parent)
+    if not package:
+        return None
+    entry = next(
+        (
+            f
+            for f in package.files or ()
+            if f.name == command.name and f.locate().resolve() == command
+        ),
+        None,
+    )
+    digest = (
+        base64.urlsafe_b64encode(hashlib.sha256(command.read_bytes()).digest())
+        .rstrip(b"=")
+        .decode()
+    )
+    if (
+        not entry
+        or not entry.hash
+        or entry.hash.mode != "sha256"
+        or entry.hash.value != digest
+    ):
         return None
     try:
         version = (
@@ -103,7 +161,6 @@ def integrations(python, args):
         uninstall=args.action == "uninstall",
         reconcile=args.action in ("repair", "upgrade"),
         client=args.client,
-        workspace=args.workspace,
     )
     result = json.loads(
         invoke(
@@ -165,9 +222,7 @@ def setup(args):
         raise ValueError(
             f"Restore the missing installation record {receipt} before continuing"
         )
-    tools = {
-        name: shutil.which(name) for name in ("git", "uv", "Rscript", "codex", "claude")
-    }
+    tools = {name: shutil.which(name) for name in ("git", "Rscript", "codex", "claude")}
     healthy = isolated(python, env)
     version = runtime_version(python, command) if healthy else None
     if extra.exists() and (not extra.is_file() or extra.read_bytes() != b"stata"):
@@ -184,18 +239,25 @@ def setup(args):
         installed=bool(version),
         version=version,
     )
+    records = json.loads(receipt.read_bytes()) if receipt.exists() else {}
+    if not isinstance(records, dict) or any(
+        key not in ("codex", "claude") or not isinstance(record, dict)
+        for key, record in records.items()
+    ):
+        raise ValueError(f"Check the installation record {receipt}")
+    legacy = {key: r["maps"] for key, r in records.items() if r.get("maps")}
+    report.update(managed_clients=sorted(records), legacy_connections=legacy)
     if args.action == "check":
-        # The installed flag describes the engine only. A successful engine
-        # install can precede a client conflict or a failed registration.
-        records = json.loads(receipt.read_bytes()) if receipt.exists() else {}
-        if not isinstance(records, dict):
-            raise ValueError(f"Check the installation record {receipt}")
-        report["managed_clients"] = sorted(records)
         return report
+    if legacy:
+        raise ValueError(
+            "With the old executable run disconnect --workspace NAME --client CLIENT "
+            "for each legacy connection listed by check. See docs/MIGRATION.md"
+        )
     if args.action == "uninstall":
         if app.exists() and set(app.iterdir()) - {marker, receipt, env, extra}:
             raise ValueError(f"Review extra files in {app} before removal")
-        if receipt.exists() and receipt.read_bytes() != b"{}":
+        if records:
             if not healthy:
                 raise ValueError("Run repair first to restore client management")
             integrations(python, args)
@@ -208,8 +270,27 @@ def setup(args):
                 raise ValueError(f"Review extra files left in {app}")
             marker.unlink()
             app.rmdir()
-        report.update(installed=False, retained=str(base / "workspaces"))
+        report.update(
+            installed=False, version=None, managed_clients=[], retained=str(base)
+        )
         return report
+    import tomllib
+
+    expected = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf8"))[
+        "project"
+    ]["version"]
+    installed = installed_package(env)
+    if installed and installed.version != expected:
+        if args.action != "upgrade":
+            raise ValueError(
+                "Review docs/MIGRATION.md and use upgrade to change version"
+            )
+        if tuple(map(int, installed.version.split("."))) > tuple(
+            map(int, expected.split("."))
+        ):
+            raise ValueError(
+                "Use a matching or newer installer. See docs/MIGRATION.md for rollback"
+            )
     stata = args.stata or extra.exists()
     if args.wheel:
         wheel = args.wheel.expanduser().resolve()
@@ -217,6 +298,7 @@ def setup(args):
             raise ValueError(
                 "Use a trusted core wheel only for installations without Stata"
             )
+        verify_wheel(wheel, expected)
     if stata and not tools["git"]:
         raise ValueError("Install Git for Stata support or omit --stata")
     if args.sample:
@@ -265,9 +347,13 @@ def setup(args):
     hint = "Verification failed. Try repair from a trusted checkout"
     with tempfile.TemporaryDirectory() as tmp:
         demo = json.loads(invoke([*cli, "demo", "--json"], hint, cwd=tmp))
-        doctor = json.loads(invoke([*cli, "doctor", "--json"], hint, cwd=tmp))
+        # Verify tools independently of any damaged or locked user maps.
+        check_env = dict(os.environ, HOME=tmp, USERPROFILE=tmp)
+        doctor = json.loads(
+            invoke([*cli, "doctor", "--json"], hint, cwd=tmp, env=check_env)
+        )
     version = runtime_version(python, command)
-    if not version or [row["caller"] for row in demo.get("callers", [])] != [
+    if version != expected or [row["caller"] for row in demo.get("callers", [])] != [
         "report",
         "baseline",
     ]:
@@ -296,13 +382,10 @@ def setup(args):
             )
         )
         report.update(workspace=args.workspace, counts=data["counts"])
-    if args.client or (
-        args.action in ("upgrade", "repair") and receipt.read_bytes() != b"{}"
-    ):
+    if args.client or (args.action in ("upgrade", "repair") and records):
         report["clients"] = integrations(python, args)
+        report["managed_clients"] = sorted(json.loads(receipt.read_bytes()))
         report["next"] = "Restart the client to load the skill."
-        if any(report["clients"].values()):
-            report["next"] += " Ask Syndesmos to check workspace coverage."
     return report
 
 
@@ -324,6 +407,11 @@ def display(report):
         for name, path in report["tools"].items():
             print(" ", name, "-", path or "not found")
         print("Managed clients", ", ".join(report["managed_clients"]) or "none")
+        if report["legacy_connections"]:
+            print(
+                "Disconnect before upgrading. See docs/MIGRATION.md",
+                report["legacy_connections"],
+            )
         if not report["installed"]:
             print(f"Ready to install. Run {launcher} -I scripts/setup_agent.py install")
             return
@@ -341,25 +429,33 @@ def display(report):
         print(
             f"Registered {report['workspace']} with {report['counts']['files']} files."
         )
-    for target, maps in report.get("clients", {}).items():
-        print(
-            target,
-            "configuration checked.",
-            "Managed workspaces " + ", ".join(maps) if maps else "",
-        )
+    for target, path in report.get("clients", {}).items():
+        print(target, "skill checked at", path)
     if report.get("next"):
         print(report["next"])
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+class Parser(argparse.ArgumentParser):
+    def error(self, message):
+        if "--json" in sys.argv:
+            print(
+                json.dumps(
+                    dict(status="usage", error="Check setup arguments with --help")
+                )
+            )
+            self.exit(2)
+        super().error(message)
+
+
+def make_parser():
+    parser = Parser(description=__doc__, allow_abbrev=False)
     parser.add_argument(
         "action", choices=("check", "install", "upgrade", "repair", "uninstall")
     )
     parser.add_argument(
         "--client",
         choices=("codex", "claude", "both"),
-        help="Manage the skill and, with --workspace, read-only MCP",
+        help="Manage the portable skill for the selected client",
     )
     parser.add_argument("--workspace", help="Name a new or registered workspace")
     projects = parser.add_mutually_exclusive_group()
@@ -379,7 +475,11 @@ def main():
         "--stata", action="store_true", help="Install the pinned Stata analyzers"
     )
     parser.add_argument("--json", action="store_true")
-    args = parser.parse_args()
+    return parser
+
+
+def main():
+    args = make_parser().parse_args()
     try:
         if args.sample and args.workspace is None:
             args.workspace = "survey"
@@ -395,10 +495,10 @@ def main():
             raise ValueError("Use setup options with install, upgrade or repair")
         if args.project and not args.workspace:
             raise ValueError("Provide --workspace NAME with --project")
-        if args.workspace and not (args.project or args.sample or args.client):
-            raise ValueError("Choose a --client or --project for this workspace")
+        if args.workspace and not (args.project or args.sample):
+            raise ValueError("Choose --sample or --project for this workspace")
         result = setup(args)
-    except (OSError, ValueError, RuntimeError) as exc:
+    except (OSError, ValueError, RuntimeError, IndexError) as exc:
         result = dict(status="error", error=str(exc))
     if args.json:
         print(json.dumps(result))

@@ -1,18 +1,14 @@
-Worked examples
-Start with the survey workspace created during installation. Choose the command format for your installation in any terminal block. The Python queries work from any directory.
-
-## first Ask your agent a question
-After <a href="docs.html#agent-install">managed setup</a>, restart Codex or Claude Code. Check whether a proposed change to the price adjustment would affect a baseline estimate.
-
-:::Ask your agent
-Use the syndesmos skill with the survey workspace. Check freshness and coverage first. If I change deflate, which reports could change? Give me file and line evidence, identify the missing-CPI branch, and suggest two tests. Do not edit or run the project.
-
-A useful answer identifies `report` as a possible caller of `deflate` at `survey.py:16`. The baseline calls only `total`. Ask the agent to flag anything it could not resolve. The next three examples let you check its answer.
+Household income
+This optional example follows a fictional household through three languages. The workspace name survey is arbitrary. Use another unused name throughout if needed.
 
 ## python Find callers in Python
-If we change the treatment of transfers, which calculations need a second look? The installer’s `--sample` option registers `survey`. With a standalone CLI, <a href="docs.html#install">register the example</a> once before continuing.
+Start in the extracted source folder. The report includes transfers. Does the baseline count them too?
+
+:::Agent
+Map examples/python as survey. Who calls total and how does each caller handle transfers?
 
 :::Terminal
+syndesmos register survey examples/python
 syndesmos status --workspace survey
 syndesmos callers total --workspace survey
 
@@ -24,6 +20,9 @@ At line 13, `report` passes both labor income and transfers. At line 20, `baseli
 ## callees Check a conditional call
 Turn the query around. Which functions does the report itself call?
 
+:::Agent
+In survey, what does report call? When is the price adjustment skipped?
+
 :::Terminal
 syndesmos callees report --workspace survey --json
 
@@ -31,6 +30,9 @@ The result includes `total` on line 13 and `deflate` on line 16. The early retur
 
 ## impact Estimate the impact of a change
 Direct callers answer the first question in a review. For a larger project, follow incoming calls to find more distant dependents.
+
+:::Agent
+In survey, compare the impact of changing total with changing deflate.
 
 :::Terminal
 syndesmos impact total --depth 3 --workspace survey --json
@@ -43,6 +45,9 @@ The first query reaches both functions at distance one. The second reaches only 
 
 Run the registration from the extracted release folder. Use a fresh name if `survey_r` is already taken.
 
+:::Agent
+Map the two packages in examples/r as survey_r. Which package supplies deflate and who calls it?
+
 :::Terminal
 syndesmos register survey_r examples/r/survey examples/r/prices
 syndesmos callers deflate --language r --workspace survey_r
@@ -53,10 +58,12 @@ In `survey/R/report.R`, line 4 calls `prices::deflate(amount, cpi)`. The explici
 ## stata Trace a Stata variable
 <strong>Question.</strong> Why did real welfare change when labor income stayed constant? Install <a href="docs.html#languages">Stata support</a>. The example’s root-level `manifest.json` declares the order in which to read the do-files.
 
-:::manifest.json
-@@manifest
+<code>@@manifest</code>
 
 Register the folder from the extracted release. The name stays available when you switch directories.
+
+:::Agent
+Map examples/stata as survey_stata. Trace real_welfare to its inputs and cite file order.
 
 :::Terminal
 syndesmos register survey_stata examples/stata
@@ -67,6 +74,9 @@ The first file creates `welfare` from `labor` and `transfers`. The second divide
 ## drivers Inspect a Stata driver
 A manifest gives the tracer an order. A driver tells you which files and programs a script names. Use the <a href="#stata">survey_stata workspace</a> above.
 
+:::Agent
+In survey_stata, follow driver.do and price_report. Flag unresolved commands.
+
 :::Terminal
 syndesmos callees driver.do --workspace survey_stata --json
 syndesmos callees price_report --workspace survey_stata --json
@@ -74,24 +84,34 @@ syndesmos callees price_report --workspace survey_stata --json
 Look for the literal file targets `clean.do` and `deflate.do` and the local program `price_report`. The program calls `price_check`. Inspect the diagnostics for `dynamic.do`. Its macro target remains unresolved.
 
 ## notes Document a decision
-Why should missing CPI return an unadjusted value? Store the assumption with a file citation. From the extracted release, create a separate workspace for this exercise. This keeps the sample’s review history separate.
+Why should missing CPI return an unadjusted value? Store the assumption with a file citation. Use the survey map from the Python example.
+
+:::Agent
+In survey, draft the assumption that CPI may be absent. Cite survey.py and show me the draft.
 
 :::Terminal
-syndesmos register survey_notes examples/python
-syndesmos note cpi --author assistant --kind assumption --claim "CPI may be absent." --evidence survey.py --workspace survey_notes
-syndesmos explain cpi --workspace survey_notes --json
+syndesmos note cpi --author Analyst --author-type human --kind assumption --claim "CPI may be absent." --evidence survey.py --workspace survey
+syndesmos explain cpi --workspace survey --json
 
 The first note in a fresh map has ID 1. Check the claim and file before approving it. Replace the ID if yours differs. The next command records a local reviewer name. The dependent decision starts as a draft.
 
+:::Agent
+Show me the CPI draft in survey. Wait for my approval and name before recording review. Then draft the rule to keep nominal income when CPI is missing, citing the assumption.
+
 :::Terminal
-syndesmos review 1 --reviewer Analyst --workspace survey_notes
-syndesmos note report --author Analyst --author-type human --kind decision --claim "Return the nominal total if CPI is missing." --depends-on 1 --evidence survey.py --workspace survey_notes
-syndesmos explain report --workspace survey_notes --json
+syndesmos review 1 --reviewer Analyst --workspace survey
+syndesmos note report --author Analyst --author-type human --kind decision --claim "Return the nominal total if CPI is missing." --depends-on 1 --evidence survey.py --workspace survey
+syndesmos explain report --workspace survey --json
 
 Changes to cited files or reviewed assumptions can mark dependent decisions `needs_review`. Submit a revision with `--replaces` and the original ID. Review it deliberately before treating it as current.
 
 ## runs Compare recorded scenarios
-Use a new empty folder outside your project. Save the script below as `scenarios.py`. It reads status JSON from the survey workspace and writes two synthetic event summaries in that folder. The sample code itself never runs.
+Compare two fictional, partial event summaries for the Python example. Use a fresh survey map and import once. Never invent events for a real analysis.
+
+:::Agent
+For this exercise only, create and import two synthetic version 1 summaries for survey. Use the current snapshot, survey.py, Python and partial coverage. In absent, report calls total. In present, it also calls deflate. Use scenarios cpi-absent and cpi-present. Compare events without running the project.
+
+Terminal only: Use a new empty folder outside your project. Save the script below as `scenarios.py`. It reads status JSON from the survey workspace and writes two synthetic event summaries in that folder. The sample code itself never runs.
 
 :::scenarios.py
 import json
@@ -112,7 +132,7 @@ for case, names in [("present", ["report", "total", "deflate"]),
     with Path(case + ".json").open("x", encoding="utf8") as f:
         json.dump(data, f)
 
-The next commands add two records to `survey`. Run the imports once. On Windows with a standalone CLI, use `py -3` in place of `python3`.
+Terminal only: The next commands add two records to `survey`. Run the imports once. On Windows with a standalone CLI, use `py -3` in place of `python3`.
 
 :::Terminal
 syndesmos status --workspace survey --json | python3 -I scenarios.py
@@ -131,10 +151,10 @@ Use a unique run ID and the snapshot captured at recording time. Historical runs
 Use UTF-8 JSON up to 1 MiB, with 1–5,000 events in contiguous order. Parents must precede their children. Optional `project_id` and definition `line` resolve collisions. Coverage can be `partial`, `complete`, or `unknown`. Use short non-sensitive labels and omit logs, arguments, and survey values. A mismatched snapshot, duplicate ID, unknown field, or unresolved event rejects the import.
 
 ## refresh Reconcile a changed project
-Use a project you registered as <a href="docs.html#project">research</a>. After saving a source edit, check status. If Syndesmos reports `stale`, refresh the registered roots and verify the new snapshot.
+Use a project you registered as <a href="docs.html#workspace">research</a>. After saving a source edit, check status. If Syndesmos reports `stale`, refresh the registered roots and verify the new snapshot.
 
-:::Terminal
-syndesmos status --workspace research --json
+:::Agent
+Check research for changes. Refresh it and summarize the changes.
 
 :::Terminal
 syndesmos refresh --workspace research

@@ -35,35 +35,34 @@ function setFormat(mode) {
   if (!Object.hasOwn(formats,mode)) mode='standard';
   for (const {select,code,original} of commands) {
     select.value = mode;
-    code.textContent = original.replace("| python3 ", mode==="windows"?"| py -3 ":"| python3 ").replace(/^syndesmos /gm, () => formats[mode]+' ');
+    code.textContent = original.replace(/^python3 -I /gm,mode==="windows"?"py -3 -I ":"python3 -I ").replace("| python3 ", mode==="windows"?"| py -3 ":"| python3 ").replace(/^syndesmos /gm, () => formats[mode]+' ');
   }
-  try { sessionStorage.setItem('syndesmos-shell',mode); } catch {}
+  try { localStorage.setItem('syndesmos-shell',mode); } catch {}
 }
 for (const {select} of commands) select.onchange = () => setFormat(select.value);
-try { setFormat(sessionStorage.getItem('syndesmos-shell')); } catch {}
-
-if (one('.start')) {
-  let client='codex', route='prompt';
-  const manual = one('[data-panel="manual"]');
-  const [check,install] = manual.querySelectorAll('pre code');
-  function configure() {
-    for (const btn of all('[data-route]')) btn.setAttribute('aria-pressed',btn.dataset.route===route);
-    for (const btn of all('[data-client]')) btn.setAttribute('aria-pressed',btn.dataset.client===client);
-    manual.hidden = route === 'prompt';
-    one('[data-panel="prompt"]').hidden = !manual.hidden;
-    if (manual.hidden) return;
-    const launcher = route==='unix' ? 'python3' : 'py -3';
-    const base = launcher+' -I scripts/setup_agent.py ';
-    check.textContent = base+'check';
-    install.textContent = base+'install'+(client==='none'?'':' --client '+client)+' --sample';
-    one('.choice').textContent = client==='none'
-      ? 'Install the engine and survey sample without changing client settings.'
-      : 'Install the engine and sample, then add the skill and read-only survey connection to '+(client==='codex'?'Codex':'Claude Code')+'.';
-    setFormat(route);
-  }
-  for (const btn of all('[data-route]')) btn.onclick = () => { route=btn.dataset.route; configure(); };
-  for (const btn of all('[data-client]')) btn.onclick = () => { client=btn.dataset.client; configure(); };
+let format = 'unix';
+let choice = 'agent';
+try {
+  format = localStorage.getItem('syndesmos-shell') || format;
+  choice = localStorage.getItem('syndesmos-mode') || choice;
+} catch {}
+setFormat(format);
+function showMode(mode) {
+  if (mode !== 'terminal') mode = 'agent';
+  for (const button of all('[data-choice]'))
+    button.setAttribute('aria-pressed',button.dataset.choice === mode);
+  for (const panel of all('[data-mode]')) panel.hidden = panel.dataset.mode !== mode;
+  try { localStorage.setItem('syndesmos-mode',mode); } catch {}
 }
+showMode(choice);
+for (const button of all('[data-choice]')) {
+  button.onclick = () => {
+    const current = all('article section').filter(s => s.getBoundingClientRect().top < 130).pop();
+    showMode(button.dataset.choice);
+    current?.scrollIntoView();
+  };
+}
+
 for (const button of all('.copy')) {
   const original = button.textContent;
   button.onclick = async () => {

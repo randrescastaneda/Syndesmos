@@ -4,7 +4,7 @@ Every claim answers four questions. What relates to what? Where was it found? Wh
 
 ## Identity and storage
 
-The rows below define a logical contract. SYN-001 may implement a subset. Choose physical names that preserve these semantics.
+These are logical concepts. See [storage](src/syndesmos/store.py) for the implemented fields and [coverage limits](docs/DEVELOPMENT.md) for supported relationships.
 
 | Record | Minimum fields | Meaning |
 |---|---|---|

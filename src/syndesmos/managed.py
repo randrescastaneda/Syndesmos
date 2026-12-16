@@ -1,35 +1,31 @@
-"""Track only client files and entries provisioned by setup_agent.py."""
+"""Track only skills provisioned by setup_agent.py."""
 
 import hashlib
 import json
-import sqlite3
 import sys
 
-from .bindings import edit, server, settings
-from .hooks import connect
 from .integrations import (
-    CLIENTS,
     SKILL,
     apply,
+    check_skill_paths,
+    client_records,
     clients,
     original,
     receipt_path,
     skill_path,
 )
 from .sources import Failure
-from .workspaces import named
 
 
-def maintain(uninstall, client=None, workspace=None, reconcile=False):
+def maintain(uninstall, client=None, reconcile=False):
     receipt = receipt_path()
     before = original(receipt)
-    records = json.loads(before) if before is not None else {}
-    if not isinstance(records, dict) or not records.keys() <= set(CLIENTS):
-        raise ValueError("Unexpected client record")
+    records = client_records(before) if before is not None else {}
     requested = clients(client) if client else ()
     targets = set(requested)
     if uninstall or reconcile:
         targets.update(records)
+    check_skill_paths(targets)
     changes = []
     content = SKILL.read_bytes()
     digest = hashlib.sha256(content).hexdigest()
@@ -37,11 +33,10 @@ def maintain(uninstall, client=None, workspace=None, reconcile=False):
     result = {}
     for target in sorted(targets):
         explicit = target in requested
-        record = records.setdefault(target, {"maps": []})
+        record = records.setdefault(target, {})
         skill = skill_path(target)
-        path = settings(target)
-        locations = [str(skill), str(path)]
-        if record.setdefault("locations", locations) != locations:
+        # Older receipts also stored the client config path. Never touch it.
+        if record.setdefault("locations", [str(skill)])[0] != str(skill):
             raise ValueError(f"Restore the original {target} settings location first")
         if explicit or "digest" in record:
             existing = original(skill)
@@ -55,35 +50,9 @@ def maintain(uninstall, client=None, workspace=None, reconcile=False):
                 # An interrupted upgrade may leave either skill version on disk.
                 record.setdefault("digest", digest)
                 updated_skills.append(record)
-        owned = record["maps"]
-        names = list(owned) if uninstall or reconcile else []
-        if explicit and workspace and workspace not in names:
-            names.append(workspace)
-        result[target] = names
-        if not names:
-            continue
-        initial = updated = original(path)
-        for name in names:
-            database = named(name)
-            if not uninstall:
-                with connect(database) as db:
-                    for (root,) in db.execute("SELECT root FROM members"):
-                        if path.is_relative_to(root) or skill.is_relative_to(root):
-                            raise ValueError(
-                                "Choose client settings outside the workspace"
-                            )
-            after = edit(
-                target,
-                path,
-                updated,
-                "syndesmos-" + name,
-                server(database),
-                not uninstall,
-            )
-            if after != updated and name not in owned:
-                owned.append(name)
-            updated = after
-        changes.append((path, initial, updated))
+        record.pop("maps", None)
+        record["locations"] = [str(skill)]
+        result[target] = str(skill)
     # Save ownership before writes so an interrupted install can be repaired.
     if not uninstall and records:
         pending = json.dumps(records, sort_keys=True).encode()
@@ -103,9 +72,9 @@ if __name__ == "__main__":
         ValueError,
         OSError,
         KeyError,
+        IndexError,
         TypeError,
         RecursionError,
-        sqlite3.Error,
     ) as exc:
         print(
             json.dumps(

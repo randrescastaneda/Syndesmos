@@ -60,28 +60,11 @@ class FirstUse(unittest.TestCase):
         self.cli("index", ".")
         self.assertIn("No resolved callers", self.cli("callers", "total"))
 
-    def test_doctor_inspects_only_requested_settings(self):
+    def test_doctor_does_not_create_requested_database(self):
         db = self.home / "state.sqlite"
         self.cli("doctor", "--db", db, success=False)
         self.assertFalse(db.exists())
         self.cli("index", ".", "--db", db)
-        self.cli("install", "--home", self.home, "--client", "codex", "--db", db)
-        config = self.home / ".codex/hooks.json"
-        before = config.read_bytes()
-        info = json.loads(self.cli("doctor", "--home", self.home, "--db", db, "--json"))
-        self.assertEqual(info["hooks"], {"codex": "configured", "claude": "absent"})
-        self.assertNotIn("hooks", json.loads(self.cli("doctor", "--db", db, "--json")))
-        self.assertEqual(config.read_bytes(), before)
-        other = self.home / "different.sqlite"
-        output = self.cli(
-            "uninstall", "--home", self.home, "--client", "codex", "--db", other
-        )
-        self.assertIn("Other Syndesmos hooks remain", output)
-        self.assertEqual(config.read_bytes(), before)
-        config.write_text("PRIVATE", encoding="utf8")
-        error = self.cli("doctor", "--home", self.home, "--db", db, success=False)
-        self.assertNotIn("PRIVATE", error)
-        self.assertIn("invalid", error)
 
     def test_default_database_cannot_be_swapped(self):
         import shutil
@@ -108,7 +91,6 @@ class FirstUse(unittest.TestCase):
                 "--evidence",
                 "sample.py",
             ),
-            ("install", "--client", "codex", "--home", self.home),
         ]:
             data = json.loads(self.cli(*args, "--json", cwd=peer, success=False))
             self.assertEqual(data["status"], "root_mismatch")
@@ -142,19 +124,6 @@ class FirstUse(unittest.TestCase):
         self.assertIn("offset", self.cli("callers", "total", "--offset", "1"))
         self.assertIn("unknown", self.cli("callers", "none", success=False))
 
-    def test_install_errors_have_specific_guidance(self):
-        args = ("--client", "codex", "--home", self.home)
-        self.assertIn("syndesmos index", self.cli("install", *args, success=False))
-        self.cli("index", ".")
-        settings = self.home / ".codex/hooks.json"
-        settings.parent.mkdir()
-        settings.write_bytes(b"PRIVATE")
-        for action in ("install", "uninstall"):
-            error = self.cli(action, *args, success=False)
-            self.assertIn("invalid_settings", error)
-            self.assertNotIn("PRIVATE", error)
-            self.assertEqual(settings.read_bytes(), b"PRIVATE")
-
     def test_unicode_paths_with_limited_console_encoding(self):
         from unittest.mock import patch
 
@@ -163,15 +132,145 @@ class FirstUse(unittest.TestCase):
             self.cli("index", ".", isolated=False)
             self.assertIn("report", self.cli("callers", "total", isolated=False))
 
-    def test_hook_install_checks_isolated_interpreter(self):
+    def test_first_map_and_named_discovery_from_a_subfolder(self):
+        sub = self.root / "src"
+        sub.mkdir()
+        (self.root / "pyproject.toml").write_bytes(b"")
+        state = json.loads(self.cli("workspaces", "--json", cwd=sub))
+        self.assertEqual(state["project"], str(self.root))
+        self.assertEqual(state["workspaces"], [])
+        self.assertFalse((self.home / ".syndesmos").exists())
+        initial = json.loads(self.cli("index", ".", "--json"))
+        self.assertEqual(initial, json.loads(self.cli("index", ".", "--json")))
+        self.assertEqual(
+            initial["snapshot"],
+            json.loads(self.cli("status", "--json", cwd=sub))["snapshot"],
+        )
+        self.assertTrue(
+            json.loads(self.cli("workspaces", "--json"))["workspaces"][0]["current"]
+        )
+        self.cli("register", "other", ".")
+        for args in [("status",), ("index", "."), ("refresh",), ("callers", "total")]:
+            failure = json.loads(self.cli(*args, "--json", success=False))
+            self.assertEqual(failure["status"], "ambiguous_workspace")
+            self.assertEqual(len(failure["diagnostics"][0]["choices"]), 2)
+            if args[0] == "index":
+                self.assertIn(
+                    "refresh --workspace", failure["diagnostics"][0]["reason"]
+                )
+        self.assertIn("report", self.cli("callers", "total", "--workspace", "other"))
+
+    def test_agent_and_manual_queries_reuse_the_same_group(self):
+        peer = self.home / "second"
+        peer.mkdir()
+        second = peer / "peer.py"
+        second.write_bytes(b"def helper(): pass")
+        self.cli("register", "study", ".", peer)
+        self.cli("index", ".", cwd=peer)
+        self.assertFalse(list((self.home / ".syndesmos").glob("*.sqlite")))
+        self.assertIn(
+            "sample.py:2", self.cli("callers", "total", "--workspace", "study")
+        )
+        actual = json.loads(self.cli("callers", "total", "--json", cwd=peer))
+        self.assertEqual(actual["callers"][0]["line"], 2)
+        self.assertEqual(
+            actual,
+            json.loads(self.cli("callers", "total", "--workspace", "study", "--json")),
+        )
+        page = json.loads(self.cli("symbols", "--limit", "1", "--json"))
+        self.assertEqual(len(page["symbols"]), 1)
+        self.assertEqual(page["next_offset"], 1)
+        item = page["symbols"][0]
+        result = json.loads(
+            self.cli(
+                "symbols",
+                "--project-id",
+                item["project_id"],
+                "--language",
+                "python",
+                "--json",
+            )
+        )
+        self.assertTrue(all(r["file"] == item["file"] for r in result["symbols"]))
+        self.assertIn("helper", self.cli("symbols"))
+        second.unlink()
+        self.source.write_bytes(b"def changed(): pass")
+        (peer / "added.py").write_bytes(b"def new(): pass")
+        self.assertIn("refresh --workspace study", self.cli("status", success=False))
+        changes = json.loads(self.cli("refresh", "--json"))["changes"]
+        self.assertEqual(
+            {k: changes[k] for k in ("added", "removed", "modified")},
+            dict(added=1, removed=1, modified=1),
+        )
+        self.assertEqual(
+            sorted(row["file"] for row in changes["files"]),
+            ["added.py", "peer.py", "sample.py"],
+        )
+        self.assertEqual(
+            json.loads(self.cli("refresh", "--json"))["changes"]["files"], []
+        )
+        self.assertNotIn("helper", self.cli("symbols"))
+
+    def test_missing_child_cannot_refresh_parent(self):
+        self.cli("register", "parent", ".")
+        self.assertEqual(
+            json.loads(self.cli("index", "missing", "--json", success=False))["status"],
+            "invalid_path",
+        )
+
+    def test_stata_requires_declared_order(self):
+        (self.root / "make.do").write_bytes(b"gen amount = wage")
+        self.cli("index", ".")
+        result = json.loads(self.cli("trace", "amount", "--json", success=False))
+        self.assertEqual(result["status"], "unavailable")
+        self.assertIn("manifest.json", str(result["diagnostics"]))
+
+    def test_symbols_page_keeps_missing_coverage(self):
+        peer = self.home / "peer"
+        peer.mkdir()
+        (peer / "tool.R").write_bytes(b"example <- function() 1")
         from unittest.mock import patch
 
-        from syndesmos import hooks, store
-        from syndesmos.sources import Failure
+        with patch.dict(os.environ, PATH=""):
+            self.cli("register", "group", ".", peer)
+            result = json.loads(self.cli("symbols", "--limit", "1", "--json"))
+            self.assertIn("r", result["missing"])
+            self.assertIn("incomplete", self.cli("symbols", "--limit", "1"))
 
-        db = self.home / "test.db"
-        store.run(db, self.root)
-        with patch("syndesmos.hooks.sys.executable", str(self.home / "missing")):
-            with self.assertRaisesRegex(Failure, "virtual environment"):
-                hooks.configure(db, "claude", self.home, True)
-            self.assertFalse((self.home / ".claude").exists())
+    def test_custom_map_guidance_preserves_selector(self):
+        custom = self.home / "private map.sqlite"
+        self.cli("register", "study", ".")
+        self.cli("index", ".", "--db", custom)
+        self.source.write_bytes(b"def updated(): pass")
+        for flags in ((), ("--json",)):
+            output = self.cli("status", "--db", custom, *flags, success=False)
+            self.assertIn("refresh --db", output)
+            self.assertNotIn(str(custom), output)
+        self.cli("refresh", "--db", custom)
+        self.assertIn(
+            "stale", self.cli("status", "--workspace", "study", success=False)
+        )
+        self.assertIn(
+            "status --db", self.cli("callers", "wrong", "--db", custom, success=False)
+        )
+
+    def test_paths_identify_same_named_siblings(self):
+        paths = [self.home / label / "project" for label in ("a", "b")]
+        for root in paths:
+            root.mkdir(parents=True)
+            (root / "data.py").write_bytes(b"def calculate(): pass")
+        self.cli("register", "pair", *paths)
+        mapping = json.loads(self.cli("workspaces", "--json"))["workspaces"][0][
+            "project_ids"
+        ]
+        listing = self.cli("workspaces")
+        for root in paths:
+            self.assertIn(mapping[str(root)], listing)
+            self.cli(
+                "callers",
+                "calculate",
+                "--workspace",
+                "pair",
+                "--project-id",
+                mapping[str(root)],
+            )

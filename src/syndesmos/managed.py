@@ -5,7 +5,8 @@ import json
 import sys
 
 from .integrations import (
-    CLIENTS,
+    check_skill_paths,
+    client_records,
     SKILL,
     apply,
     clients,
@@ -19,13 +20,12 @@ from .sources import Failure
 def maintain(uninstall, client=None, reconcile=False):
     receipt = receipt_path()
     before = original(receipt)
-    records = json.loads(before) if before is not None else {}
-    if not isinstance(records, dict) or not records.keys() <= set(CLIENTS):
-        raise ValueError("Unexpected client record")
+    records = client_records(before) if before is not None else {}
     requested = clients(client) if client else ()
     targets = set(requested)
     if uninstall or reconcile:
         targets.update(records)
+    check_skill_paths(targets)
     changes = []
     content = SKILL.read_bytes()
     digest = hashlib.sha256(content).hexdigest()

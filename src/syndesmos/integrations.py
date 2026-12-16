@@ -2,6 +2,7 @@
 
 import json
 import os
+import re
 import sys
 import tempfile
 from pathlib import Path
@@ -63,6 +64,46 @@ def receipt_path():
     return Path.home().resolve() / ".syndesmos/agent/clients.json"
 
 
+def check_skill_paths(targets):
+    from .workspaces import discover
+
+    maps, _ = discover(Path.cwd().resolve(), listing=True)
+    for target in sorted(targets):
+        path = skill_path(target).resolve()
+        if any(path.is_relative_to(root) for item in maps for root in item["roots"]):
+            raise Failure("conflict", "Choose a skill location outside mapped projects")
+
+
+def client_records(before):
+    try:
+        records = json.loads(before)
+        if isinstance(records, dict) and records.keys() <= set(CLIENTS):
+            for record in records.values():
+                if not isinstance(record, dict) or record.get("maps"):
+                    break
+                locations = record.get("locations")
+                if (
+                    not isinstance(locations, list)
+                    or not locations
+                    or any(
+                        not isinstance(x, str) or not Path(x).is_absolute()
+                        for x in locations
+                    )
+                ):
+                    break
+                if "digest" in record and not re.fullmatch(
+                    "[a-f0-9]{64}", str(record["digest"])
+                ):
+                    break
+            else:
+                return records
+    except (ValueError, RecursionError):
+        pass
+    raise Failure(
+        "conflict", "Review the managed installation record before continuing"
+    )
+
+
 def forget(client):
     """An explicit removal also withdraws permission to restore it during repair."""
     receipt = receipt_path()
@@ -71,25 +112,19 @@ def forget(client):
     before = original(receipt)
     if before is None:
         return []
-    records = json.loads(before)
+    records = client_records(before)
     for target in clients(client):
         if target not in records:
             continue
         record = records[target]
-        if (
-            not isinstance(record, dict)
-            or not record.get("locations")
-            or record.get("maps")
-        ):
-            raise Failure(
-                "conflict", "Review the managed installation record before removal"
-            )
         if record["locations"][0] == str(skill_path(target)):
             del records[target]
     return [(receipt, before, json.dumps(records, sort_keys=True).encode())]
 
 
 def skill(client, action):
+    if action != "status":
+        check_skill_paths(clients(client))
     content = SKILL.read_bytes()
     changes, messages, skills = [], [], {}
     for target in clients(client):

@@ -16,10 +16,11 @@ class Setup(unittest.TestCase):
         self.home = Path(tmp.name).resolve() / "analyst home"
         self.home.mkdir()
 
-    def setup_cli(self, *args, ok=True, script=SCRIPT):
+    def setup_cli(self, *args, ok=True, script=SCRIPT, **settings):
         env = dict(os.environ, HOME=str(self.home), USERPROFILE=str(self.home))
         for key in ("CODEX_HOME", "CLAUDE_CONFIG_DIR"):
             env.pop(key, None)
+        env.update(settings)
         proc = subprocess.run(
             [sys.executable, "-I", script, *args, "--json"],
             cwd=self.home,
@@ -40,6 +41,42 @@ class Setup(unittest.TestCase):
                 [exe, *args, "--json"], cwd=self.home, env=env, timeout=30
             )
         )
+
+    def test_mismatched_wheel_rejected_before_install(self):
+        from zipfile import ZipFile
+        from importlib.metadata import version
+
+        for label in ("0.1.0", version("syndesmos")):
+            path = self.home / f"syndesmos-{label}-py3-none-any.whl"
+            with ZipFile(path, "w") as wheel:
+                wheel.writestr(
+                    "syndesmos-0.1.0.dist-info/METADATA",
+                    "Name: syndesmos\nVersion: 0.1.0\n",
+                )
+            self.assertIn(
+                "version", self.setup_cli("upgrade", "--wheel", path, ok=False)["error"]
+            )
+            self.assertFalse((self.home / ".syndesmos").exists())
+
+    @unittest.skipUnless(
+        os.environ.get("SYNDESMOS_TEST_WHEEL"), "needs built core wheel"
+    )
+    def test_no_skill_changes_inside_projects(self):
+        project = self.home / "project"
+        project.mkdir()
+        (project / "survey.py").write_bytes(b"x=1")
+        options = ["--wheel", os.environ["SYNDESMOS_TEST_WHEEL"], "--client", "both"]
+        for action, extra in (
+            ("install", ["--project", project, "--workspace", "study"]),
+            ("repair", []),
+        ):
+            error = self.setup_cli(
+                action, *options, *extra, ok=False, CLAUDE_CONFIG_DIR=str(project)
+            )
+            self.assertIn("project", error["error"])
+            self.assertFalse((project / "skills").exists())
+            self.assertFalse((self.home / ".agents").exists())
+            self.assertEqual(self.setup_cli("check")["managed_clients"], [])
 
     @unittest.skipUnless(
         os.environ.get("SYNDESMOS_TEST_WHEEL"), "needs built core wheel"
@@ -79,6 +116,7 @@ class Setup(unittest.TestCase):
         checkout = self.home / "fresh ZIP"
         (checkout / "scripts").mkdir(parents=True)
         shutil.copy2(SCRIPT, checkout / "scripts")
+        shutil.copy2(SCRIPT.parents[1] / "pyproject.toml", checkout)
         shutil.copytree(
             SCRIPT.parents[1] / "examples/python", checkout / "examples/python"
         )
@@ -135,6 +173,11 @@ class Setup(unittest.TestCase):
         )
         exe = Path(result["executable"])
         self.assertTrue(exe.is_file())
+        self.assertEqual(result["managed_clients"], ["claude", "codex"])
+        exe.write_bytes(b"")
+        self.assertFalse(self.setup_cli("check")["installed"])
+        self.setup_cli("repair", *options)
+        self.assertTrue(self.setup_cli("check")["installed"])
         state = self.home / ".syndesmos"
         db = state / "workspaces/map-study.sqlite"
         snapshot = db.read_bytes()
@@ -142,6 +185,22 @@ class Setup(unittest.TestCase):
         content = skill.read_bytes()
         receipt = state / "agent/clients.json"
         records = receipt.read_bytes()
+        for damaged in (
+            b"null",
+            b'{"codex":{"locations":1}}',
+            b'{"codex":{"locations":["/other"],"digest":"!"}}',
+        ):
+            receipt.write_bytes(damaged)
+            proc = subprocess.run(
+                [exe, "skill", "remove", "--client", "codex", "--json"],
+                cwd=self.home,
+                env=dict(os.environ, HOME=str(self.home), USERPROFILE=str(self.home)),
+                capture_output=True,
+            )
+            self.assertNotEqual(proc.returncode, 0)
+            self.assertEqual(json.loads(proc.stdout)["status"], "conflict")
+            self.assertEqual(skill.read_bytes(), content)
+            self.assertEqual(receipt.read_bytes(), damaged)
         receipt.unlink()
         self.setup_cli("uninstall", ok=False)
         self.assertTrue(exe.is_file())

@@ -1,6 +1,8 @@
 """Install a private Syndesmos environment from a trusted checkout or local wheel."""
 
 import argparse
+import base64
+import hashlib
 import json
 import os
 import re
@@ -8,7 +10,10 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from email.parser import BytesParser
+from importlib.metadata import distributions
 from pathlib import Path
+from zipfile import BadZipFile, ZipFile
 
 ROOT = Path(__file__).resolve().parents[1]
 MARKER = "syndesmos-agent-v1"
@@ -58,8 +63,61 @@ def isolated(python, env):
         return False
 
 
+def installed_package(env):
+    folders = [env / "Lib/site-packages", *env.glob("lib/python*/site-packages")]
+    return next(distributions(name="syndesmos", path=folders), None)
+
+
+def verify_wheel(wheel, expected):
+    hint = f"Use a trusted Syndesmos wheel matching version {expected}"
+    if not wheel.name.startswith(f"syndesmos-{expected}-"):
+        raise ValueError(hint)
+    try:
+        with ZipFile(wheel) as archive:
+            entries = [
+                name
+                for name in archive.namelist()
+                if name.endswith(".dist-info/METADATA")
+            ]
+            if entries != [f"syndesmos-{expected}.dist-info/METADATA"]:
+                raise ValueError(hint)
+            metadata = BytesParser().parsebytes(
+                archive.read(entries[0]), headersonly=True
+            )
+            if metadata.get_all("Name") != ["syndesmos"] or metadata.get_all(
+                "Version"
+            ) != [expected]:
+                raise ValueError(hint)
+    except BadZipFile as exc:
+        raise ValueError(hint) from exc
+
+
 def runtime_version(python, command):
     if not command.is_file() or not os.access(command, os.X_OK):
+        return None
+    # Verify the command against pip's installation record without running it.
+    package = installed_package(command.parent.parent)
+    if not package:
+        return None
+    entry = next(
+        (
+            f
+            for f in package.files or ()
+            if f.name == command.name and f.locate().resolve() == command
+        ),
+        None,
+    )
+    digest = (
+        base64.urlsafe_b64encode(hashlib.sha256(command.read_bytes()).digest())
+        .rstrip(b"=")
+        .decode()
+    )
+    if (
+        not entry
+        or not entry.hash
+        or entry.hash.mode != "sha256"
+        or entry.hash.value != digest
+    ):
         return None
     try:
         version = (
@@ -196,8 +254,6 @@ def setup(args):
             "With the old executable run disconnect --workspace NAME --client CLIENT "
             "for each legacy connection listed by check. See docs/MIGRATION.md"
         )
-    if version == "0.1.0" and args.action == "install":
-        raise ValueError("Review docs/MIGRATION.md and use upgrade for v0.1.0")
     if args.action == "uninstall":
         if app.exists() and set(app.iterdir()) - {marker, receipt, env, extra}:
             raise ValueError(f"Review extra files in {app} before removal")
@@ -218,6 +274,23 @@ def setup(args):
             installed=False, version=None, managed_clients=[], retained=str(base)
         )
         return report
+    import tomllib
+
+    expected = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf8"))[
+        "project"
+    ]["version"]
+    installed = installed_package(env)
+    if installed and installed.version != expected:
+        if args.action != "upgrade":
+            raise ValueError(
+                "Review docs/MIGRATION.md and use upgrade to change version"
+            )
+        if tuple(map(int, installed.version.split("."))) > tuple(
+            map(int, expected.split("."))
+        ):
+            raise ValueError(
+                "Use a matching or newer installer. See docs/MIGRATION.md for rollback"
+            )
     stata = args.stata or extra.exists()
     if args.wheel:
         wheel = args.wheel.expanduser().resolve()
@@ -225,6 +298,7 @@ def setup(args):
             raise ValueError(
                 "Use a trusted core wheel only for installations without Stata"
             )
+        verify_wheel(wheel, expected)
     if stata and not tools["git"]:
         raise ValueError("Install Git for Stata support or omit --stata")
     if args.sample:
@@ -279,7 +353,7 @@ def setup(args):
             invoke([*cli, "doctor", "--json"], hint, cwd=tmp, env=check_env)
         )
     version = runtime_version(python, command)
-    if not version or [row["caller"] for row in demo.get("callers", [])] != [
+    if version != expected or [row["caller"] for row in demo.get("callers", [])] != [
         "report",
         "baseline",
     ]:
@@ -310,6 +384,7 @@ def setup(args):
         report.update(workspace=args.workspace, counts=data["counts"])
     if args.client or (args.action in ("upgrade", "repair") and records):
         report["clients"] = integrations(python, args)
+        report["managed_clients"] = sorted(json.loads(receipt.read_bytes()))
         report["next"] = "Restart the client to load the skill."
     return report
 

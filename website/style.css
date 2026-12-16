@@ -146,3 +146,36 @@ article h2{font-size:2rem}article h1{font-size:2.9rem}article .lead{font-size:1.
 }
 @media(max-width:400px){.btn{padding:11px 9px;font-size:.84rem}.btn svg{width:16px}.graph button{font-size:.75rem}.actions{gap:16px}.switch button{gap:6px}.cap span{font-size:.76rem}}
 @media(max-width:360px){.btn svg{display:none}.btn{justify-content:center;padding:12px 10px}.brand{font-size:1.1rem}.actions{gap:12px}.graph button{padding:8px 5px}}
+.quick{font-size:.95rem;display:flex;align-items:center;gap:9px;margin-top:20px;color:var(--muted);flex-wrap:wrap}
+.quick .copy{pointer-events:auto;padding:0;margin:0;border:none;color:var(--gold);text-decoration:underline;text-underline-offset:4px;font:inherit}
+.quick .copy:hover{background:none;color:#ffe4b9}
+.intro{padding-block:clamp(48px,5.1vw,78px)}
+.start{margin:25px 0 18px;border:1px solid #3a3d44;background:#101216;border-radius:13px;overflow:hidden}
+.routes,.clients{display:flex;gap:6px}
+.routes{padding:8px;border-bottom:1px solid var(--border);background:#191c21}
+.routes button,.clients button{flex:1;padding:11px 6px;border-radius:7px;font-size:.96rem;color:#ccd0d9}
+.routes button[aria-pressed=true]{color:#201709;background:var(--gold);font-weight:600}
+.clients{margin:16px 0;border:1px solid #33363d;padding:4px;border-radius:9px}
+.clients button[aria-pressed=true]{background:#30343a;color:white}
+.routes button:hover,.clients button:hover{background:#35383f}
+.pane{padding:24px}
+.pane p{font-size:1rem}
+.pane p:last-child{margin:0}
+.pane pre{max-height:340px;scrollbar-color:#5e626b transparent}
+.pane .copy{color:var(--gold);border-color:#735738;padding:6px 15px}
+.launcher{display:flex;align-items:center;position:relative;gap:10px;margin-left:auto;font: .875rem Arial,sans-serif;color:var(--muted);min-width:0}
+.launcher select{appearance:none;padding:7px 28px 7px 10px;font:inherit;color:#e4e6ec;border-radius:6px;border:1px solid #474b52;background:#171a1f;cursor:pointer;max-width:100%}
+.launcher:after{position:absolute;right:12px;top:38%;content:'';width:6px;height:6px;border:solid #d1d4dd;border-width:0 1.5px 1.5px 0;transform:rotate(45deg);pointer-events:none}
+.launcher+.copy{margin:0;padding:6px 11px}
+.snippet .cap{flex-wrap:wrap}
+.snippet:has(.launcher) .cap{gap:0}
+.snippet:has(.launcher) .cap .launcher{margin:0 auto 0 0}
+@media(max-width:700px){
+.intro{padding:38px 0 clamp(265px,74vw,360px)}
+.quick{font-size:.89rem;gap:3px 8px;margin-top:14px}
+.buttons .btn{padding:11px;font-size:.88rem}
+.pane{padding:16px}.routes,.clients{gap:3px;padding:5px}.routes button,.clients button{font-size:.88rem;padding:10px 4px}
+.launcher span{display:none}.snippet .cap{padding:10px 12px}.launcher select{font-size:.87rem}
+}
+@media(max-width:420px){.buttons .btn svg{display:none}.buttons .btn{padding:12px 10px}.buttons{gap:8px}.launcher{max-width:calc(100% - 70px)}}
+@media(max-width:355px){.buttons .btn{padding:10px 6px;font-size:.8rem}}

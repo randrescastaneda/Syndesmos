@@ -22,24 +22,64 @@ search = []
 def read(path):
     return path.read_text(encoding="utf8")
 
-def cli(*args):
+def cli(*args, home=None):
+    env = {**os.environ, "COLUMNS": "78", "NO_COLOR": "1"}
+    if home:
+        env.update(HOME=home, USERPROFILE=home)
     return subprocess.check_output(
         [sys.executable, "-I", "-m", "syndesmos", *args], cwd=ROOT,
-        text=True, encoding="utf8", env={**os.environ, "COLUMNS": "78", "NO_COLOR": "1"}
+        text=True, encoding="utf8", env=env
     ).strip()
 
 def block(code, label="Terminal", copy=True):
-    button = '<button class="copy" aria-label="Copy to clipboard">Copy</button>' if copy else ""
+    button = f'<button class="copy" aria-label="Copy {esc(label)}">Copy</button>' if copy else ""
+    if copy and code.startswith("syndesmos ") and "POSIX shell" not in label:
+        button = launcher_options() + button
+        label = ""
     return (f'<div class="snippet"><div class="cap">{esc(label)}{button}</div>'
             f'<pre tabindex="0"><code>{esc(code.strip(),quote=False)}</code></pre></div>')
 
+def install_prompt():
+    marker = "<!-- install-prompt -->\n```text\n"
+    def extract(path):
+        tail = read(ROOT/path).split(marker, 1)[1]
+        content, closing, _ = tail.partition("\n```")
+        assert closing and content.strip(), "Missing installation instructions"
+        return content.strip()
+    prompt = extract("README.md")
+    assert prompt == extract("docs/AGENT_SETUP.md"), "Installation prompts differ"
+    return prompt
+
+def starter():
+    template = read(HERE / "start.html")
+    return (template.replace(":::PROMPT:::", block(install_prompt(), "Installation prompt"))
+            .replace(":::CHECK:::", block("python3 -I scripts/setup_agent.py check", "Check"))
+            .replace(":::INSTALL:::", block("python3 -I scripts/setup_agent.py install --client codex --sample", "Install")))
+
+def launcher_options():
+    return ('<label class="launcher"><span>Command format</span><select aria-label="Command format">'
+            '<option value="standard">Standard CLI</option>'
+            '<option value="unix">Managed · macOS / Linux</option>'
+            '<option value="windows">Managed · PowerShell</option>'
+            '</select></label>')
+
 def reference():
     commands = re.findall(r"^    ([a-z][a-z-]*) +([^\n]+)", cli("--help"), re.M)
-    sections = []
+    help_text = subprocess.check_output(
+        [sys.executable, "-I", "scripts/setup_agent.py", "--help"], cwd=ROOT,
+        text=True, encoding="utf8", env={**os.environ, "COLUMNS":"78", "NO_COLOR":"1"})
+    sections = [("setup-agent", "setup_agent.py",
+        '<p>Use this script in the extracted release folder to install or maintain the engine. '
+        'The <a href="docs.html#agent-install">installation guide</a> provides the exact command for each platform.</p>'
+        + block(help_text, "Managed installer", False))]
     for cmd, summary in commands:
         help_text = cli(cmd, "--help")
+        hint = ""
+        if cmd in ("install","uninstall"):
+            hint = ('<p>This command manages <a href="docs.html#hooks">optional hooks</a> only. '
+                    'For the engine, use <a href="#setup-agent">setup_agent.py</a>.</p>')
         sections.append(("cmd-"+cmd, "syndesmos "+cmd,
-                         f"<p>{esc(summary)}.</p>" + block(help_text, f"syndesmos {cmd} --help", False)))
+                         f"<p>{esc(summary)}.</p>" + hint + block(help_text, f"syndesmos {cmd} --help", False)))
     return "CLI reference", "Look up a command, its arguments, and its options. Each build reads the installed command’s own help.", sections
 
 def guide(name, values):
@@ -54,7 +94,9 @@ def guide(name, values):
         anchor, heading = head.split(" ", 1)
         out = []
         for paragraph in body.strip().split("\n\n"):
-            if paragraph.startswith(":::"):
+            if paragraph == "[installer]":
+                out.append(starter().replace("@@repo", REPO).replace("@@version", version))
+            elif paragraph.startswith(":::"):
                 label, code = paragraph[3:].split("\n", 1)
                 out.append(block(code, label, label != "Output"))
             elif paragraph.startswith("### "):
@@ -137,9 +179,10 @@ if __name__ == "__main__":
     version = tomllib.loads(read(ROOT/"pyproject.toml"))["project"]["version"]
     assert cli("--version") == "syndesmos "+version, "Install the current checkout first"
     with TemporaryDirectory() as tmp:
-        db = str(Path(tmp)/"survey.sqlite")
-        cli("index","examples/python","--db",db)
-        values = {"demo":cli("demo"), "callers":cli("callers","total","--db",db),
+        cli("register", "survey", "examples/python", home=tmp)
+        cli("refresh", "--workspace", "survey", home=tmp)
+        values = {"demo":cli("demo",home=tmp),
+                  "callers":cli("callers","total","--workspace","survey",home=tmp),
                   "manifest":read(ROOT/"examples/stata/manifest.json").strip(),
                   "repo":REPO, "version":version}
     rendered = {}
@@ -150,6 +193,7 @@ if __name__ == "__main__":
             nav += f'<a href="{path}.html"{active}>{tab}</a>'
         if name == "index":
             body = read(HERE/"index.html").replace("@@maps",maps())
+            body = body.replace("@@prompt", esc(install_prompt(),quote=False))
             desc = "Map function calls and data dependencies across Python, R and Stata projects."
             title = "Syndesmos · Local code maps for Python, R and Stata"
         else:

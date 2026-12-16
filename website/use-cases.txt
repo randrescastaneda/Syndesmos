@@ -1,50 +1,53 @@
 Use cases
-Start with the question you need to answer. Each workflow pairs a query with a decision you can make from the evidence.
+Start with the bundled survey or a named project. Each workflow pairs a query with a decision you can make from the evidence. Select your installation’s command format before copying.
 
 ## review Review a calculation change
 An economist proposes excluding a transfer from household income. Before editing the shared function, find every report and baseline that depends on it.
 
-:::From the Python example folder
-syndesmos index .
-syndesmos callers total
-syndesmos impact total --depth 3
+Use the <a href="docs.html#survey">survey sample</a> from setup.
+
+:::Terminal
+syndesmos callers total --workspace survey
+syndesmos impact total --depth 3 --workspace survey
 
 Test a household with a nonzero transfer and one with zero transfers. Compare both reports against the proposed rule. The <a href="examples.html#python">caller example</a> explains why the baseline alone can miss a regression.
 
 ## package Coordinate an R package release
 You maintain a price adjustment package and need to rename a parameter. Another team owns the reporting package. Index both directories, inspect the calls, and send the team the file and line where its report depends on your function.
 
-:::From the checkout
-syndesmos index examples/r/prices --project examples/r/survey --db .venv/release.sqlite
-syndesmos callers deflate --language r --db .venv/release.sqlite
+From the extracted release folder, try both packages with <a href="docs.html#languages">R enabled</a>.
+
+:::Terminal
+syndesmos register survey_r examples/r/survey examples/r/prices
+syndesmos callers deflate --language r --workspace survey_r
 
 Check for named arguments and compatibility with the new signature. Repeat after the change. Review unresolved references before deciding that all consumers have migrated. <a href="examples.html#r">See the R example</a>.
 
 ## lineage Audit an indicator
-Two releases have identical earnings but different real welfare. Read the manifest first. From the Stata example folder, inspect the driver and trace the final variable.
+Two releases have identical earnings but different real welfare. Read the manifest first. With <a href="docs.html#languages">Stata support</a> enabled, run these commands from the extracted release folder.
 
-:::From examples/stata
-syndesmos index .
-syndesmos callees driver.do
-syndesmos trace real_welfare --json
+:::Terminal
+syndesmos register survey_stata examples/stata
+syndesmos callees driver.do --workspace survey_stata
+syndesmos trace real_welfare --workspace survey_stata --json
 
 Compare the transfer series, CPI base, and file order between releases. A lineage trace tells you where to investigate. You still need a separate data comparison to establish the numerical cause. <a href="examples.html#stata">Follow the calculation</a>.
 
 ## evidence Explain a discrepancy between runs
 A colleague sees no price adjustment in a run and concludes the function is dead code. Compare recorded events with the static call site using the <a href="examples.html#runs">two synthetic scenarios</a>.
 
-:::From the checkout after importing both runs
-syndesmos events absent --db .venv/sample.sqlite
-syndesmos events present --db .venv/sample.sqlite
-syndesmos callers deflate --db .venv/sample.sqlite
+:::Terminal
+syndesmos events absent --workspace survey
+syndesmos events present --workspace survey
+syndesmos callers deflate --workspace survey
 
 Document the CPI condition. Retain a test for each branch. If a summary is partial, say exactly what it recorded and leave other paths open.
 
 ## handoff Brief a coding agent
-Set up <a href="docs.html#agents">read-only MCP or optional hooks</a> and start in the indexed survey project. Ask for an evidence check before authorizing an edit.
+Use the <a href="docs.html#agents">survey connection</a> created by the installer. Ask for an evidence check before authorizing an edit.
 
 :::Prompt for Codex or Claude Code
-Check the current snapshot and analyzer coverage. Find callers of total, cite their files and lines, and explain how they handle transfers. Which tests would distinguish a changed report from an unchanged baseline? Flag unresolved calls. Wait before editing.
+Use the syndesmos skill with the survey workspace. Check the current snapshot and analyzer coverage. Find callers of total, cite their files and lines, and explain how they handle transfers. Which tests would distinguish a changed report from an unchanged baseline? Flag unresolved calls. Wait before editing.
 
 Ask for the snapshot again after edits. If it changed, refresh the map and repeat the impact query before accepting the patch.
 
@@ -52,15 +55,24 @@ Ask for the snapshot again after edits. If it changed, refresh the map and repea
 A new analyst inherits a conditional fallback with no explanation. They need to know whether it reflects a policy decision or just an implementation detail.
 
 :::After the notes example
-syndesmos explain cpi --db .venv/notes.sqlite --json
-syndesmos explain report --db .venv/notes.sqlite --json
+syndesmos explain cpi --workspace survey_notes --json
+syndesmos explain report --workspace survey_notes --json
 
 Check who submitted each claim, whether a human reviewed it, and whether the cited evidence has changed. If the evidence is stale, <a href="examples.html#notes">propose a revision</a> and preserve the original history.
 
 ## refresh Work across checkouts
-You edit a package while another process checks its consumers. Use an explicit, separate database per workspace. Start a watcher on the <a href="docs.html#workspace">group database</a> and leave it running during the session.
+You edit a package while another analyst reviews its consumers. Register each checkout under a distinct name. Start a watcher on your <a href="docs.html#workspace">team_demo workspace</a> and leave it running during the session.
 
-:::From the checkout
-syndesmos watch --db .venv/group.sqlite --interval 2
+:::Terminal
+syndesmos watch --workspace team_demo --interval 2
 
-In a second terminal check `syndesmos status --db .venv/group.sqlite --json`. Resolve parse errors before relying on the new snapshot. Stop the watcher with Ctrl+C when the review ends.
+In a second terminal check `syndesmos status --workspace team_demo --json`. Resolve parse errors before relying on the new snapshot. Stop the watcher with Ctrl+C when the review ends.
+
+## onboarding Bring a colleague onto a project
+A colleague wants to check an analysis without exposing the project to a model. Have them choose <a href="docs.html#agent-install">their platform and CLI only</a>, test the survey sample, and register the approved local folder as `research`.
+
+:::Terminal
+syndesmos workspaces
+syndesmos status --workspace research --json
+
+Compare coverage before discussing the result. The workspace list includes local paths, so share only the relevant findings. If a client connection is later approved, <a href="docs.html#project">connect the existing name</a> without registering the folders a second time.

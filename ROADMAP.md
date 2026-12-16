@@ -47,4 +47,4 @@ Mata, dynamic R dispatch, Python and R variable lineage, visual exploration and 
 
 ## Documentation website
 
-The [GitHub Pages workflow](.github/workflows/pages.yml) builds the public guides, interactive maps and generated CLI reference. Validate with `python website/build.py` and `python website/check.py` after installation. See [website maintenance](website/README.md) for the publication boundary. The repository and distribution remain private.
+The [GitHub Pages workflow](.github/workflows/pages.yml) builds the public guides, interactive maps and generated CLI reference. Validate with `python website/build.py` and `python website/check.py` after installation. See [website maintenance](website/README.md) for the publication boundary. The site now checks the official installation prompt against both guides and exercises named registration, refresh and lookup in a temporary home. The reference includes installer help alongside the CLI. The repository and distribution remain private.

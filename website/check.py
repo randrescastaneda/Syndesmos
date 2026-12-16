@@ -1,9 +1,17 @@
 """Check links, asset boundaries and generated examples without network access."""
+import json
+import os
+import re
+import shlex
+import subprocess
+import sys
 from hashlib import sha256
 from pathlib import Path
-from html import escape
+from html import escape, unescape
 from html.parser import HTMLParser
 from urllib.parse import urlsplit
+
+from syndesmos.cli import parse
 
 root = Path(__file__).resolve().parents[1] / "dist/site"
 pages = {}
@@ -47,5 +55,30 @@ source = (root.parents[1] / "README.md").read_text(encoding="utf8")
 prompt = source.split("<!-- install-prompt -->\n```text\n", 1)[1].split("\n```", 1)[0]
 assert f'<code>{escape(prompt, quote=False)}</code>' in pages["docs.html"].raw, "Incomplete install prompt"
 assert "survey.py:13" in pages["docs.html"].raw and "survey.py:20" in pages["docs.html"].raw
-assert len([k for k in pages["reference.html"].ids if k.startswith("cmd-")]) >= 19
-print(f"Checked {len(pages)} pages, {sum(len(p.links) for p in pages.values())} links and the public artifact inventory.")
+
+# Keep setup, workspace examples and search aligned with the installed release.
+assert f'<code>{escape(prompt, quote=False)}</code>' in pages['index.html'].raw
+assert 'setup-agent' in pages['reference.html'].ids
+commands = re.findall(r'^    ([a-z][a-z-]*) +', subprocess.check_output(
+    [sys.executable, '-I', '-m', 'syndesmos', '--help'], text=True,
+    env={**os.environ, 'COLUMNS':'78', 'NO_COLOR':'1'}), re.M)
+assert {'cmd-'+cmd for cmd in commands} == {k for k in pages['reference.html'].ids if k.startswith('cmd-')}
+for name in ('examples.html', 'use-cases.html'):
+    assert 'callers total --workspace survey' in pages[name].raw
+    assert '.venv/' not in pages[name].raw
+assert 'refresh --workspace research' in pages['docs.html'].raw
+for category, title, url, body in json.loads((root/'search.json').read_text(encoding='utf8')):
+    target, anchor = url.split('#')
+    assert anchor in pages[target].ids and title and body, url
+
+# Validate syntax only. Never execute arbitrary instructions from a guide.
+checked = 0
+for page in pages.values():
+    for snippet in re.findall(r"<pre[^>]*><code>(.*?)</code></pre>", page.raw, re.S):
+        for line in unescape(snippet).splitlines():
+            if line.startswith("syndesmos ") and line != "syndesmos --version":
+                parse(shlex.split(line.split(" | ", 1)[0])[1:])
+                checked += 1
+assert checked > 0
+print(f"Checked {len(pages)} pages, {sum(len(p.links) for p in pages.values())} links, "
+      f"{checked} command lines and the public artifact inventory.")

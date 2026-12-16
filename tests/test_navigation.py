@@ -30,6 +30,7 @@ class Navigation(unittest.TestCase):
 
     def test_explicit_reexports(self):
         from unittest.mock import patch
+
         from syndesmos import python_analyzer
 
         self.put("src/api/trace.py", "def trace(): pass")
@@ -100,6 +101,10 @@ class Navigation(unittest.TestCase):
         for code, reason in [
             ("from .bridge import trace", "cyclic import"),
             ("from .impl import trace\ntrace = custom", "ambiguous definition"),
+            (
+                "from .impl import trace\ndef f(x=(trace := other)): pass",
+                "ambiguous definition",
+            ),
             ("from .impl import *", "ambiguous definition"),
             ("from nowhere import trace", "external or missing module"),
             ("def __getattr__(key): pass", "unresolved target"),
@@ -168,6 +173,14 @@ def parameter(resolve):
 def unrelated():
     run()
 
+def captured():
+    from pkg import resolve
+    def replace():
+        nonlocal resolve
+        resolve = other
+    replace()
+    resolve()
+
 def only_in_handler():
     try:
         failure()
@@ -203,6 +216,7 @@ def only_in_handler():
                 "competing",
                 "parameter",
                 "only_in_handler",
+                "captured",
             },
         )
         self.assertTrue(

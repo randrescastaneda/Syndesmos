@@ -158,6 +158,10 @@ class Body(ast.NodeVisitor):
         if any(isinstance(n, (ast.Import, ast.ImportFrom)) for n in body):
             for node in body:
                 bindings.visit(node)
+                # A nested scope can replace the imported value before a call.
+                for item in ast.walk(node):
+                    if isinstance(item, ast.Nonlocal):
+                        bindings.counts.update(item.names)
         for node in body:
             for name, binding, module in import_names(node):
                 if (
@@ -282,9 +286,16 @@ def extract(tree, module, documentation):
                 facts.imports[name] = binding
     for key, count in bindings.counts.items():
         # Repeated imports of sibling modules bind the same package.
-        if key == "*" or (
-            count > 1
-            and (key in facts.imports or count != len(facts.modules.get(key, ())))
+        if (
+            key == "*"
+            or (
+                (key in facts.imports or key in facts.modules)
+                and module.lookup(key).is_assigned()
+            )
+            or (
+                count > 1
+                and (key in facts.imports or count != len(facts.modules.get(key, ())))
+            )
         ):
             facts.unsafe.append(key)
     for node in tree.body:

@@ -9,7 +9,7 @@ from dataclasses import dataclass, field
 from .model import Definition, Reference
 from .sources import Failure
 
-VERSION = "python-ast/3"
+VERSION = "python-ast/4"
 FUNCTIONS = (ast.FunctionDef, ast.AsyncFunctionDef)
 
 

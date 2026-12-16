@@ -6,6 +6,7 @@ from .sources import Failure
 from .store import SCHEMA_VERSION, run
 
 OPTIONS = {
+    "context": ("name", "project_id", "language", "depth"),
     "status": (),
     "symbols": ("project_id", "language"),
     "callers": ("name", "project_id", "language"),
@@ -21,7 +22,7 @@ BOUNDS = {"limit": (1, 100), "offset": (0, 1_000_000), "depth": (1, 8)}
 
 def query(db, command, **arguments):
     fields = OPTIONS[command] + ("limit", "offset")
-    if "name" in fields and "name" not in arguments:
+    if "name" in fields and "name" not in arguments and command != "context":
         raise ValueError
     for key, value in arguments.items():
         if key not in fields:
@@ -32,7 +33,7 @@ def query(db, command, **arguments):
                 raise Failure("usage", f"Use --{key} between {low} and {high}")
         elif not isinstance(value, str) or not 1 <= len(value) <= 1024:
             raise ValueError
-    limit = arguments.pop("limit", 50)
+    limit = arguments.pop("limit", 3 if command == "context" else 50)
     offset = arguments.pop("offset", 0)
     if command == "trace":
         arguments["trace"] = arguments.pop("name")
@@ -47,7 +48,25 @@ def query(db, command, **arguments):
         result.update(status="error", diagnostics=[{"reason": "Cannot read workspace"}])
     if "counts" not in result:
         return result
+    if command == "context":
+        result.setdefault("expand", "Use --offset for more or status for coverage")
+        result["omitted"] = {}
+        for k in (
+            "callers",
+            "callees",
+            "impact",
+            "tests",
+            "diagnostics",
+            "intent",
+            "observations",
+        ):
+            if k in result and len(result[k]) > limit + offset:
+                result["omitted"][k] = len(result[k]) - limit - offset
     for key in (
+        "tests",
+        "overview",
+        "intent",
+        "observations",
         "runs",
         "events",
         "notes",
@@ -64,8 +83,14 @@ def query(db, command, **arguments):
         if key not in result:
             continue
         values = result[key]
-        pageable = key not in ("diagnostics", "projects") or command == "status"
+        pageable = (
+            (key == "diagnostics" and command == "context" and "definition" in result)
+            or key not in ("diagnostics", "projects")
+            or command == "status"
+        )
         start = offset if pageable and key not in ("diagnostics", "symbols") else 0
+        if pageable and command == "context" and key == "diagnostics":
+            start = offset
         if len(values) > start + limit:
             if pageable:
                 result["next_offset"] = offset + limit

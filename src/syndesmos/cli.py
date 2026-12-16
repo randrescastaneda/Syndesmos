@@ -18,6 +18,7 @@ COMMANDS = {
     "demo": "Find two callers in a temporary Python example",
     "doctor": "Check runtimes, workspace freshness and optional analyzers",
     "index": "Build or refresh a map of a project directory",
+    "context": "Summarize a project or a name, possible calls, affected tests and gaps",
     "symbols": "List mapped names, kinds and source locations",
     "status": "Check freshness, counts and analyzer coverage",
     "callers": "Find possible callers of a symbol",
@@ -100,7 +101,7 @@ def parse(argv):
             for field in OPTIONS[command] + ("limit", "offset"):
                 flag = field if field == "name" else "--" + field.replace("_", "-")
                 help_text = {
-                    "name": "Exact symbol, subject or run ID",
+                    "name": "Exact name, @symbol-ID for calls/context, subject or run ID",
                     "language": "python, r or stata",
                     "project_id": "Project ID from workspaces or status --json",
                     "scenario": "Only include runs for this scenario",
@@ -111,7 +112,16 @@ def parse(argv):
                 sub.add_argument(
                     flag,
                     type=int if field in BOUNDS else str,
-                    help=help_text[field],
+                    help=(
+                        "Page size (default 3)"
+                        if command == "context" and field == "limit"
+                        else help_text[field]
+                    ),
+                    **(
+                        {"nargs": "?"}
+                        if field == "name" and command == "context"
+                        else {}
+                    ),
                 )
         if command not in (
             "demo",
@@ -365,6 +375,14 @@ def main():
     else:
         print(result["status"], result["digest"] or "")
         for key in (
+            "definition",
+            "overview",
+            "tests",
+            "intent",
+            "observations",
+            "snapshot",
+            "expand",
+            "omitted",
             "note",
             "notes",
             "run",

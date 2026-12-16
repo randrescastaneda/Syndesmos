@@ -71,3 +71,22 @@ class Suite:
         self.put("pkg/model.py", "def resolve(): pass\nresolve = other")
         store.run(self.db, self.root)
         self.assertEqual(query(self.db, "callers", name="resolve")["callers"], [])
+
+    def test_context(self):
+        from unittest.mock import patch
+
+        self.put(
+            "test_a.py", "from pkg.store import refresh\ndef test_case(): refresh()"
+        )
+        self.put("other.py", "def resolve(): missing()")
+        store.run(self.db, self.root)
+        matches = query(self.db, "context", name="resolve")["matches"]
+        with patch.object(store, "inventory", wraps=store.inventory) as reads:
+            result = query(self.db, "context", name="@" + matches[1]["id"], depth=2)
+            self.assertEqual(reads.call_count, 1)
+        self.assertEqual(result["definition"]["qualified_name"], "pkg.model.resolve")
+        self.assertEqual(result["definition"]["end_line"], 1)
+        self.assertEqual(result["tests"][0]["file"], "test_a.py")
+        self.assertEqual(result["callers"][0]["caller"], "refresh")
+        self.assertFalse(result["diagnostics"])
+        self.assertTrue(query(self.db, "context")["overview"])

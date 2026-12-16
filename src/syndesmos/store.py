@@ -100,6 +100,8 @@ def refresh(db, roots, previous=None, documentation=None):
     ):
         verify_inputs(db, roots, digest, config)
         return
+    if prior.get("python") != config["python"]:
+        db.execute("DROP TABLE IF EXISTS details")
     db.execute(
         "CREATE TABLE IF NOT EXISTS details (id TEXT PRIMARY KEY, qualified_name TEXT, end_line INTEGER, metadata TEXT)"
     )
@@ -277,6 +279,8 @@ def lookup(db, name, members, project_id, language, direction, depth):
     if len(matches) > 1:
         return {"status": "ambiguous", "matches": matches}
     definition = matches[0]
+    if direction == "definition":
+        return {"definition": definition}
     if direction == "context":
         return context(db, definition, depth)
     return {
@@ -436,6 +440,8 @@ def run(
     reconcile=False,
     documentation=None,
     write=None,
+    names=(),
+    flow="both",
     direction="callers",
     depth=3,
     page=(-1, 0),
@@ -543,6 +549,16 @@ def run(
             result.update(write(db, snapshot))
             if inventory(stored) != snapshot["digest"]:
                 raise Failure("stale", "Workspace changed while recording evidence")
+        elif direction == "graph":
+            from .graph import project, mermaid
+
+            result.update(
+                project(
+                    db, members, names, flow, depth, page[0] - 1, project_id, language
+                )
+            )
+            if "nodes" in result:
+                result["mermaid"] = mermaid(result)
         elif direction == "search":
             check_scope(members, project_id, language)
             records = rows(

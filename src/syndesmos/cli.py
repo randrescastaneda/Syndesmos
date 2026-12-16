@@ -18,6 +18,7 @@ COMMANDS = {
     "demo": "Find two callers in a temporary Python example",
     "doctor": "Check runtimes, workspace freshness and optional analyzers",
     "index": "Build or refresh a map of a project directory",
+    "graph": "Show file groups or a bounded graph of selected names",
     "search": "Rank names, parameters and attached documentation by matching words",
     "context": "Summarize a project or a name, possible calls, affected tests and gaps",
     "symbols": "List mapped names, kinds and source locations",
@@ -106,6 +107,24 @@ def parse(argv):
             sub.add_argument("--interval", type=float, default=2.0)
         elif command in OPTIONS:
             for field in OPTIONS[command] + ("limit", "offset"):
+                if command == "graph":
+                    if field == "names":
+                        sub.add_argument(
+                            "names", nargs="*", default=[], help="Names or @symbol-IDs"
+                        )
+                        sub.add_argument(
+                            "--format", choices=("mermaid", "json"), default="mermaid"
+                        )
+                        continue
+                    if field == "flow":
+                        sub.add_argument(
+                            "--direction",
+                            dest="flow",
+                            choices=("upstream", "downstream", "both"),
+                        )
+                        continue
+                    if field == "offset":
+                        continue
                 flag = field if field == "name" else "--" + field.replace("_", "-")
                 help_text = {
                     "name": "Exact name, @symbol-ID for calls/context, subject or run ID",
@@ -174,6 +193,7 @@ def main():
             db = named(workspace)
         explicit = db is not None
         command = args.pop("command")
+        output = args.pop("format", None)
         as_json = args.pop("json", False)
         reuse = False
         if not explicit and command not in ("demo", "skill", "workspaces"):
@@ -258,8 +278,10 @@ def main():
             else "Check the project directory and run syndesmos index ." + selector
         )
         result["diagnostics"] = [dict(reason=reason)]
-    if "--json" in sys.argv:
+    if "--json" in sys.argv or (command == "graph" and output == "json"):
         print(json.dumps(result, sort_keys=True))
+    elif "mermaid" in result:
+        print(result["mermaid"])
     elif "messages" in result:
         for message in result["messages"]:
             print(display(message))

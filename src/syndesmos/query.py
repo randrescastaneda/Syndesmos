@@ -6,6 +6,7 @@ from .sources import Failure
 from .store import SCHEMA_VERSION, run
 
 OPTIONS = {
+    "graph": ("names", "flow", "language", "project_id", "depth"),
     "search": ("name", "project_id", "language"),
     "context": ("name", "project_id", "language", "depth"),
     "status": (),
@@ -28,7 +29,12 @@ def query(db, command, **arguments):
     for key, value in arguments.items():
         if key not in fields:
             raise ValueError
-        if key in BOUNDS:
+        if key == "names":
+            if not isinstance(value, list) or not all(
+                isinstance(n, str) and 1 <= len(n) <= 1024 for n in value
+            ):
+                raise ValueError
+        elif key in BOUNDS:
             low, high = BOUNDS[key]
             if type(value) is not int or not low <= value <= high:
                 raise Failure("usage", f"Use --{key} between {low} and {high}")
@@ -36,6 +42,8 @@ def query(db, command, **arguments):
             raise ValueError
     limit = arguments.pop("limit", 3 if command in ("context", "search") else 50)
     offset = arguments.pop("offset", 0)
+    if command == "graph" and offset:
+        raise ValueError
     if command == "trace":
         arguments["trace"] = arguments.pop("name")
     result = dict(schema_version=SCHEMA_VERSION, digest=None, diagnostics=[])

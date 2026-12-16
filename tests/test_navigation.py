@@ -178,3 +178,32 @@ class Suite:
         check(1)
         self.put("pkg/model.py", "def resolve(): pass")
         check(1)
+
+    def test_graph(self):
+        self.put("pkg/model.py", "def resolve(): resolve(); resolve()")
+        self.put("bad[click].py", "def x(): missing()")
+        store.run(self.db, self.root)
+        graph = query(self.db, "graph", names=["resolve"], flow="both", depth=2)
+        self.assertEqual(sorted(edge["count"] for edge in graph["edges"]), [1, 2])
+        self.assertEqual(
+            sum(edge["count"] for edge in graph["edges"]),
+            len(query(self.db, "callers", name="resolve")["callers"]),
+        )
+        downstream = query(self.db, "callees", name="resolve")["callees"]
+        self.assertEqual(max(e["count"] for e in graph["edges"]), len(downstream))
+        upstream = query(self.db, "impact", name="resolve")["impact"]
+        self.assertEqual(
+            {node["name"] for node in graph["nodes"]},
+            {"resolve", *(item["name"] for item in upstream)},
+        )
+        self.assertEqual(
+            len(query(self.db, "graph", names=["resolve"], flow="downstream")["nodes"]),
+            1,
+        )
+        self.assertEqual(
+            len(query(self.db, "graph", names=["refresh", "resolve"])["nodes"]), 2
+        )
+        self.assertTrue(query(self.db, "graph", limit=1)["truncated"])
+        overview = query(self.db, "graph")
+        self.assertNotIn("[click]", overview["mermaid"])
+        self.assertIn("unresolved", overview["mermaid"])

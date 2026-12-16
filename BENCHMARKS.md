@@ -150,6 +150,13 @@ at the reviewed lines to link to `cacheit.ado` line 18 exactly once. It checks
 for extra calls to the same program, 39 program definitions and the original
 seven file links. Omit `--strict` to inspect earlier results.
 
+Following explicit Python re-exports added 18 links to the original one.
+Imports inside functions added seven more. The last call, at
+`tests/test_derivation_evidence.py:17`, belongs to
+`inspect_example.<locals>.inspect`. It is now a named lead. Strict mode
+requires 92 links across all four groups and permits uncertainty only at
+that nested call. A missing call fails the check.
+
 The restricted R comparison and full paired map each had 45 distinct
 caller and target pairs across 13 targets. All five caller diagrams agreed
 with the saved map. Each one-file edit produced a stale warning and then

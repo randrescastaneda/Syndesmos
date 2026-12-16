@@ -102,6 +102,12 @@ def refresh(db, roots, previous=None, documentation=None):
         "CREATE TABLE IF NOT EXISTS details (id TEXT PRIMARY KEY, qualified_name TEXT, end_line INTEGER, metadata TEXT)"
     )
     db.execute("DELETE FROM details")
+    # Secondary names for unresolved calls only. Never populate sites.target
+    # with a guess, as that column drives impact, callers and graph edges.
+    db.execute(
+        "CREATE TABLE IF NOT EXISTS candidate_names (occurrence INTEGER PRIMARY KEY, name TEXT)"
+    )
+    db.execute("DELETE FROM candidate_names")
     for table in TABLES:
         db.execute(f"DELETE FROM {table}")
     db.executemany("INSERT INTO files VALUES (?, ?, ?)", hashes)
@@ -207,7 +213,7 @@ def refresh(db, roots, previous=None, documentation=None):
             (
                 ids[pid, ref.owner],
                 ids.get(target),
-                ref.target,
+                ref.spelling or ref.target,
                 ref.line,
                 ref.kind,
                 ref.origin,
@@ -217,6 +223,10 @@ def refresh(db, roots, previous=None, documentation=None):
             ),
         )
         if reason:
+            if ref.spelling and ref.spelling != ref.target:
+                db.execute(
+                    "INSERT INTO candidate_names VALUES (?, ?)", (ordinal, ref.target)
+                )
             db.execute(
                 "INSERT INTO unresolved VALUES (?, ?, ?, ?, ?)",
                 (pid, ref.owner.file, ref.owner.name, ref.line, reason),
@@ -773,9 +783,12 @@ def context(db, definition, depth):
     pid, name = definition["project_id"], definition["name"]
     result["uncertain_callers"] = rows(
         db,
-        """SELECT d.file,s.line,d.name AS caller,s.reason
-        FROM sites s JOIN definitions d ON d.id=s.owner WHERE s.target IS NULL AND s.kind='CALLS'
-        AND s.spelling=? AND d.member=? AND d.language=? ORDER BY d.file,s.line,s.occurrence""",
+        """SELECT d.member AS project_id,d.file,s.line,d.name AS caller,s.reason,s.spelling AS target
+        FROM sites s JOIN definitions d ON d.id=s.owner
+        LEFT JOIN candidate_names c ON c.occurrence=s.occurrence
+        WHERE s.target IS NULL AND s.kind='CALLS'
+        AND (s.spelling=? OR c.name=?) AND d.member=? AND d.language=? ORDER BY d.file,s.line,s.occurrence""",
+        name,
         name,
         pid,
         definition["language"],

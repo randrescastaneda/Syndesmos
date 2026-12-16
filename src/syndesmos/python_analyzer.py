@@ -10,7 +10,7 @@ from .model import Definition, Reference
 from .sources import Failure
 from .search import summary
 
-VERSION = "python-ast/8"
+VERSION = "python-ast/12"
 FUNCTIONS = (ast.FunctionDef, ast.AsyncFunctionDef)
 
 
@@ -84,8 +84,50 @@ def dotted(expr):
     return ""
 
 
+def import_names(node):
+    """Return the bound name, optional substitution and explicit module restriction."""
+    if isinstance(node, ast.Import):
+        for item in node.names:
+            yield (
+                item.asname or item.name.split(".")[0],
+                [0, item.name] if item.asname else None,
+                item.name,
+            )
+    elif isinstance(node, ast.ImportFrom):
+        for item in node.names:
+            path = ".".join(filter(None, [node.module, item.name]))
+            yield item.asname or item.name, [node.level, path], None
+
+
+def metadata(node, documentation):
+    doc = ast.get_docstring(node, clean=False)
+    meta = (
+        summary(doc or "", node.body[0].lineno)
+        if documentation == "hash"
+        else {"documentation": "off"}
+    )
+    if meta.get("doc_line", 0) > node.body[0].end_lineno:
+        # Escaped newlines need not correspond to physical source lines.
+        meta["doc_line"] = node.body[0].lineno
+    if isinstance(node, FUNCTIONS):
+        args = node.args
+        meta["parameters"] = [
+            a.arg
+            for a in (
+                *args.posonlyargs,
+                *args.args,
+                args.vararg,
+                *args.kwonlyargs,
+                args.kwarg,
+            )
+            if a
+        ][:32]
+    return meta
+
+
 class Body(ast.NodeVisitor):
-    def __init__(self, facts, owner, function, scope):
+    def __init__(self, facts, owner, function, scope, documentation):
+        self.documentation = documentation
         self.facts = facts
         self.caller = owner
         args = function.args.posonlyargs + function.args.args
@@ -94,13 +136,51 @@ class Body(ast.NodeVisitor):
             isinstance(d, ast.Name) and d.id == "staticmethod"
             for d in function.decorator_list
         )
-        if not static and "." in owner and args and args[0].arg in ("self", "cls"):
+        if (
+            scope is not None
+            and not static
+            and "." in owner
+            and args
+            and args[0].arg in ("self", "cls")
+        ):
             name = args[0].arg
             symbol = scope.lookup(name)
             if not symbol.is_assigned() and not symbol.is_imported():
                 self.receiver = name
         self.start = function.lineno
         self.scope = scope
+        self.local = {}
+
+    def statements(self, body):
+        # Only direct, unconditional imports become available to later statements.
+        # Count bindings in all branches before accepting any of those imports.
+        bindings = ModuleBindings()
+        if any(isinstance(n, (ast.Import, ast.ImportFrom)) for n in body):
+            for node in body:
+                bindings.visit(node)
+                # A nested scope can replace the imported value before a call.
+                for item in ast.walk(node):
+                    if isinstance(item, ast.Nonlocal):
+                        bindings.counts.update(item.names)
+        for node in body:
+            for name, binding, module in import_names(node):
+                if (
+                    bindings.counts[name] != 1
+                    or name not in self.scope.get_identifiers()
+                ):
+                    continue
+                symbol = self.scope.lookup(name)
+                if (
+                    symbol.is_local()
+                    and symbol.is_imported()
+                    and not symbol.is_parameter()
+                    and not symbol.is_assigned()
+                ):
+                    self.local[name] = [
+                        binding or [0, name],
+                        [module] if module else None,
+                    ]
+            self.visit(node)
 
     def visit_TypeAlias(self, node):
         self.unsupported(node)
@@ -108,9 +188,35 @@ class Body(ast.NodeVisitor):
     def unsupported(self, node):
         self.facts.unresolved.append((self.caller, node.lineno, "unsupported scope"))
 
-    visit_FunctionDef = visit_AsyncFunctionDef = visit_ClassDef = visit_Lambda = (
-        unsupported
-    )
+    def visit_FunctionDef(self, node):
+        # A nested body has its own identity. Preserve leads without claiming
+        # which enclosing binding is captured or whether the body runs.
+        name = f"{self.caller}.<locals>.{node.name}"
+        self.facts.unresolved.append(
+            (self.caller, node.lineno, "nested function scope")
+        )
+        self.facts.definitions.append(
+            (
+                name,
+                node.lineno,
+                "function",
+                node.end_lineno,
+                metadata(node, self.documentation),
+            )
+        )
+        for header in [*node.decorator_list, node.args, node.returns]:
+            if header:
+                for call in ast.walk(header):
+                    if isinstance(call, ast.Call):
+                        self.facts.unresolved.append(
+                            (self.caller, call.lineno, "nested function header")
+                        )
+        nested = Body(self.facts, name, node, None, self.documentation)
+        for statement in node.body:
+            nested.visit(statement)
+
+    visit_AsyncFunctionDef = visit_FunctionDef
+    visit_ClassDef = visit_Lambda = unsupported
     visit_ListComp = visit_SetComp = visit_DictComp = visit_GeneratorExp = unsupported
 
     def visit_AnnAssign(self, node):
@@ -121,10 +227,14 @@ class Body(ast.NodeVisitor):
 
     def visit_Call(self, node):
         target = dotted(node.func) or "<dynamic>"
+        spelling = target
+        local = None
         reason = "dynamic dispatch"
         if target != "<dynamic>":
             name, _, attr = target.partition(".")
-            if name == self.receiver and attr and "." not in attr:
+            if self.scope is None:
+                reason = "nested function binding"
+            elif name == self.receiver and attr and "." not in attr:
                 target = self.caller.split(".")[0] + "." + attr
                 reason = ""
             elif name not in self.scope.get_identifiers():
@@ -132,13 +242,18 @@ class Body(ast.NodeVisitor):
                 reason = "unrecognized binding"
             else:
                 symbol = self.scope.lookup(name)
-                if not symbol.is_global():
+                if name in self.local:
+                    local = self.local[name]
+                    reason = ""
+                elif not symbol.is_global():
                     reason = "local binding"
                 elif symbol.is_assigned() or symbol.is_imported():
                     reason = "global rebinding"
                 else:
                     reason = ""
-        self.facts.calls.append((self.caller, self.start, target, node.lineno, reason))
+        self.facts.calls.append(
+            (self.caller, self.start, target, node.lineno, reason, local, spelling)
+        )
         self.generic_visit(node)
 
 
@@ -172,21 +287,23 @@ def extract(tree, module, documentation):
     bindings.visit(tree)
     facts.bound = list(bindings.counts)
     for node in tree.body:
-        if isinstance(node, ast.Import):
-            for item in node.names:
-                root = item.asname or item.name.split(".")[0]
-                facts.modules.setdefault(root, []).append(item.name)
-                if item.asname:
-                    facts.imports[root] = [0, item.name]
-        elif isinstance(node, ast.ImportFrom):
-            for item in node.names:
-                path = ".".join(filter(None, [node.module, item.name]))
-                facts.imports[item.asname or item.name] = [node.level, path]
+        for name, binding, module_path in import_names(node):
+            if module_path:
+                facts.modules.setdefault(name, []).append(module_path)
+            if binding:
+                facts.imports[name] = binding
     for key, count in bindings.counts.items():
         # Repeated imports of sibling modules bind the same package.
-        if key == "*" or (
-            count > 1
-            and (key in facts.imports or count != len(facts.modules.get(key, ())))
+        if (
+            key == "*"
+            or (
+                (key in facts.imports or key in facts.modules)
+                and module.lookup(key).is_assigned()
+            )
+            or (
+                count > 1
+                and (key in facts.imports or count != len(facts.modules.get(key, ())))
+            )
         ):
             facts.unsafe.append(key)
     for node in tree.body:
@@ -217,28 +334,7 @@ def extract(tree, module, documentation):
             scope = scopes.get((node.name, node.lineno))
             is_class = isinstance(node, ast.ClassDef)
             kind = "class" if is_class else "method" if prefix else "function"
-            doc = ast.get_docstring(node, clean=False)
-            meta = (
-                summary(doc or "", node.body[0].lineno)
-                if documentation == "hash"
-                else {"documentation": "off"}
-            )
-            if meta.get("doc_line", 0) > node.body[0].end_lineno:
-                # Escaped newlines need not correspond to physical source lines.
-                meta["doc_line"] = node.body[0].lineno
-            if not is_class:
-                args = node.args
-                meta["parameters"] = [
-                    a.arg
-                    for a in (
-                        *args.posonlyargs,
-                        *args.args,
-                        args.vararg,
-                        *args.kwonlyargs,
-                        args.kwarg,
-                    )
-                    if a
-                ][:32]
+            meta = metadata(node, documentation)
             facts.definitions.append((name, node.lineno, kind, node.end_lineno, meta))
             headers = [*node.decorator_list]
             if is_class:
@@ -269,12 +365,79 @@ def extract(tree, module, documentation):
                 )
                 visit(node.body, scope, name + ".")
             else:
-                visitor = Body(facts, name, node, scope)
-                for statement in node.body:
-                    visitor.visit(statement)
+                visitor = Body(facts, name, node, scope, documentation)
+                visitor.statements(node.body)
 
     visit(tree.body, module)
     return facts
+
+
+def imported_target(file, target, binding, modules, parsed):
+    """Choose a single imported object or method without loading its module."""
+    _, dot, rest = target.partition(".")
+    (level, path), permitted = binding
+    pieces = path.split(".")
+    if level:
+        parents = file.split("/")[:-level]
+        if not parents and (
+            level != len(file.split("/")) or "__init__.py" not in parsed
+        ):
+            return file, target, "relative import outside package"
+        pieces = parents + pieces
+    # A from-import fixes the module prefix preceding the imported name.
+    minimum = len(pieces) - 1
+    if dot:
+        pieces.extend(rest.split("."))
+    choices = []
+    for i in range(max(0 if level else 1, minimum, len(pieces) - 2), len(pieces)):
+        prefix = ".".join(pieces[:i])
+        for candidate in sorted(modules.get(prefix, ())):
+            parent = parsed[candidate]
+            # A package attribute can hide a submodule even if the import
+            # names the submodule explicitly, as in import pkg.trace.
+            dynamic = "*" in parent.unsafe or "__getattr__" in parent.bound
+            if permitted is not None and prefix not in permitted:
+                # Loading a submodule sets the package attribute. An
+                # initializer that itself imports it can then overwrite it.
+                if (dynamic or pieces[i] in parent.imports) and any(
+                    m.startswith(prefix + ".") for m in permitted
+                ):
+                    return file, target, "ambiguous module"
+                continue
+            if len(pieces) - i == 1 or dynamic or pieces[i] in parent.bound:
+                choices.append((candidate, ".".join(pieces[i:])))
+    if len(choices) != 1:
+        return (
+            file,
+            target,
+            "ambiguous module" if choices else "external or missing module",
+        )
+    return *choices[0], ""
+
+
+def destination(file, target, modules, parsed, local):
+    """Follow explicit imports across files, keeping cycles and conflicts visible."""
+    seen = set()
+    while (file, target) not in seen:
+        facts = parsed[file]
+        root = target.partition(".")[0]
+        if any(
+            (local is None or "." in k)
+            and (k == "*" or target == k or target.startswith(k + "."))
+            for k in facts.unsafe
+        ):
+            return file, target, "ambiguous definition" if seen else "ambiguous binding"
+        if local is not None:
+            binding, local = local, None
+        elif root in facts.imports or root in facts.modules:
+            binding = (facts.imports.get(root, (0, root)), facts.modules.get(root))
+        else:
+            return file, target, ""
+        seen.add((file, target))
+        file, target, reason = imported_target(file, target, binding, modules, parsed)
+        if reason:
+            return file, target, reason
+    return file, target, "cyclic import"
 
 
 def collect(files, result, extract_file=None):
@@ -302,66 +465,38 @@ def collect(files, result, extract_file=None):
 
     by_name = {(d.file, d.name): d.kind for d in definitions.values()}
     for file, facts in parsed.items():
-        for caller, start, spelling, line, reason in facts.calls:
+        for caller, start, lookup, line, reason, local, spelling in facts.calls:
             owner = definitions[file, caller, start]
-            root, dot, rest = spelling.partition(".")
-            target, destination = spelling, file
-            if not reason and any(
-                k == "*" or spelling == k or spelling.startswith(k + ".")
-                for k in facts.unsafe
-            ):
-                reason = "ambiguous binding"
-            if not reason and (root in facts.imports or root in facts.modules):
-                level, path = facts.imports.get(root, (0, root))
-                pieces = path.split(".")
-                if level:
-                    parents = file.split("/")[:-level]
-                    if not parents and (
-                        level != len(file.split("/")) or "__init__.py" not in parsed
-                    ):
-                        reason = "relative import outside package"
-                    pieces = parents + pieces
-                # A from-import fixes the module prefix preceding the imported name.
-                minimum = len(pieces) - 1
-                if dot:
-                    pieces.extend(rest.split("."))
-                choices = [
-                    (p, ".".join(pieces[i:]))
-                    for i in range(max(0 if level else 1, minimum), len(pieces))
-                    for p in sorted(modules.get(".".join(pieces[:i]), ()))
-                    if len(pieces) - i <= 2
-                    and (
-                        root not in facts.modules
-                        or ".".join(pieces[:i]) in facts.modules[root]
-                    )
-                ]
-                # An initializer is a competing owner only if it actually binds this name.
-                choices = [
-                    (p, n)
-                    for p, n in choices
-                    if "." not in n or n.split(".")[0] in parsed[p].bound
-                ]
-                if len(choices) == 1:
-                    destination, target = choices[0]
-                elif not reason:
-                    reason = (
-                        "ambiguous module" if choices else "external or missing module"
-                    )
-            unsafe = parsed[destination].unsafe
-            if not reason and any(
-                k in unsafe for k in ("*", target, target.split(".")[0])
-            ):
-                reason = "ambiguous definition"
-            kind = by_name.get((destination, target))
+            target_file, target = file, lookup
+            # A possible imported name helps find a nested call, but never
+            # establishes a link through an unexamined enclosing scope.
+            if reason == "nested function binding":
+                possible_file, possible_name, gap = destination(
+                    file, lookup, modules, parsed, None
+                )
+                if not gap and (possible_file, possible_name) in by_name:
+                    target = possible_name
+            elif not reason:
+                target_file, target, reason = destination(
+                    file, lookup, modules, parsed, local
+                )
+            kind = by_name.get((target_file, target))
             if not reason and not kind:
-                reason = "dynamic or missing attribute" if dot else "unresolved target"
+                reason = (
+                    "dynamic or missing attribute"
+                    if "." in spelling
+                    else "unresolved target"
+                )
             result.references.append(
                 Reference(
                     owner,
-                    target if not reason else spelling,
+                    target
+                    if not reason or reason == "nested function binding"
+                    else spelling,
                     line,
                     target_kind=kind or "function",
                     reason=reason,
-                    target_file=destination,
+                    target_file=target_file,
+                    spelling=spelling,
                 )
             )

@@ -123,13 +123,24 @@ def classify(db, expected):
             key: Path(path).name
             for key, path in conn.execute("SELECT id,root FROM members")
         }
-        for pid, file, line, name, tid, target, path, start, reason in conn.execute("""
-            SELECT a.member,a.file,s.line,s.spelling,b.member,b.name,b.file,b.line,s.reason
+        for (
+            pid,
+            file,
+            line,
+            name,
+            tid,
+            target,
+            path,
+            start,
+            reason,
+            owner,
+        ) in conn.execute("""
+            SELECT a.member,a.file,s.line,s.spelling,b.member,b.name,b.file,b.line,s.reason,a.name
             FROM sites s JOIN definitions a ON a.id=s.owner
             LEFT JOIN definitions b ON b.id=s.target WHERE s.kind='CALLS'
             ORDER BY s.occurrence"""):
             found[labels[pid], file, line, name].append(
-                (labels.get(tid), target, path, start, reason)
+                (labels.get(tid), target, path, start, reason, owner)
             )
     results = []
     for site in expected:
@@ -156,10 +167,16 @@ def require_progress(results):
         raise ValueError("Reference sites missing or repeated")
     for row in results:
         allowed = {"resolved"}
-        if row["group"] == "python" and row["file"].startswith("tests/"):
+        if (
+            row["group"] == "python"
+            and row["file"] == "tests/test_derivation_evidence.py"
+        ):
+            if (
+                row["status"] != "missing"
+                and row["actual"][-1] != "inspect_example.<locals>.inspect"
+            ):
+                raise ValueError("Regression in nested Python call owner")
             allowed.add("uncertain")
-            if row["file"] == "tests/test_derivation_evidence.py":
-                allowed.add("missing")
         if row["status"] not in allowed:
             raise ValueError(
                 f"Regression at {row['file']}:{row['line']} ({row['status']})"
@@ -242,10 +259,25 @@ def check_candidates(db, name):
                 (r["file"], r["line"], r["caller"], r["reason"])
                 for r in page["uncertain_callers"]
             )
-        expected = conn.execute(
-            """SELECT d.file,s.line,d.name,s.reason FROM sites s JOIN definitions d ON d.id=s.owner
-            WHERE s.target IS NULL AND s.kind='CALLS' AND s.spelling=? AND d.language=?""",
-            (name, page["definition"]["language"]),
+        # Older maps store the literal spelling only.
+        aliases = set()
+        if conn.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='candidate_names'"
+        ).fetchone():
+            aliases.update(
+                r[0]
+                for r in conn.execute(
+                    "SELECT occurrence FROM candidate_names WHERE name=?", (name,)
+                )
+            )
+        expected = (
+            tuple(row[:4])
+            for row in conn.execute(
+                """SELECT d.file,s.line,d.name,s.reason,s.spelling,s.occurrence FROM sites s JOIN definitions d ON d.id=s.owner
+                WHERE s.target IS NULL AND s.kind='CALLS' AND d.language=?""",
+                (page["definition"]["language"],),
+            )
+            if row[4] == name or row[5] in aliases
         )
         if Counter(expected) != actual:
             raise ValueError(f"Named candidate mismatch for {name}")

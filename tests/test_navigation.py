@@ -28,6 +28,378 @@ class Navigation(unittest.TestCase):
             ["refresh"],
         )
 
+    def test_explicit_reexports(self):
+        from unittest.mock import patch
+
+        from syndesmos import python_analyzer
+
+        self.put("src/api/trace.py", "def trace(): pass")
+        self.put("src/api/other.py", "def alternate(): pass")
+        self.put("src/api/bridge.py", "from api.trace import trace as middle")
+        init = self.put("src/api/__init__.py", "from .bridge import middle as trace")
+        self.put(
+            "src/api/client.py", "from . import trace as use\ndef relative(): use()"
+        )
+        self.put("client.py", "from api import trace as run\ndef consumer(): run()")
+        self.put("direct.py", "from api.trace import trace\ndef direct(): trace()")
+        self.put("qualified.py", "import api as lib\ndef qualified(): lib.trace()")
+        store.run(self.db, self.root)
+
+        def callers():
+            return {
+                s["caller"]: s["target"]
+                for s in query(self.db, "callers", name="trace")["callers"]
+            }
+
+        original = {
+            "relative": "use",
+            "consumer": "run",
+            "direct": "trace",
+            "qualified": "lib.trace",
+        }
+        self.assertEqual(callers(), original)
+        for text, target in [
+            ("from .other import alternate as trace", "alternate"),
+            ("__all__ = ['trace']", None),
+            ("from .trace import trace", "trace"),
+        ]:
+            init.write_text(text, encoding="utf8")
+            self.assertEqual(query(self.db, "status")["status"], "stale")
+            with patch.object(
+                python_analyzer, "analyze", wraps=python_analyzer.analyze
+            ) as analyze:
+                store.run(self.db, reconcile=True)
+            self.assertEqual(analyze.call_count, 1)
+            clean = self.db.with_name("clean")
+            clean.unlink(missing_ok=True)
+            store.run(clean, self.root)
+            for cmd, kw in [
+                ("context", {"name": "trace"}),
+                ("impact", {"name": "trace"}),
+                ("callers", {"name": "trace"}),
+                ("callees", {"name": "consumer"}),
+                ("graph", {"names": ["trace"], "flow": "both"}),
+            ]:
+                self.assertEqual(query(self.db, cmd, **kw), query(clean, cmd, **kw))
+            site = query(self.db, "callees", name="consumer")["callees"][0]
+            self.assertEqual(site["target"], "run")
+            self.assertEqual(site["line"], 2)
+            self.assertEqual(bool(site["reason"]), target is None)
+            if target:
+                self.assertEqual(
+                    site["target_file"],
+                    "src/api/trace.py" if target == "trace" else "src/api/other.py",
+                )
+            self.assertEqual(
+                callers(), original if target == "trace" else {"direct": "trace"}
+            )
+
+    def test_package_attribute_competes_with_submodule(self):
+        self.put("api/trace.py", "def trace(): pass")
+        self.put(
+            "use.py",
+            """import api.trace
+def dotted(): api.trace.trace()
+def local():
+    import api.trace
+    api.trace.trace()
+def via_package():
+    from api import trace
+    trace.trace()
+def direct():
+    from api.trace import trace
+    trace()
+""",
+        )
+        for init in (
+            "from .trace import trace",
+            "from .other import *",
+            "def __getattr__(key): pass",
+        ):
+            self.put("api/__init__.py", init)
+            store.run(self.db, self.root)
+            self.assertEqual(
+                [
+                    r["caller"]
+                    for r in query(self.db, "callers", name="trace")["callers"]
+                ],
+                ["direct"],
+            )
+            for caller in ("dotted", "local", "via_package"):
+                self.assertIn(
+                    "ambiguous",
+                    query(self.db, "callees", name=caller)["callees"][0]["reason"],
+                )
+
+    def test_local_import_overrides_module_reassignment(self):
+        self.put(
+            "user.py",
+            """run = None
+run = other
+def valid():
+    from pkg.model import resolve as run
+    run()
+def invalid():
+    import pkg.model as model
+    model.resolve = other
+    model.resolve()
+""",
+        )
+        store.run(self.db, self.root)
+        self.assertEqual(
+            sorted(
+                r["caller"]
+                for r in query(self.db, "callers", name="resolve")["callers"]
+            ),
+            ["refresh", "valid"],
+        )
+
+    def test_nested_alias_leads(self):
+        self.put(
+            "other.py",
+            """from pkg.model import resolve as run
+import pkg.model as model
+def outer():
+    @run()
+    def inner(arg=run()):
+        run()
+        model.resolve()
+""",
+        )
+        store.run(self.db, self.root)
+        leads = query(self.db, "context", name="resolve")["uncertain_callers"]
+        self.assertEqual(
+            [(r["line"], r["caller"], r["target"]) for r in leads],
+            [
+                (6, "outer.<locals>.inner", "run"),
+                (7, "outer.<locals>.inner", "model.resolve"),
+            ],
+        )
+        self.assertEqual(
+            [r["caller"] for r in query(self.db, "callers", name="resolve")["callers"]],
+            ["refresh"],
+        )
+        gaps = store.run(self.db, direction="status")["diagnostics"]
+        self.assertTrue(
+            {4, 5}.issubset({r["line"] for r in gaps if "header" in r["reason"]})
+        )
+
+    def test_reexport_uncertainty(self):
+        self.put("src/api/impl.py", "def trace(): pass")
+        self.put("src/api/bridge.py", "from api import trace")
+        self.put("test.py", "from api import trace\ndef consumer(): trace()")
+        for code, reason in [
+            ("from .bridge import trace", "cyclic import"),
+            ("from .impl import trace\ntrace = custom", "ambiguous definition"),
+            (
+                "from .impl import trace\ndef f(x=(trace := other)): pass",
+                "ambiguous definition",
+            ),
+            ("from .impl import *", "ambiguous definition"),
+            ("from nowhere import trace", "external or missing module"),
+            ("def __getattr__(key): pass", "unresolved target"),
+            ("from .impl import trace", "ambiguous module"),
+        ]:
+            with self.subTest(code=code):
+                self.put("src/api/__init__.py", code)
+                if reason == "ambiguous module":
+                    self.put("api/__init__.py", "from .impl import trace")
+                store.run(self.db, self.root)
+                self.assertEqual(query(self.db, "callers", name="trace")["callers"], [])
+                self.assertEqual(
+                    query(self.db, "callees", name="consumer")["callees"][0]["reason"],
+                    reason,
+                )
+
+    def test_local_imports_are_scoped_and_ordered(self):
+        self.put("pkg/__init__.py", "from .model import resolve")
+        self.put(
+            "pkg/use.py",
+            """
+def consumer(flag):
+    from pkg import resolve as run
+    return run() if flag else None
+
+def module_alias():
+    import pkg.model as tools
+    tools.resolve()
+    tools.resolve()
+
+def relative():
+    from .model import resolve
+    resolve()
+
+def shadow(resolve):
+    resolve()
+
+def early():
+    resolve()
+    from pkg import resolve
+
+def conditional(flag):
+    if flag:
+        from pkg import resolve
+    resolve()
+
+def changed():
+    from pkg import resolve
+    resolve = custom
+    resolve()
+
+def removed():
+    from pkg import resolve
+    del resolve
+    resolve()
+
+def competing():
+    from pkg import resolve
+    from elsewhere import resolve
+    resolve()
+
+def parameter(resolve):
+    from pkg import resolve
+    resolve()
+
+def unrelated():
+    run()
+
+def captured():
+    from pkg import resolve
+    def replace():
+        nonlocal resolve
+        resolve = other
+    replace()
+    resolve()
+
+def only_in_handler():
+    try:
+        failure()
+    except Exception:
+        from pkg import resolve
+    resolve()
+""",
+        )
+        store.run(self.db, self.root)
+        linked = query(self.db, "callers", name="resolve")["callers"]
+        self.assertEqual(
+            [
+                (r["caller"], r["target"], r["line"])
+                for r in linked
+                if r["file"] == "pkg/use.py"
+            ],
+            [
+                ("consumer", "run", 4),
+                ("module_alias", "tools.resolve", 8),
+                ("module_alias", "tools.resolve", 9),
+                ("relative", "resolve", 13),
+            ],
+        )
+        context = query(self.db, "context", name="resolve", limit=100)
+        self.assertEqual(
+            {r["caller"] for r in context["uncertain_callers"]},
+            {
+                "shadow",
+                "early",
+                "conditional",
+                "changed",
+                "removed",
+                "competing",
+                "parameter",
+                "only_in_handler",
+                "captured",
+            },
+        )
+        self.assertTrue(
+            query(self.db, "callees", name="unrelated")["callees"][0]["reason"]
+        )
+        self.assertEqual(
+            {s["name"] for s in context["impact"]},
+            {"consumer", "module_alias", "relative", "refresh"},
+        )
+        for code in ("", "from .model import resolve"):
+            self.put("pkg/__init__.py", code)
+            store.run(self.db, reconcile=True)
+            clean = self.db.with_name("clean")
+            clean.unlink(missing_ok=True)
+            store.run(clean, self.root)
+            self.assertEqual(
+                bool(
+                    query(self.db, "callees", name="consumer")["callees"][0]["reason"]
+                ),
+                not code,
+            )
+            for name, flow in (("resolve", "upstream"), ("consumer", "downstream")):
+                self.assertEqual(
+                    query(self.db, "graph", names=[name], flow=flow),
+                    query(clean, "graph", names=[name], flow=flow),
+                )
+
+    def test_nested_candidates_have_their_own_location_and_owner(self):
+        source = self.put(
+            "factories.py",
+            """from pkg.model import resolve
+def make_one():
+    def inspect():
+        resolve()
+    return inspect
+def make_two(resolve):
+    @decorator
+    def inspect(resolve):
+        resolve()
+def make_three():
+    resolve = other
+    async def inspect():
+        resolve()
+""",
+        )
+        store.run(self.db, self.root)
+        seen = []
+        for offset in range(3):
+            page = query(self.db, "context", name="resolve", limit=1, offset=offset)
+            self.assertEqual(len(page["uncertain_callers"]), 1)
+            item = page["uncertain_callers"][0]
+            self.assertEqual(item["file"], "factories.py")
+            self.assertTrue(item["project_id"])
+            self.assertIn("nested", item["reason"])
+            seen.append((item["caller"], item["line"]))
+            if offset < 2:
+                self.assertEqual(page["next_offset"], offset + 1)
+        self.assertEqual(
+            seen,
+            [
+                ("make_one.<locals>.inspect", 4),
+                ("make_two.<locals>.inspect", 9),
+                ("make_three.<locals>.inspect", 13),
+            ],
+        )
+        self.assertEqual(
+            [r["caller"] for r in query(self.db, "callers", name="resolve")["callers"]],
+            ["refresh"],
+        )
+        self.assertEqual(
+            [r["name"] for r in query(self.db, "impact", name="resolve")["impact"]],
+            ["refresh"],
+        )
+        for name, _ in seen:
+            graph = query(self.db, "graph", names=[name], flow="downstream")
+            self.assertEqual(graph["edges"], [])
+            self.assertEqual(graph["nodes"][0]["unresolved"], 1)
+        source.write_text(
+            source.read_text(encoding="utf8").replace("resolve()", "changed()"),
+            encoding="utf8",
+        )
+        self.assertEqual(query(self.db, "status")["status"], "stale")
+        store.run(self.db, reconcile=True)
+        self.assertEqual(
+            query(self.db, "context", name="resolve")["uncertain_callers"], []
+        )
+        clean = self.db.with_name("clean")
+        store.run(clean, self.root)
+        self.assertEqual(
+            query(self.db, "context", name="resolve"),
+            query(clean, "context", name="resolve"),
+        )
+
     def test_imports_and_methods(self):
         self.put(
             "test_flow.py",

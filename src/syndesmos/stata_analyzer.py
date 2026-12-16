@@ -72,13 +72,20 @@ def collect(files, result):
             if not words:
                 continue
             first = words.pop(0)
-            if not re.fullmatch(r"[A-Za-z_]\w*", first):
+            # A local program may wrap another command. Record only its literal
+            # name, never the options, quoted text or the wrapped statement.
+            match = re.match(r"[A-Za-z_]\w*(?=$|[,:])", first)
+            if not match:
                 result.warn(path, number, "dynamic or unsupported command", owner.name)
                 continue
-            if not registry.is_command(first):
+            name = match[0]
+            if not registry.is_command(name):
                 result.references.append(
-                    Reference(owner, first, number, scope="project", target_kind="program")
+                    Reference(owner, name, number, scope="project", target_kind="program")
                 )
+                continue
+            if name != first:
+                result.warn(path, number, "unsupported built-in command syntax", owner.name)
                 continue
             command = registry.canonical_command(first)
             if command == "program" and words:

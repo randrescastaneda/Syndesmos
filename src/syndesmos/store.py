@@ -176,7 +176,7 @@ def lookup(db, name, members, project_id, language, direction, depth):
     matches = rows(
         db,
         """SELECT id, member AS project_id, language, file, line FROM definitions
-        WHERE name=? AND kind IN ('function','program','file') AND (? IS NULL OR member=?)
+        WHERE name=? AND kind IN ('function','program','file','class','method') AND (? IS NULL OR member=?)
         AND (? IS NULL OR language=?) ORDER BY file, line, member, id""",
         name,
         project_id,

@@ -32,6 +32,7 @@ class Reference:
     reason: str = ""
     target_kind: str = "function"
     version: int | None = None
+    target_file: str = ""
 
 
 @dataclass
@@ -41,6 +42,7 @@ class Analysis:
     diagnostics: list[dict] = field(default_factory=list)
     packages: dict[str, set[str]] = field(default_factory=dict)
     imports: set[str] = field(default_factory=set)
+    ends: dict = field(default_factory=dict)
     missing: set[str] = field(default_factory=set)
 
     def warn(self, file, line, reason, caller=None):
@@ -83,7 +85,7 @@ def resolve(graph):
                         reason = "target not exported"
             candidates = index[destination, ref.owner.language, ref.target_kind, ref.target]
             if not ref.package and ref.scope == "file":
-                candidates = [d for d in candidates if d.file == ref.owner.file]
+                candidates = [d for d in candidates if d.file == (ref.target_file or ref.owner.file)]
             if ref.version is not None:
                 candidates = [d for d in candidates if d.ordinal == ref.version]
             if not reason and len(candidates) != 1:

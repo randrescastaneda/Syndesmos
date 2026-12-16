@@ -10,7 +10,7 @@ from .model import Definition, Reference
 from .sources import Failure
 from .search import summary
 
-VERSION = "python-ast/8"
+VERSION = "python-ast/9"
 FUNCTIONS = (ast.FunctionDef, ast.AsyncFunctionDef)
 
 
@@ -277,6 +277,59 @@ def extract(tree, module, documentation):
     return facts
 
 
+def imported_target(file, target, facts, modules, parsed):
+    """Choose a single imported object or method without loading its module."""
+    root, dot, rest = target.partition(".")
+    level, path = facts.imports.get(root, (0, root))
+    pieces = path.split(".")
+    if level:
+        parents = file.split("/")[:-level]
+        if not parents and (
+            level != len(file.split("/")) or "__init__.py" not in parsed
+        ):
+            return file, target, "relative import outside package"
+        pieces = parents + pieces
+    # A from-import fixes the module prefix preceding the imported name.
+    minimum = len(pieces) - 1
+    if dot:
+        pieces.extend(rest.split("."))
+    choices = []
+    for i in range(max(0 if level else 1, minimum, len(pieces) - 2), len(pieces)):
+        prefix = ".".join(pieces[:i])
+        if root in facts.modules and prefix not in facts.modules[root]:
+            continue
+        for candidate in sorted(modules.get(prefix, ())):
+            # An initializer competes with a submodule only if it binds the name.
+            if len(pieces) - i == 1 or pieces[i] in parsed[candidate].bound:
+                choices.append((candidate, ".".join(pieces[i:])))
+    if len(choices) != 1:
+        return (
+            file,
+            target,
+            "ambiguous module" if choices else "external or missing module",
+        )
+    return *choices[0], ""
+
+
+def destination(file, target, modules, parsed):
+    """Follow explicit imports across files, keeping cycles and conflicts visible."""
+    seen = set()
+    while (file, target) not in seen:
+        facts = parsed[file]
+        root = target.partition(".")[0]
+        if any(
+            k == "*" or target == k or target.startswith(k + ".") for k in facts.unsafe
+        ):
+            return file, target, "ambiguous definition" if seen else "ambiguous binding"
+        if root not in facts.imports and root not in facts.modules:
+            return file, target, ""
+        seen.add((file, target))
+        file, target, reason = imported_target(file, target, facts, modules, parsed)
+        if reason:
+            return file, target, reason
+    return file, target, "cyclic import"
+
+
 def collect(files, result, extract_file=None):
     modules = {}
     definitions = {}
@@ -304,57 +357,18 @@ def collect(files, result, extract_file=None):
     for file, facts in parsed.items():
         for caller, start, spelling, line, reason in facts.calls:
             owner = definitions[file, caller, start]
-            root, dot, rest = spelling.partition(".")
-            target, destination = spelling, file
-            if not reason and any(
-                k == "*" or spelling == k or spelling.startswith(k + ".")
-                for k in facts.unsafe
-            ):
-                reason = "ambiguous binding"
-            if not reason and (root in facts.imports or root in facts.modules):
-                level, path = facts.imports.get(root, (0, root))
-                pieces = path.split(".")
-                if level:
-                    parents = file.split("/")[:-level]
-                    if not parents and (
-                        level != len(file.split("/")) or "__init__.py" not in parsed
-                    ):
-                        reason = "relative import outside package"
-                    pieces = parents + pieces
-                # A from-import fixes the module prefix preceding the imported name.
-                minimum = len(pieces) - 1
-                if dot:
-                    pieces.extend(rest.split("."))
-                choices = [
-                    (p, ".".join(pieces[i:]))
-                    for i in range(max(0 if level else 1, minimum), len(pieces))
-                    for p in sorted(modules.get(".".join(pieces[:i]), ()))
-                    if len(pieces) - i <= 2
-                    and (
-                        root not in facts.modules
-                        or ".".join(pieces[:i]) in facts.modules[root]
-                    )
-                ]
-                # An initializer is a competing owner only if it actually binds this name.
-                choices = [
-                    (p, n)
-                    for p, n in choices
-                    if "." not in n or n.split(".")[0] in parsed[p].bound
-                ]
-                if len(choices) == 1:
-                    destination, target = choices[0]
-                elif not reason:
-                    reason = (
-                        "ambiguous module" if choices else "external or missing module"
-                    )
-            unsafe = parsed[destination].unsafe
-            if not reason and any(
-                k in unsafe for k in ("*", target, target.split(".")[0])
-            ):
-                reason = "ambiguous definition"
-            kind = by_name.get((destination, target))
+            target_file, target = file, spelling
+            if not reason:
+                target_file, target, reason = destination(
+                    file, spelling, modules, parsed
+                )
+            kind = by_name.get((target_file, target))
             if not reason and not kind:
-                reason = "dynamic or missing attribute" if dot else "unresolved target"
+                reason = (
+                    "dynamic or missing attribute"
+                    if "." in spelling
+                    else "unresolved target"
+                )
             result.references.append(
                 Reference(
                     owner,
@@ -362,6 +376,7 @@ def collect(files, result, extract_file=None):
                     line,
                     target_kind=kind or "function",
                     reason=reason,
-                    target_file=destination,
+                    target_file=target_file,
+                    spelling=spelling,
                 )
             )

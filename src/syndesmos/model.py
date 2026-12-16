@@ -33,6 +33,7 @@ class Reference:
     target_kind: str = "function"
     version: int | None = None
     target_file: str = ""
+    spelling: str = ""
 
 
 @dataclass

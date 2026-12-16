@@ -207,7 +207,7 @@ def refresh(db, roots, previous=None, documentation=None):
             (
                 ids[pid, ref.owner],
                 ids.get(target),
-                ref.target,
+                ref.spelling or ref.target,
                 ref.line,
                 ref.kind,
                 ref.origin,

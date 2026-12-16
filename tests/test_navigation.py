@@ -28,6 +28,94 @@ class Navigation(unittest.TestCase):
             ["refresh"],
         )
 
+    def test_explicit_reexports(self):
+        from unittest.mock import patch
+        from syndesmos import python_analyzer
+
+        self.put("src/api/trace.py", "def trace(): pass")
+        self.put("src/api/other.py", "def alternate(): pass")
+        self.put("src/api/bridge.py", "from api.trace import trace as middle")
+        init = self.put("src/api/__init__.py", "from .bridge import middle as trace")
+        self.put(
+            "src/api/client.py", "from . import trace as use\ndef relative(): use()"
+        )
+        self.put("client.py", "from api import trace as run\ndef consumer(): run()")
+        self.put("direct.py", "from api.trace import trace\ndef direct(): trace()")
+        self.put("qualified.py", "import api as lib\ndef qualified(): lib.trace()")
+        store.run(self.db, self.root)
+
+        def callers():
+            return {
+                s["caller"]: s["target"]
+                for s in query(self.db, "callers", name="trace")["callers"]
+            }
+
+        original = {
+            "relative": "use",
+            "consumer": "run",
+            "direct": "trace",
+            "qualified": "lib.trace",
+        }
+        self.assertEqual(callers(), original)
+        for text, target in [
+            ("from .other import alternate as trace", "alternate"),
+            ("__all__ = ['trace']", None),
+            ("from .trace import trace", "trace"),
+        ]:
+            init.write_text(text, encoding="utf8")
+            self.assertEqual(query(self.db, "status")["status"], "stale")
+            with patch.object(
+                python_analyzer, "analyze", wraps=python_analyzer.analyze
+            ) as analyze:
+                store.run(self.db, reconcile=True)
+            self.assertEqual(analyze.call_count, 1)
+            clean = self.db.with_name("clean")
+            clean.unlink(missing_ok=True)
+            store.run(clean, self.root)
+            for cmd, kw in [
+                ("context", {"name": "trace"}),
+                ("impact", {"name": "trace"}),
+                ("callers", {"name": "trace"}),
+                ("callees", {"name": "consumer"}),
+                ("graph", {"names": ["trace"], "flow": "both"}),
+            ]:
+                self.assertEqual(query(self.db, cmd, **kw), query(clean, cmd, **kw))
+            site = query(self.db, "callees", name="consumer")["callees"][0]
+            self.assertEqual(site["target"], "run")
+            self.assertEqual(site["line"], 2)
+            self.assertEqual(bool(site["reason"]), target is None)
+            if target:
+                self.assertEqual(
+                    site["target_file"],
+                    "src/api/trace.py" if target == "trace" else "src/api/other.py",
+                )
+            self.assertEqual(
+                callers(), original if target == "trace" else {"direct": "trace"}
+            )
+
+    def test_reexport_uncertainty(self):
+        self.put("src/api/impl.py", "def trace(): pass")
+        self.put("src/api/bridge.py", "from api import trace")
+        self.put("test.py", "from api import trace\ndef consumer(): trace()")
+        for code, reason in [
+            ("from .bridge import trace", "cyclic import"),
+            ("from .impl import trace\ntrace = custom", "ambiguous definition"),
+            ("from .impl import *", "ambiguous definition"),
+            ("from nowhere import trace", "external or missing module"),
+            ("def __getattr__(key): pass", "unresolved target"),
+            ("from .impl import trace", "ambiguous module"),
+        ]:
+            with self.subTest(code=code):
+                self.put("src/api/__init__.py", code)
+                if reason == "ambiguous module":
+                    self.put("api/__init__.py", "from .impl import trace")
+                store.run(self.db, self.root)
+                self.assertEqual(query(self.db, "callers", name="trace")["callers"], [])
+                self.assertEqual(
+                    query(self.db, "callees", name="consumer")["callees"][0]["reason"],
+                    reason,
+                )
+
     def test_imports_and_methods(self):
         self.put(
             "test_flow.py",

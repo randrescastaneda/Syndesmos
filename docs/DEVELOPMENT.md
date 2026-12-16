@@ -248,6 +248,12 @@ See [optional project guidance](#optional-project-guidance) for lasting instruct
   wrapped command ran. Simple grouping lists and stacked control words like
   `cap noi` are supported. Complex prefix arguments remain uncertain. After
   updating Syndesmos, refresh older Stata maps before relying on the results.
+  Refresh reuses unchanged program definitions and call locations. It
+  checks literal file links against the current project and script folders.
+  A newly added file can make a previous link ambiguous. Changes trigger a
+  full replay of declared variable order, including repeated file links.
+  Without a manifest the map still shows program calls and literal file
+  links. It does not assume an execution order.
 
 ## Recover from problems
 

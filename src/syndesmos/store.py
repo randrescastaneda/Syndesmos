@@ -154,7 +154,8 @@ def refresh(db, roots, previous=None, documentation=None):
         )
         return facts
 
-    cache = FileCache(db, hashes, config) if "r" in config or "r" in prior else None
+    reusable = {"r", "stata"}.intersection(config.keys() | prior.keys())
+    cache = FileCache(db, hashes, config) if reusable else None
     graph = {}
     for pid, data in files.items():
         batch = partial(cache.batch, pid) if cache else None

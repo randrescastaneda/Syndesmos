@@ -17,7 +17,7 @@ def versions(paths):
     if any(p.lower().endswith(".r") for p in paths):
         result["r"] = r_analyzer.version()
     if any(p.lower().endswith((".ado", ".do")) for p in paths):
-        result["stata"] = {"parser": 3, "registry": stata_analyzer.registry_version()}
+        result["stata"] = {"parser": 4, "registry": stata_analyzer.registry_version()}
         if "manifest.json" in paths:
             result["lineage"] = lineage.tracer_version()
     return result

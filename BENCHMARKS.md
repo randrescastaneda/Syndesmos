@@ -145,6 +145,11 @@ Two installations reproduced these results on the code from 3f7cc3d.
 | cacheit | 2 | 0 | 8 |
 | trace | 1 | 25 | 1 |
 
+After the Stata punctuation fix, strict mode requires all ten cacheit calls
+at the reviewed lines to link to `cacheit.ado` line 18 exactly once. It checks
+for extra calls to the same program, 39 program definitions and the original
+seven file links. Omit `--strict` to inspect earlier results.
+
 The restricted R comparison and full paired map each had 45 distinct
 caller and target pairs across 13 targets. All five caller diagrams agreed
 with the saved map. Each one-file edit produced a stale warning and then

@@ -22,6 +22,11 @@ class Audit(unittest.TestCase):
         )
         all_found = [{**site._asdict(), "status": "resolved"} for site in sites]
         audit.require_progress(all_found)
+        stata = next(r for r in all_found if r["group"] == "stata")
+        stata["status"] = "missing"
+        with self.assertRaisesRegex(ValueError, "Regression"):
+            audit.require_progress(all_found)
+        stata["status"] = "resolved"
         all_found[0]["status"] = "uncertain"
         with self.assertRaisesRegex(ValueError, "Regression"):
             audit.require_progress(all_found)

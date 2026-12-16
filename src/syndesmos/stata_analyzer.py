@@ -38,12 +38,34 @@ def statements(data):
             yield number, line
 
 
-def unprefix(line, registry):
+def unprefix(line, registry, *, program_calls=False):
+    grouped = False
     while line:
         words = line.split(maxsplit=1)
-        if not registry.is_prefix(words[0].rstrip(":")):
+        prefix = words[0].rstrip(":")
+        if not registry.is_prefix(prefix):
+            # Group handling may expose a local call, never a built-in file
+            # driver, program declaration or change of program scope.
+            if grouped and registry.is_command(words[0]):
+                return None
             break
         line = words[1] if len(words) == 2 else ""
+        if not program_calls:
+            continue
+        if words[0].endswith("::"):
+            return None
+        if registry.command_role(prefix) == "group_prefix":
+            # Prefix arguments (for example the variable in "by region:")
+            # are not program names. Accept only a simple literal group list.
+            if grouped or words[0].endswith(":"):
+                return None
+            group = re.match(r"[A-Za-z_]\w*(?:\s+[A-Za-z_]\w*)*\s*:\s*", line)
+            if not group:
+                return None
+            grouped = True
+            line = line[group.end() :]
+        elif not words[0].endswith(":") and registry.category(prefix) != "prefix_control":
+            return None
     return line
 
 
@@ -68,17 +90,28 @@ def collect(files, result):
                 continue
             if not line:
                 continue
-            words = unprefix(line, registry).split()
+            command_line = unprefix(line, registry, program_calls=True)
+            if command_line is None:
+                result.warn(path, number, "unsupported prefix arguments", owner.name)
+                continue
+            words = command_line.split()
             if not words:
                 continue
             first = words.pop(0)
-            if not re.fullmatch(r"[A-Za-z_]\w*", first):
+            # A local program may wrap another command. Record only its literal
+            # name, never the options, quoted text or the wrapped statement.
+            match = re.match(r"[A-Za-z_]\w*(?=$|[,:](?![,:]))", first)
+            if not match:
                 result.warn(path, number, "dynamic or unsupported command", owner.name)
                 continue
-            if not registry.is_command(first):
+            name = match[0]
+            if not registry.is_command(name):
                 result.references.append(
-                    Reference(owner, first, number, scope="project", target_kind="program")
+                    Reference(owner, name, number, scope="project", target_kind="program")
                 )
+                continue
+            if name != first:
+                result.warn(path, number, "unsupported built-in command syntax", owner.name)
                 continue
             command = registry.canonical_command(first)
             if command == "program" and words:

@@ -50,20 +50,12 @@ def apply(changes):
     return changed
 
 
-def client_dir(client):
-    key = "CODEX_HOME" if client == "codex" else "CLAUDE_CONFIG_DIR"
-    path = Path(
-        os.environ.get(key) or Path.home().resolve() / ("." + client)
-    ).expanduser()
-    if not path.is_absolute():
-        raise Failure("invalid_path", f"Set {key} to an absolute path")
-    return path
-
-
 def skill_path(target):
-    base = (
-        Path.home().resolve() / ".agents" if target == "codex" else client_dir(target)
-    )
+    base = Path.home().resolve() / (".agents" if target == "codex" else ".claude")
+    if target == "claude" and os.environ.get("CLAUDE_CONFIG_DIR"):
+        base = Path(os.environ["CLAUDE_CONFIG_DIR"]).expanduser()
+        if not base.is_absolute():
+            raise Failure("invalid_path", "Set CLAUDE_CONFIG_DIR to an absolute path")
     return base / "skills/syndesmos/SKILL.md"
 
 
@@ -71,7 +63,7 @@ def receipt_path():
     return Path.home().resolve() / ".syndesmos/agent/clients.json"
 
 
-def forget(client, workspace=None):
+def forget(client):
     """An explicit removal also withdraws permission to restore it during repair."""
     receipt = receipt_path()
     if Path(sys.executable).parent.parent.resolve() != receipt.parent / "venv":
@@ -84,18 +76,7 @@ def forget(client, workspace=None):
         if target not in records:
             continue
         record = records[target]
-        if workspace is None:
-            if record["locations"][0] != str(skill_path(target)):
-                continue
-            record.pop("digest", None)
-        else:
-            from .bindings import settings
-
-            if record["locations"][1] != str(settings(target)):
-                continue
-            if workspace in record["maps"]:
-                record["maps"].remove(workspace)
-        if not record["maps"] and "digest" not in record:
+        if record["locations"][0] == str(skill_path(target)):
             del records[target]
     return [(receipt, before, json.dumps(records, sort_keys=True).encode())]
 

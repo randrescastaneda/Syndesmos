@@ -103,7 +103,6 @@ def integrations(python, args):
         uninstall=args.action == "uninstall",
         reconcile=args.action in ("repair", "upgrade"),
         client=args.client,
-        workspace=args.workspace,
     )
     result = json.loads(
         invoke(
@@ -166,7 +165,7 @@ def setup(args):
             f"Restore the missing installation record {receipt} before continuing"
         )
     tools = {
-        name: shutil.which(name) for name in ("git", "uv", "Rscript", "codex", "claude")
+        name: shutil.which(name) for name in ("git", "Rscript", "codex", "claude")
     }
     healthy = isolated(python, env)
     version = runtime_version(python, command) if healthy else None
@@ -184,14 +183,23 @@ def setup(args):
         installed=bool(version),
         version=version,
     )
+    records = json.loads(receipt.read_bytes()) if receipt.exists() else {}
+    if not isinstance(records, dict) or any(
+        key not in ("codex", "claude") or not isinstance(record, dict)
+        for key, record in records.items()
+    ):
+        raise ValueError(f"Check the installation record {receipt}")
+    legacy = {key: r["maps"] for key, r in records.items() if r.get("maps")}
+    report.update(managed_clients=sorted(records), legacy_connections=legacy)
     if args.action == "check":
-        # The installed flag describes the engine only. A successful engine
-        # install can precede a client conflict or a failed registration.
-        records = json.loads(receipt.read_bytes()) if receipt.exists() else {}
-        if not isinstance(records, dict):
-            raise ValueError(f"Check the installation record {receipt}")
-        report["managed_clients"] = sorted(records)
         return report
+    if legacy:
+        raise ValueError(
+            "With the old executable run disconnect --workspace NAME --client CLIENT "
+            "for each legacy connection listed by check. See docs/MIGRATION.md"
+        )
+    if version == "0.1.0" and args.action == "install":
+        raise ValueError("Review docs/MIGRATION.md and use upgrade for v0.1.0")
     if args.action == "uninstall":
         if app.exists() and set(app.iterdir()) - {marker, receipt, env, extra}:
             raise ValueError(f"Review extra files in {app} before removal")
@@ -301,8 +309,6 @@ def setup(args):
     ):
         report["clients"] = integrations(python, args)
         report["next"] = "Restart the client to load the skill."
-        if any(report["clients"].values()):
-            report["next"] += " Ask Syndesmos to check workspace coverage."
     return report
 
 
@@ -324,6 +330,8 @@ def display(report):
         for name, path in report["tools"].items():
             print(" ", name, "-", path or "not found")
         print("Managed clients", ", ".join(report["managed_clients"]) or "none")
+        if report["legacy_connections"]:
+            print("Disconnect before upgrading. See docs/MIGRATION.md", report["legacy_connections"])
         if not report["installed"]:
             print(f"Ready to install. Run {launcher} -I scripts/setup_agent.py install")
             return
@@ -341,12 +349,8 @@ def display(report):
         print(
             f"Registered {report['workspace']} with {report['counts']['files']} files."
         )
-    for target, maps in report.get("clients", {}).items():
-        print(
-            target,
-            "configuration checked.",
-            "Managed workspaces " + ", ".join(maps) if maps else "",
-        )
+    for target, path in report.get("clients", {}).items():
+        print(target, "skill checked at", path)
     if report.get("next"):
         print(report["next"])
 
@@ -359,7 +363,7 @@ def main():
     parser.add_argument(
         "--client",
         choices=("codex", "claude", "both"),
-        help="Manage the skill and, with --workspace, read-only MCP",
+        help="Manage the portable skill for the selected client",
     )
     parser.add_argument("--workspace", help="Name a new or registered workspace")
     projects = parser.add_mutually_exclusive_group()
@@ -395,8 +399,8 @@ def main():
             raise ValueError("Use setup options with install, upgrade or repair")
         if args.project and not args.workspace:
             raise ValueError("Provide --workspace NAME with --project")
-        if args.workspace and not (args.project or args.sample or args.client):
-            raise ValueError("Choose a --client or --project for this workspace")
+        if args.workspace and not (args.project or args.sample):
+            raise ValueError("Choose --sample or --project for this workspace")
         result = setup(args)
     except (OSError, ValueError, RuntimeError) as exc:
         result = dict(status="error", error=str(exc))

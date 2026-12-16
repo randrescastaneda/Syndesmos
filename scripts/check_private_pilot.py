@@ -1,4 +1,4 @@
-"""Repeat the private pilot with pinned Git objects, disposable maps and synthetic prompts."""
+"""Repeat the private pilot with pinned Git objects, disposable maps and caller queries."""
 
 import argparse
 import json
@@ -84,13 +84,12 @@ def trial(home, language):
     env = dict(os.environ, HOME=str(home), USERPROFILE=str(home))
     db = home / (language + ".sqlite")
 
-    def cli(*args, status="ok", payload=None):
+    def cli(*args, status="ok"):
         command = [sys.executable, "-I", "-m", "syndesmos", *args, "--db", db]
-        if payload is None:
-            command.append("--json")
+        command.append("--json")
         try:
             proc = subprocess.run(
-                command, cwd=root, env=env, timeout=120, input=payload, capture_output=True
+                command, cwd=root, env=env, timeout=120, capture_output=True
             )
             data = json.loads(proc.stdout)
         except (OSError, subprocess.SubprocessError, ValueError) as exc:
@@ -135,36 +134,17 @@ def trial(home, language):
             "Expected dynamic command at line 591",
         )
 
-    payload = json.dumps(
-        dict(
-            cwd=str(root),
-            hook_event_name="UserPromptSubmit",
-            prompt=f"Who calls {symbol}? PROMPT_CANARY",
-        )
-    ).encode()
     timings = []
     for _ in range(31):
         start = perf_counter()
-        response = cli("hook", payload=payload)
+        result = cli("callers", symbol)
         timings.append((perf_counter() - start) * 1000)
-        try:
-            context = response["hookSpecificOutput"]["additionalContext"]
-            summary = json.loads(context.partition("\n")[2])
-        except (KeyError, ValueError) as exc:
-            raise SystemExit(f"Missing or malformed {language} hook context") from exc
-        check(
-            "PROMPT_CANARY" not in context
-            and len(context) <= 3000
-            and summary["snapshot"] == initial["snapshot"]
-            and any(
-                item["name"] == symbol and sites(item) == expected for item in summary["symbols"]
-            ),
-            f"{language} context mismatch",
-        )
+        check(result["snapshot"] == initial["snapshot"] and sites(result) == expected,
+              f"{language} caller mismatch")
     report.update(
         median_ms=round(statistics.median(timings[1:]), 1),
         p95_ms=round(sorted(timings[1:])[28], 1),
-        context_chars=len(context),
+        context_chars=len(json.dumps(result)),
     )
     if language == "r":
         extra = root / "R" / "pilot.R"

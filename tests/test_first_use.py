@@ -60,29 +60,11 @@ class FirstUse(unittest.TestCase):
         self.cli("index", ".")
         self.assertIn("No resolved callers", self.cli("callers", "total"))
 
-    def test_doctor_inspects_only_requested_settings(self):
+    def test_doctor_does_not_create_requested_database(self):
         db = self.home / "state.sqlite"
         self.cli("doctor", "--db", db, success=False)
         self.assertFalse(db.exists())
         self.cli("index", ".", "--db", db)
-        self.cli("install", "--home", self.home, "--client", "codex", "--db", db)
-        config = self.home / ".codex/hooks.json"
-        before = config.read_bytes()
-        info = json.loads(self.cli("doctor", "--home", self.home, "--db", db, "--json"))
-        self.assertEqual(info["hooks"], {"codex": "configured", "claude": "absent"})
-        self.assertNotIn("hooks", json.loads(self.cli("doctor", "--db", db, "--json")))
-        self.assertEqual(config.read_bytes(), before)
-        other = self.home / "different.sqlite"
-        output = self.cli(
-            "uninstall", "--home", self.home, "--client", "codex", "--db", other
-        )
-        self.assertIn("Other Syndesmos hooks remain", output)
-        self.assertEqual(config.read_bytes(), before)
-        config.write_text("PRIVATE", encoding="utf8")
-        error = self.cli("doctor", "--home", self.home, "--db", db, success=False)
-        self.assertNotIn("PRIVATE", error)
-        self.assertIn("invalid", error)
-
     def test_default_database_cannot_be_swapped(self):
         import shutil
 
@@ -108,7 +90,6 @@ class FirstUse(unittest.TestCase):
                 "--evidence",
                 "sample.py",
             ),
-            ("install", "--client", "codex", "--home", self.home),
         ]:
             data = json.loads(self.cli(*args, "--json", cwd=peer, success=False))
             self.assertEqual(data["status"], "root_mismatch")
@@ -142,19 +123,6 @@ class FirstUse(unittest.TestCase):
         self.assertIn("offset", self.cli("callers", "total", "--offset", "1"))
         self.assertIn("unknown", self.cli("callers", "none", success=False))
 
-    def test_install_errors_have_specific_guidance(self):
-        args = ("--client", "codex", "--home", self.home)
-        self.assertIn("syndesmos index", self.cli("install", *args, success=False))
-        self.cli("index", ".")
-        settings = self.home / ".codex/hooks.json"
-        settings.parent.mkdir()
-        settings.write_bytes(b"PRIVATE")
-        for action in ("install", "uninstall"):
-            error = self.cli(action, *args, success=False)
-            self.assertIn("invalid_settings", error)
-            self.assertNotIn("PRIVATE", error)
-            self.assertEqual(settings.read_bytes(), b"PRIVATE")
-
     def test_unicode_paths_with_limited_console_encoding(self):
         from unittest.mock import patch
 
@@ -162,16 +130,3 @@ class FirstUse(unittest.TestCase):
         with patch.dict(os.environ, PYTHONIOENCODING="ascii"):
             self.cli("index", ".", isolated=False)
             self.assertIn("report", self.cli("callers", "total", isolated=False))
-
-    def test_hook_install_checks_isolated_interpreter(self):
-        from unittest.mock import patch
-
-        from syndesmos import hooks, store
-        from syndesmos.sources import Failure
-
-        db = self.home / "test.db"
-        store.run(db, self.root)
-        with patch("syndesmos.hooks.sys.executable", str(self.home / "missing")):
-            with self.assertRaisesRegex(Failure, "virtual environment"):
-                hooks.configure(db, "claude", self.home, True)
-            self.assertFalse((self.home / ".claude").exists())

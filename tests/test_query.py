@@ -35,49 +35,6 @@ class QueryTests(unittest.TestCase):
         self.assertEqual(page["next_offset"], 1)
         self.assertEqual(self.cli("callers", "g", "--offset", "1")["callers"][0]["caller"], "h")
 
-    def test_mcp(self):
-        with subprocess.Popen(
-            [sys.executable, "-m", "syndesmos", "mcp", "--db", self.db],
-            cwd=self.db.parent,
-            stdin=subprocess.PIPE,
-            stdout=subprocess.PIPE,
-            text=True,
-        ) as proc:
-
-            def rpc(method, **params):
-                request = dict(jsonrpc="2.0", id=1, method=method, params=params)
-                print(json.dumps(request), file=proc.stdin, flush=True)
-                return json.loads(proc.stdout.readline())
-
-            try:
-                rpc("initialize", protocolVersion="2025-06-18")
-                tools = rpc("tools/list")["result"]["tools"]
-                self.assertEqual(
-                    {t["name"] for t in tools},
-                    {
-                        "callers",
-                        "callees",
-                        "status",
-                        "impact",
-                        "trace",
-                        "explain",
-                        "runs",
-                        "events",
-                    },
-                )
-                for command in ("callers", "callees", "impact"):
-                    result = rpc("tools/call", name=command, arguments={"name": "g"})["result"]
-                    self.assertEqual(
-                        json.loads(result["content"][0]["text"]), self.cli(command, "g")
-                    )
-                self.assertIn("error", rpc("tools/call", name="index", arguments={}))
-                self.assertIn("error", rpc("tools/call", name="status", arguments={"db": "other"}))
-                self.file.unlink()
-                self.assertTrue(rpc("tools/call", name="status", arguments={})["result"]["isError"])
-            finally:
-                proc.stdin.close()
-                proc.wait(timeout=10)
-
     def test_error_keeps_diagnostics(self):
         from syndesmos.query import query
 

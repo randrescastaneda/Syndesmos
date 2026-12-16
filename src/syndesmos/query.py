@@ -1,4 +1,4 @@
-"""The public read-only query contract used by CLI, MCP and hooks."""
+"""The public read-only query contract for CLI lookups."""
 
 import sqlite3
 

@@ -4,7 +4,8 @@ import re
 import sqlite3
 from pathlib import Path
 
-from .hooks import connect
+from contextlib import closing
+from .store import database_path, open_snapshot
 from .sources import Failure
 
 
@@ -24,6 +25,21 @@ def named(name):
     if path.is_symlink():
         raise Failure("invalid_path", "Refusing redirected workspace")
     return path
+
+
+def connect(path):
+    path, expected = database_path(path)
+    if not path.is_file():
+        raise Failure("missing", "Run syndesmos index . or supply an existing --db")
+    db = sqlite3.connect(path.as_uri() + "?mode=ro", uri=True, timeout=0.5)
+    try:
+        db.row_factory = sqlite3.Row
+        db.execute("BEGIN")
+        open_snapshot(db, False, expected)
+        return closing(db)
+    except Exception:
+        db.close()
+        raise
 
 
 def list_maps():

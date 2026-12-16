@@ -6,7 +6,6 @@ import unittest
 from pathlib import Path
 
 from syndesmos import store
-from syndesmos.mcp import dispatch
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -74,8 +73,6 @@ class RunTests(unittest.TestCase):
         self.assertEqual([e["symbol"] for e in present["events"]], ["report", "total", "deflate"])
         self.assertEqual([e["parent"] for e in present["events"]], [None, 1, 1])
         self.assertEqual(self.cli("callers", "deflate")["callers"][0]["origin"], "static")
-        tool = dispatch(self.db, "tools/call", {"name": "events", "arguments": {"name": "present"}})
-        self.assertEqual(json.loads(tool["content"][0]["text"]), present)
         self.source.write_bytes(b"def changed(): pass")
         store.run(self.db, self.root)
         old = self.cli("events", "present")

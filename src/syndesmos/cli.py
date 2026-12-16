@@ -27,15 +27,12 @@ def parse(argv):
     )
     commands = parser.add_subparsers(required=True, dest="command", metavar="COMMAND")
     descriptions = {
-        "connect": "Connect a named workspace to a client over read-only MCP",
-        "disconnect": "Remove a matching client MCP entry",
-        "plugin": "Build a private Codex and Claude Code marketplace",
         "register": "Name and index one or more project directories",
         "refresh": "Refresh every registered project by workspace name",
         "workspaces": "List registered workspaces and project paths",
         "skill": "Manage a local Syndesmos skill",
         "demo": "Find two callers in a temporary Python example",
-        "doctor": "Check runtimes, workspace freshness and optional hook settings",
+        "doctor": "Check runtimes, workspace freshness and optional analyzers",
         "index": "Build or refresh a map of a project directory",
         "status": "Check freshness, counts and analyzer coverage",
         "callers": "Find possible callers of a symbol",
@@ -49,10 +46,6 @@ def parse(argv):
         "runs": "List recorded runs",
         "events": "Read events for a run ID",
         "watch": "Refresh the workspace until interrupted",
-        "mcp": "Serve read-only queries over stdio",
-        "install": "Add client hooks to an explicit home",
-        "uninstall": "Remove matching client hooks",
-        "hook": "Handle a client event on stdin",
     }
     for command, description in descriptions.items():
         sub = commands.add_parser(
@@ -61,14 +54,7 @@ def parse(argv):
             description=description,
             argument_default=argparse.SUPPRESS,
         )
-        if command in ("connect", "disconnect"):
-            sub.add_argument("--workspace", required=True)
-            sub.add_argument(
-                "--client", choices=("codex", "claude", "both"), required=True
-            )
-        elif command == "plugin":
-            sub.add_argument("workspace", metavar="NAME")
-        elif command == "register":
+        if command == "register":
             sub.add_argument("workspace", metavar="NAME")
             sub.add_argument("root", type=Path)
             sub.add_argument("projects", type=Path, nargs="*", default=[])
@@ -78,12 +64,6 @@ def parse(argv):
             sub.add_argument("action", choices=("status", "install", "remove"))
             sub.add_argument(
                 "--client", choices=("codex", "claude", "both"), required=True
-            )
-        elif command == "doctor":
-            sub.add_argument(
-                "--home",
-                type=Path,
-                help="Inspect Codex and Claude hook settings under this home",
             )
         elif command == "index":
             sub.add_argument(
@@ -113,9 +93,6 @@ def parse(argv):
         elif command == "review":
             sub.add_argument("note_id", type=int)
             sub.add_argument("--reviewer", required=True)
-        elif command in ("install", "uninstall"):
-            sub.add_argument("--home", type=Path, required=True)
-            sub.add_argument("--client", choices=["codex", "claude"], required=True)
         elif command == "watch":
             sub.add_argument("--interval", type=float, default=2.0)
         elif command in COMMANDS:
@@ -139,11 +116,8 @@ def parse(argv):
             "demo",
             "skill",
             "register",
-            "plugin",
             "workspaces",
             "refresh",
-            "connect",
-            "disconnect",
         ):
             location = sub.add_mutually_exclusive_group()
             if command != "index":
@@ -153,10 +127,7 @@ def parse(argv):
                 type=Path,
                 help="External SQLite path. Defaults to a per-directory map under ~/.syndesmos",
             )
-        if command != "mcp":
-            sub.add_argument(
-                "--json", action="store_true", help="Print machine-readable JSON"
-            )
+        sub.add_argument("--json", action="store_true", help="Print machine-readable JSON")
     return vars(parser.parse_args(argv or ["--help"]))
 
 
@@ -186,29 +157,11 @@ def main():
         if not explicit and command not in ("demo", "skill", "workspaces"):
             root = args.get("root", Path.cwd()).expanduser().resolve()
             db = Path.home() / ".syndesmos" / (member_id(root) + ".sqlite")
-        if command == "mcp":
-            from .mcp import serve
-
-            serve(db)
-            return 0
         if command == "watch":
             from .watch import watch
 
             watch(db, args["interval"], as_json)
-        if command == "hook":
-            from .hooks import hook
-
-            hook(db)
-            return 0
-        if command in ("connect", "disconnect"):
-            from .bindings import bind
-
-            result.update(bind(db, workspace, install=command == "connect", **args))
-        elif command == "plugin":
-            from .plugins import package
-
-            result.update(package(db, workspace))
-        elif command == "workspaces":
+        if command == "workspaces":
             from .workspaces import list_maps
 
             result.update(list_maps())
@@ -224,10 +177,6 @@ def main():
             from .setup_checks import doctor
 
             result.update(doctor(db, explicit=explicit, **args))
-        elif command in ("install", "uninstall"):
-            from .hooks import configure
-
-            result.update(configure(db, install=command == "install", **args))
         elif command == "import-run":
             from .observations import load, record
 
@@ -276,9 +225,7 @@ def main():
             print(display(message))
     elif command == "doctor" and "runtime" in result:
         print("Workspace", result["workspace_check"])
-        if "hooks" in result:
-            print("Checking hooks for this interpreter and database only.")
-        for group in ("runtime", "optional", "hooks"):
+        for group in ("runtime", "optional"):
             for key, value in result.get(group, {}).items():
                 print(group, key, "-", display(value))
         for item in result["diagnostics"][:5]:
@@ -338,28 +285,12 @@ def main():
             print("Use status --json for details and pagination.")
         if result.get("needs_review"):
             print("Notes needing review", result["needs_review"])
-    elif command in ("install", "uninstall") and result["status"] == "ok":
-        print(
-            result["client"],
-            "hooks",
-            "updated" if result["changed"] else "unchanged",
-            "for this interpreter and database",
-        )
-        if result.get("other_hooks"):
-            print(
-                "Other Syndesmos hooks remain. Avoid overlapping workspaces to prevent duplicate context."
-            )
     elif result["status"] == "unknown":
         print(
             f"unknown - Check the exact name, project and language with {status_hint}."
         )
     elif result["status"] == "unavailable":
-        if command in ("install", "connect", "plugin") and result["diagnostics"]:
-            print("unavailable -", display(result["diagnostics"][0]["reason"]))
-        else:
-            print(
-                "unavailable - Run syndesmos doctor and check the optional analyzers."
-            )
+        print("unavailable - Run syndesmos doctor and check the optional analyzers.")
     elif result["status"] in ("stale", "missing") and workspace:
         print(result["status"])
         for item in result["diagnostics"][:5]:

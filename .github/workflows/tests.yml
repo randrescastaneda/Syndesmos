@@ -108,7 +108,7 @@ jobs:
           syndesmos demo
           syndesmos doctor
       - run: python -m scripts.ci_tests
-      - name: Measure first index and 30 warm hooks
+      - name: Measure first index and 30 caller queries
         if: matrix.python == '3.11'
         shell: bash
         run: python scripts/check_preview.py | tee -a "$GITHUB_STEP_SUMMARY"
@@ -139,18 +139,6 @@ jobs:
           sites=$(syndesmos callers total --db .venv/sample.sqlite)
           grep -Fx 'survey.py:13  report -> total' <<< "$sites"
           grep -Fx 'survey.py:20  baseline -> total' <<< "$sites"
-
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        if: runner.os != 'Linux' && matrix.python == '3.11'
-        with:
-          node-version: '22'
-          cache: npm
-          cache-dependency-path: .github/clients/package-lock.json
-      - name: Exercise Claude Code and Codex against loopback
-        if: runner.os != 'Linux' && matrix.python == '3.11'
-        run: |
-          npm ci --prefix .github/clients --no-audit --no-fund
-          python scripts/check_clients.py .github/clients
 
   adapters:
     needs: fast

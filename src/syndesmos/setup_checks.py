@@ -7,7 +7,6 @@ from pathlib import Path
 
 from . import lineage, r_analyzer, stata_analyzer
 from .query import query
-from .sources import Failure
 from .store import run
 
 
@@ -25,8 +24,7 @@ def demo():
         return query(db, "callers", name="total")
 
 
-def doctor(database, *, explicit, home=None):
-    from .hooks import SETTINGS, configure
+def doctor(database, *, explicit):
 
     try:
         r = r_analyzer.version()
@@ -58,26 +56,4 @@ def doctor(database, *, explicit, home=None):
         result["workspace_check"] = check["status"]
     else:
         result["workspace_check"] = "No index here. Run syndesmos index . in a project"
-    if home is not None:
-        results = {}
-        for client in SETTINGS:
-            try:
-                results[client] = configure(
-                    database, client, home, install=True, inspect=True
-                )
-            except Failure as exc:
-                results[client] = (
-                    "invalid" if exc.status != "unavailable" else exc.detail["reason"]
-                )
-                if result["status"] == "ok":
-                    result["status"] = (
-                        "invalid_settings"
-                        if exc.status != "unavailable"
-                        else "unavailable"
-                    )
-            except (ValueError, OSError):
-                results[client] = "invalid"
-                if result["status"] == "ok":
-                    result["status"] = "invalid_settings"
-        result["hooks"] = results
     return result

@@ -150,20 +150,31 @@ class Reuse(unittest.TestCase):
             store.run(self.db, reconcile=True)
         self.assertEqual(len(query(self.db, "callers", name="other")["callers"]), 1)
         self.compare("other")
-        for index, bad in enumerate(("'{broken'", "NULL", "cast(x'80' AS TEXT)")):
+        for index, bad in enumerate(
+            (
+                "payload='{broken'",
+                "payload=NULL",
+                "payload=cast(x'80' AS TEXT)",
+                "file=cast(x'80' AS TEXT)",
+                "member=NULL",
+                "file=NULL",
+            )
+        ):
             with closing(sqlite3.connect(self.db)) as db:
                 self.assertEqual(
                     db.execute("SELECT count(*) FROM file_facts").fetchone()[0], 2
                 )
-                db.execute(
-                    f"UPDATE file_facts SET payload={bad} WHERE file='R/second.R'"
-                )
+                db.execute(f"UPDATE file_facts SET {bad} WHERE file='R/second.R'")
                 db.commit()
             (self.root / "NAMESPACE").write_bytes(b"#" * (index + 1))
             with patch.object(r_analyzer, "parse", wraps=r_analyzer.parse) as parse:
                 store.run(self.db, reconcile=True)
                 self.assertEqual(list(parse.call_args.args[0]), ["R/second.R"])
             self.compare("other")
+            with closing(sqlite3.connect(self.db)) as db:
+                self.assertEqual(
+                    db.execute("SELECT count(*) FROM file_facts").fetchone()[0], 2
+                )
 
     @unittest.skipUnless(shutil.which("Rscript"), "Rscript unavailable")
     def test_cached_r_calls_follow_new_imports_and_local_names(self):

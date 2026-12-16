@@ -77,10 +77,8 @@ class FileCache:
         db.execute("""CREATE TABLE IF NOT EXISTS file_facts (
             member TEXT, file TEXT, fingerprint TEXT, payload TEXT,
             PRIMARY KEY(member,file))""")
-        self.unused = {
-            (member, path)
-            for member, path in db.execute("SELECT member,file FROM file_facts")
-        }
+        # Prune even rows whose member or path cannot be decoded.
+        self.unused = {row[0] for row in db.execute("SELECT rowid FROM file_facts")}
 
     def batch(self, member, language, inputs, extract):
         keys = {}
@@ -95,12 +93,13 @@ class FileCache:
                 self.versions[language],
             )
             keys[path] = key
-            self.unused.discard((member, path))
             row = self.db.execute(
-                """SELECT CAST(fingerprint AS BLOB), CAST(payload AS BLOB)
+                """SELECT CAST(fingerprint AS BLOB), CAST(payload AS BLOB), rowid
                    FROM file_facts WHERE member=? AND file=?""",
                 (member, path),
             ).fetchone()
+            if row:
+                self.unused.discard(row[2])
             if row and row[1]:
                 try:
                     raw = row[1].decode("ascii")
@@ -122,5 +121,5 @@ class FileCache:
 
     def prune(self):
         self.db.executemany(
-            "DELETE FROM file_facts WHERE member=? AND file=?", self.unused
+            "DELETE FROM file_facts WHERE rowid=?", ((row,) for row in self.unused)
         )

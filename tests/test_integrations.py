@@ -33,12 +33,12 @@ class Integrations(unittest.TestCase):
         self.cli("skill", "install", "--client", "both")
         for folder in (".agents", ".claude"):
             file = self.home / folder / "skills/syndesmos/SKILL.md"
-            self.assertTrue(file.read_text().startswith("---\nname: syndesmos\n"))
+            self.assertTrue(file.read_text(encoding="utf8").startswith("---\nname: syndesmos\n"))
         self.assertFalse(self.cli("skill", "install", "--client", "both")["changed"])
         file.write_bytes(b"edited")
-        self.assertIn(
-            "modified", self.cli("skill", "status", "--client", "both")["messages"][1]
-        )
+        skills = self.cli("skill", "status", "--client", "both")["skills"]
+        self.assertEqual(skills["claude"]["state"], "modified")
+        self.assertEqual(skills["codex"]["state"], "installed")
         for action in ("install", "remove"):
             self.cli("skill", action, "--client", "both", ok=False)
             self.assertEqual(file.read_bytes(), b"edited")

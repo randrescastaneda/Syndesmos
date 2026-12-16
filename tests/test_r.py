@@ -32,6 +32,23 @@ class RTests(unittest.TestCase):
             )
 
     @unittest.skipUnless(shutil.which("Rscript"), "Rscript unavailable")
+    def test_status_distinguishes_base_names_without_hiding_local_calls(self):
+        (self.a / "R/report.R").write_bytes(
+            b"length <- function(x) 1\n"
+            b"report <- function(x) list(length(x), c(x), max(x), unknown(), obj$fn())\n"
+        )
+        self.build()
+        counts = store.run(self.db, direction="status")["counts"]
+        reasons = counts["unresolved_by_reason"]
+        self.assertEqual(sum(reasons.values()), counts["unresolved"])
+        self.assertEqual(reasons["base R name"], 3)
+        self.assertEqual(reasons["unsupported R dispatch"], 1)
+        self.assertEqual(reasons["unresolved target"], 1)
+        self.assertEqual(
+            [r["caller"] for r in store.run(self.db, name="length")["callers"]], ["report"]
+        )
+
+    @unittest.skipUnless(shutil.which("Rscript"), "Rscript unavailable")
     def test_quoted_namespace_calls_are_not_confirmed(self):
         (self.a / "R/report.R").write_bytes(
             b"report <- function() {\n"

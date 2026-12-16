@@ -14,6 +14,7 @@ from .sources import Failure
 
 # Protocol contains identifiers and token locations only. Never evaluate expressions.
 PARSER = r"""
+base_names <- ls(baseenv(), all.names=TRUE)
 for (path in list.files(pattern="[.]R$")) {
   parsed <- tryCatch(parse(path, keep.source=TRUE, encoding="UTF-8"), error=function(e) NULL)
   if (is.null(parsed)) { cat(path,"error\n",sep="\t"); next }
@@ -21,6 +22,8 @@ for (path in list.files(pattern="[.]R$")) {
   if (is.null(d)) next
   ranges <- d
   d <- d[d$terminal & d$token != "COMMENT", ]
+  matches <- d$token == "SYMBOL_FUNCTION_CALL" & d$text %in% base_names
+  d$token[matches] <- "BASE_FUNCTION_CALL"
   for (i in seq_len(nrow(d))) {
     text <- d$text[i]
     if (text == "\\") text <- "function"
@@ -55,7 +58,7 @@ def runtime(executable, modified):
                 stderr=subprocess.DEVNULL,
                 text=True,
             )
-        return "r-parse/7-" + version if version else None
+        return "r-parse/8-" + version if version else None
     except (OSError, subprocess.SubprocessError):
         return None
 
@@ -78,6 +81,7 @@ def version():
 
 def parse(files):
     tokens = {path: [] for path in files}
+    base = {path: set() for path in files}
     names = {}
     with tempfile.TemporaryDirectory() as tmp:
         for i, (path, data) in enumerate(files.items()):
@@ -105,8 +109,11 @@ def parse(files):
         line, col, kind, text, *rest = items
         if kind == "span":
             start, end = (int(line), int(col)), (int(text), int(rest[0]))
-            yield path, [t for t in tokens[path] if start <= t[:2] <= end]
+            yield path, [t for t in tokens[path] if start <= t[:2] <= end], base[path]
         else:
+            if kind == "BASE_FUNCTION_CALL":
+                base[path].add(text)
+                kind = "SYMBOL_FUNCTION_CALL"
             tokens[path].append((int(line), int(col), kind, text))
 
 
@@ -143,7 +150,9 @@ def collect(files, result):
     bindings = set()
     expressions = list(parse(inputs)) if "_targets.R" in inputs else parse(inputs)
     drivers = r_targets.drivers(inputs, expressions)
-    for file, tokens in expressions:
+    base_names = {}
+    for file, tokens, names_in_base in expressions:
+        base_names[file] = names_in_base
         if not tokens:
             continue
         if file in drivers and len(tokens) >= 3:
@@ -242,6 +251,8 @@ def collect(files, result):
                 packages = imports.get(target, set())
                 if not packages and result.imports:
                     scope = "imports"
+                elif not packages and target in base_names[owner.file]:
+                    reason = "base R name"
                 if len(packages) > 1:
                     reason = "ambiguous import"
             if quoted:

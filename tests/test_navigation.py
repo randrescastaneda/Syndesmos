@@ -291,3 +291,56 @@ class Suite:
             ).strip(),
             graph["mermaid"],
         )
+
+    def test_private_binding_is_uncertain_but_arguments_are_visited(self):
+        self.put(
+            "private_calls.py",
+            """def value(): pass
+class Box:
+    def run(self, __callback): __callback(value())
+""",
+        )
+        store.run(self.db, self.root)
+        result = query(self.db, "callees", name="Box.run")
+        self.assertEqual(
+            [s["target"] for s in result["callees"] if not s["reason"]], ["value"]
+        )
+        self.assertTrue(result["callees"][0]["reason"])
+
+    def test_imports_require_the_actual_module_and_unmodified_path(self):
+        self.put("wrong.py", "import pkg.missing\ndef wrong(): pkg.model.resolve()")
+        self.put(
+            "patched.py",
+            "import pkg.model\npkg.model.resolve = other\ndef patched(): pkg.model.resolve()",
+        )
+        self.put(
+            "swapped.py",
+            "import pkg.model\npkg.model = other\ndef swapped(): pkg.model.resolve()",
+        )
+        self.put(
+            "valid.py",
+            "import pkg.model\nimport pkg.store\ndef valid(): pkg.model.resolve()",
+        )
+        self.put("from_pkg.py", "from pkg import model\ndef user(): model.resolve()")
+        self.put("pkg/__init__.py", "model = other")
+        store.run(self.db, self.root)
+        callers = query(self.db, "callers", name="resolve")["callers"]
+        self.assertEqual(sorted(c["caller"] for c in callers), ["refresh", "valid"])
+
+    def test_instance_assignment_is_scoped_to_one_class(self):
+        self.put(
+            "classes.py",
+            """class One:
+    def helper(self): pass
+    def run(self): self.helper()
+class Two:
+    def helper(self): pass
+    def set(self): self.helper = custom
+    def run(self): self.helper()
+""",
+        )
+        store.run(self.db, self.root)
+        self.assertEqual(
+            len(query(self.db, "callers", name="One.helper")["callers"]), 1
+        )
+        self.assertFalse(query(self.db, "callers", name="Two.helper")["callers"])

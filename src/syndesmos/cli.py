@@ -255,6 +255,11 @@ def main():
     except KeyboardInterrupt:
         return 130
 
+    if workspace and result["status"] == "stale":
+        for detail in result["diagnostics"]:
+            detail["reason"] = detail["reason"].replace(
+                "Run index", f"Run syndesmos refresh --workspace {workspace}"
+            )
     if workspace and result["status"] == "missing":
         result["diagnostics"] = [
             dict(
@@ -362,7 +367,9 @@ def main():
         if result["status"] == "stale":
             if command == "refresh":
                 print("Check registered project paths with syndesmos workspaces.")
-            else:
+            elif not any(
+                "refresh --workspace" in d["reason"] for d in result["diagnostics"]
+            ):
                 print("Run syndesmos refresh --workspace", display(workspace))
     elif result["status"] in ("stale", "missing"):
         print(

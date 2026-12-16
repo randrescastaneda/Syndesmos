@@ -40,6 +40,15 @@ def database_path(path):
     path = path.expanduser().absolute()
     resolved = path.resolve()
     expected = None
+    # Client declarations use absolute --db paths. Recheck the reserved named
+    # map on every open, even when a long-lived server has a different HOME.
+    if (
+        path.parent.name == "workspaces"
+        and path.parent.parent.name == ".syndesmos"
+        and path.match("map-*.sqlite")
+        and (resolved != path or path.is_symlink())
+    ):
+        raise Failure("invalid_path", "Refusing redirected workspace")
     if path.parent.name == ".syndesmos" and re.fullmatch(r"[a-f0-9]{64}\.sqlite", path.name):
         directory = Path.home().resolve() / ".syndesmos"
         if path.parent.parent.resolve() == directory.parent:

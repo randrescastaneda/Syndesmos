@@ -1,6 +1,8 @@
 """Local client integrations. The analyzer and query layers do not depend on these."""
 
+import json
 import os
+import sys
 import tempfile
 from pathlib import Path
 
@@ -65,6 +67,39 @@ def skill_path(target):
     return base / "skills/syndesmos/SKILL.md"
 
 
+def receipt_path():
+    return Path.home().resolve() / ".syndesmos/agent/clients.json"
+
+
+def forget(client, workspace=None):
+    """An explicit removal also withdraws permission to restore it during repair."""
+    receipt = receipt_path()
+    if Path(sys.executable).parent.parent.resolve() != receipt.parent / "venv":
+        return []
+    before = original(receipt)
+    if before is None:
+        return []
+    records = json.loads(before)
+    for target in clients(client):
+        if target not in records:
+            continue
+        record = records[target]
+        if workspace is None:
+            if record["locations"][0] != str(skill_path(target)):
+                continue
+            record.pop("digest", None)
+        else:
+            from .bindings import settings
+
+            if record["locations"][1] != str(settings(target)):
+                continue
+            if workspace in record["maps"]:
+                record["maps"].remove(workspace)
+        if not record["maps"] and "digest" not in record:
+            del records[target]
+    return [(receipt, before, json.dumps(records, sort_keys=True).encode())]
+
+
 def skill(client, action):
     content = SKILL.read_bytes()
     changes, messages = [], []
@@ -87,4 +122,6 @@ def skill(client, action):
             changes.append((path, before, content if action == "install" else None))
             state = "installed" if action == "install" else "absent"
         messages.append(f"{target} skill {state} at {path}")
+    if action == "remove":
+        changes.extend(forget(client))
     return dict(status="ok", messages=messages, changed=apply(changes))

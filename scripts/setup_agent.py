@@ -3,6 +3,7 @@
 import argparse
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -26,7 +27,10 @@ def invoke(command, hint, timeout=120, cwd=ROOT):
 def isolated(python, env):
     if not python.is_file() or not (env / "pyvenv.cfg").is_file():
         return False
-    cfg = (env / "pyvenv.cfg").read_text(encoding="utf8").lower().splitlines()
+    try:
+        cfg = (env / "pyvenv.cfg").read_text(encoding="utf8").lower().splitlines()
+    except (UnicodeError, OSError):
+        return False
     flags = [
         line.partition("=")[2].strip()
         for line in cfg
@@ -54,9 +58,50 @@ def isolated(python, env):
         return False
 
 
+def runtime_version(python, command):
+    if not command.is_file() or not os.access(command, os.X_OK):
+        return None
+    try:
+        version = (
+            invoke(
+                [python, "-I", "-B", "-m", "syndesmos", "--version"],
+                "Cannot load Syndesmos",
+                15,
+            )
+            .decode()
+            .strip()
+        )
+    except ValueError:
+        return None
+    return (
+        version.removeprefix("syndesmos ") if version.startswith("syndesmos ") else None
+    )
+
+
+def sample_project(base):
+    # Keep a stable root across ZIP extractions and uninstall/reinstall cycles.
+    folder = base / "samples" / "survey"
+    source = folder / "survey.py"
+    if folder.resolve() != folder or source.is_symlink():
+        raise ValueError("Refusing redirected sample path")
+    data = (ROOT / "examples/python/survey.py").read_bytes().replace(b"\r\n", b"\n")
+    folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+    if not any(folder.iterdir()):
+        with source.open("xb") as stream:
+            stream.write(data)
+    if (
+        set(folder.iterdir()) != {source}
+        or not source.is_file()
+        or source.read_bytes() != data
+    ):
+        raise ValueError(f"Preserving unexpected sample contents. Check {folder}")
+    return folder
+
+
 def integrations(python, args):
     request = dict(
         uninstall=args.action == "uninstall",
+        reconcile=args.action in ("repair", "upgrade"),
         client=args.client,
         workspace=args.workspace,
     )
@@ -67,7 +112,12 @@ def integrations(python, args):
         )
     )
     if "error" in result:
-        raise ValueError(result["error"])
+        hint = " Resolve the conflict and repeat the same setup command."
+        raise ValueError(
+            "Engine installed. Client setup incomplete. " + result["error"] + hint
+            if not request["uninstall"]
+            else result["error"]
+        )
     return result["clients"]
 
 
@@ -117,6 +167,7 @@ def setup(args):
         name: shutil.which(name) for name in ("git", "uv", "Rscript", "codex", "claude")
     }
     healthy = isolated(python, env)
+    version = runtime_version(python, command) if healthy else None
     if extra.exists() and (not extra.is_file() or extra.read_bytes() != b"stata"):
         raise ValueError(f"Review unexpected file at {extra}")
     report = dict(
@@ -128,9 +179,16 @@ def setup(args):
         tools=tools,
         executable=str(command),
         stata_requested=extra.exists(),
-        installed=healthy and command.is_file() and os.access(command, os.X_OK),
+        installed=bool(version),
+        version=version,
     )
     if args.action == "check":
+        # The installed flag describes the engine only. A successful engine
+        # install can precede a client conflict or a failed registration.
+        records = json.loads(receipt.read_bytes()) if receipt.exists() else {}
+        if not isinstance(records, dict):
+            raise ValueError(f"Check the installation record {receipt}")
+        report["managed_clients"] = sorted(records)
         return report
     if args.action == "uninstall":
         if app.exists() and set(app.iterdir()) - {marker, receipt, env, extra}:
@@ -159,6 +217,8 @@ def setup(args):
             )
     if stata and not tools["git"]:
         raise ValueError("Install Git for Stata support or omit --stata")
+    if args.sample:
+        args.project = [sample_project(base)]
     if not app.exists():
         base.mkdir(mode=0o700, exist_ok=True)
         app.mkdir(mode=0o700)
@@ -204,15 +264,11 @@ def setup(args):
     with tempfile.TemporaryDirectory() as tmp:
         demo = json.loads(invoke([*cli, "demo", "--json"], hint, cwd=tmp))
         doctor = json.loads(invoke([*cli, "doctor", "--json"], hint, cwd=tmp))
-    if (
-        not command.is_file()
-        or not os.access(command, os.X_OK)
-        or [row["caller"] for row in demo.get("callers", [])]
-        != [
-            "report",
-            "baseline",
-        ]
-    ):
+    version = runtime_version(python, command)
+    if not version or [row["caller"] for row in demo.get("callers", [])] != [
+        "report",
+        "baseline",
+    ]:
         raise ValueError(hint)
     if stata:
         if doctor["optional"]["lineage"] != "1.1.0":
@@ -221,13 +277,19 @@ def setup(args):
             )
         extra.write_bytes(b"stata")
         report["stata_requested"] = True
-    report.update(installed=True, demo="passed", optional=doctor["optional"])
+    report.update(
+        installed=True, version=version, demo="passed", optional=doctor["optional"]
+    )
     if args.project:
         paths = [path.expanduser().resolve() for path in args.project]
         data = json.loads(
             invoke(
                 [*cli, "register", args.workspace, *paths, "--json"],
-                "Check the workspace name, project paths and syntax. Try register separately for details",
+                (
+                    "Cannot register the sample. If this name is already in use, repeat setup with --sample --workspace NEW_NAME."
+                    if args.sample
+                    else "Check the workspace name, project paths and syntax. Try register separately for details"
+                ),
                 600,
             )
         )
@@ -259,10 +321,11 @@ def display(report):
         print("Optional tools on PATH")
         for name, path in report["tools"].items():
             print(" ", name, "-", path or "not found")
+        print("Managed clients", ", ".join(report["managed_clients"]) or "none")
         if not report["installed"]:
             print(f"Ready to install. Run {launcher} -I scripts/setup_agent.py install")
             return
-    print("Syndesmos executable", report["executable"])
+    print("Syndesmos", report["version"], "executable", report["executable"])
     if "demo" in report:
         print("Demo passed. Found report and baseline calling total.")
         optional = report["optional"]
@@ -297,7 +360,13 @@ def main():
         help="Manage the skill and, with --workspace, read-only MCP",
     )
     parser.add_argument("--workspace", help="Name a new or registered workspace")
-    parser.add_argument(
+    projects = parser.add_mutually_exclusive_group()
+    projects.add_argument(
+        "--sample",
+        action="store_true",
+        help="Register the bundled example in a stable survey workspace",
+    )
+    projects.add_argument(
         "--project",
         action="append",
         type=Path,
@@ -310,13 +379,21 @@ def main():
     parser.add_argument("--json", action="store_true")
     args = parser.parse_args()
     try:
+        if args.sample and args.workspace is None:
+            args.workspace = "survey"
+        if args.workspace is not None and not re.fullmatch(
+            "[a-z][a-z0-9_-]{0,39}", args.workspace
+        ):
+            raise ValueError(
+                "Use a workspace name starting with a lowercase letter and up to 40 letters, digits, _ or -"
+            )
         if args.action in ("check", "uninstall") and any(
             (args.client, args.workspace, args.project, args.wheel, args.stata)
         ):
             raise ValueError("Use setup options with install, upgrade or repair")
         if args.project and not args.workspace:
             raise ValueError("Provide --workspace NAME with --project")
-        if args.workspace and not (args.project or args.client):
+        if args.workspace and not (args.project or args.sample or args.client):
             raise ValueError("Choose a --client or --project for this workspace")
         result = setup(args)
     except (OSError, ValueError, RuntimeError) as exc:

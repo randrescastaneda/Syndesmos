@@ -16,12 +16,12 @@ class Setup(unittest.TestCase):
         self.home = Path(tmp.name).resolve() / "analyst home"
         self.home.mkdir()
 
-    def setup_cli(self, *args, ok=True):
+    def setup_cli(self, *args, ok=True, script=SCRIPT):
         env = dict(os.environ, HOME=str(self.home), USERPROFILE=str(self.home))
         for key in ("CODEX_HOME", "CLAUDE_CONFIG_DIR"):
             env.pop(key, None)
         proc = subprocess.run(
-            [sys.executable, "-I", SCRIPT, *args, "--json"],
+            [sys.executable, "-I", script, *args, "--json"],
             cwd=self.home,
             capture_output=True,
             text=True,
@@ -30,6 +30,70 @@ class Setup(unittest.TestCase):
         )
         self.assertEqual(proc.returncode == 0, ok, proc.stderr + proc.stdout)
         return json.loads(proc.stdout)
+
+    def managed(self, exe, *args):
+        env = dict(os.environ, HOME=str(self.home), USERPROFILE=str(self.home))
+        for key in ("CODEX_HOME", "CLAUDE_CONFIG_DIR"):
+            env.pop(key, None)
+        return json.loads(
+            subprocess.check_output(
+                [exe, *args, "--json"], cwd=self.home, env=env, timeout=30
+            )
+        )
+
+    @unittest.skipUnless(
+        os.environ.get("SYNDESMOS_TEST_WHEEL"), "needs built core wheel"
+    )
+    def test_sample_reinstall_and_explicit_disconnect(self):
+        wheel = Path(os.environ["SYNDESMOS_TEST_WHEEL"]).resolve()
+        options = ["--wheel", wheel, "--sample", "--client", "codex"]
+        config = self.home / ".codex/config.toml"
+        config.parent.mkdir()
+        config.write_bytes(b'[mcp_servers.syndesmos-survey]\ncommand = "other"\n')
+        failed = self.setup_cli("install", *options, ok=False)
+        self.assertIn("Client setup incomplete", failed["error"])
+        self.assertEqual(self.setup_cli("check")["managed_clients"], [])
+        config.unlink()
+        installed = self.setup_cli("install", "--client", "codex", "--sample")
+        exe = installed["executable"]
+        from importlib.metadata import version
+
+        self.assertEqual(installed["version"], version("syndesmos"))
+        self.assertEqual(installed["workspace"], "survey")
+        self.assertEqual(
+            [
+                c["line"]
+                for c in self.managed(exe, "callers", "total", "--workspace", "survey")[
+                    "callers"
+                ]
+            ],
+            [13, 20],
+        )
+        self.managed(exe, "disconnect", "--workspace", "survey", "--client", "codex")
+        self.managed(exe, "skill", "install", "--client", "claude")
+        self.setup_cli("install", "--client", "claude")
+        self.managed(exe, "skill", "remove", "--client", "claude")
+        self.setup_cli("install", "--client", "claude")
+        self.assertTrue((self.home / ".claude/skills/syndesmos/SKILL.md").exists())
+        config = self.home / ".codex/config.toml"
+        self.assertNotIn(b"syndesmos-survey", config.read_bytes())
+        self.setup_cli("repair", "--wheel", wheel)
+        self.assertNotIn(b"syndesmos-survey", config.read_bytes())
+        self.setup_cli("uninstall")
+        # A different ZIP extraction must lead back to the same sample root.
+        import shutil
+
+        previous = self.home / ".syndesmos/samples/survey/survey.py"
+        self.assertTrue(previous.is_file())
+        checkout = self.home / "fresh ZIP"
+        (checkout / "scripts").mkdir(parents=True)
+        shutil.copy2(SCRIPT, checkout / "scripts")
+        shutil.copytree(
+            SCRIPT.parents[1] / "examples/python", checkout / "examples/python"
+        )
+        self.setup_cli("install", *options, script=checkout / "scripts/setup_agent.py")
+        self.assertIn(b"syndesmos-survey", config.read_bytes())
+        self.setup_cli("uninstall")
 
     def test_check_does_not_install(self):
         result = self.setup_cli("check")
@@ -100,10 +164,17 @@ class Setup(unittest.TestCase):
         cfg = state / "agent/venv/pyvenv.cfg"
         cfg.write_text("include-system-site-packages = true", encoding="utf8")
         self.assertFalse(self.setup_cli("check")["installed"])
+        cfg.write_bytes(b"\xff\xfe")
+        self.assertFalse(self.setup_cli("check")["installed"])
         cfg.unlink()
         self.assertFalse(self.setup_cli("check")["installed"])
         self.setup_cli("repair", *options)
         self.assertEqual(skill.read_bytes(), content)
+        package = next(
+            (state / "agent/venv").glob("**/site-packages/syndesmos/__main__.py")
+        )
+        package.unlink()
+        self.assertFalse(self.setup_cli("check")["installed"])
         self.setup_cli("upgrade", *options)
         skill.write_bytes(b"changed")
         self.setup_cli("uninstall", ok=False)

@@ -57,7 +57,11 @@ class Integrations(unittest.TestCase):
         f = self.register()
         self.assertEqual(self.cli("workspaces")["workspaces"][0]["name"], "research")
         f.write_text("def another(): pass\n", encoding="utf8")
-        self.cli("status", "--workspace", "research", ok=False)
+        for command in ("status", "doctor"):
+            result = self.cli(command, "--workspace", "research", ok=False)
+            self.assertIn(
+                "refresh --workspace research", result["diagnostics"][0]["reason"]
+            )
         self.cli("refresh", "--workspace", "research")
         self.cli("callers", "another", "--workspace", "research")
         other = self.home / "sibling"
@@ -159,3 +163,42 @@ class Integrations(unittest.TestCase):
         self.cli("register", "con", project)
         root = Path(self.cli("plugin", "con")["marketplace"])
         self.assertNotEqual(root.name.lower(), "con")
+
+    def test_codex_removes_marker(self):
+        self.register()
+        flags = ["--client", "codex", "--workspace", "research"]
+        self.cli("connect", *flags)
+        config = self.home / ".codex/config.toml"
+        other = b'[mcp_servers.other]\r\ncommand = "true"\r\n'
+        reformatted = config.read_bytes().split(b"\n", 2)[2].replace(b"\n", b"\r\n")
+        config.write_bytes(reformatted + other)
+        self.cli("disconnect", *flags)
+        self.assertEqual(config.read_bytes(), other)
+
+    def test_mcp_rejects_redirected_map_after_connection(self):
+        self.register()
+        self.cli("connect", "--workspace", "research", "--client", "claude")
+        spec = json.loads((self.home / ".claude.json").read_bytes())["mcpServers"][
+            "syndesmos-research"
+        ]
+        path = Path(spec["args"][-1])
+        other = path.with_name("second.sqlite")
+        path.rename(other)
+        try:
+            path.symlink_to(other)
+        except OSError:
+            self.skipTest("Symlinks unavailable")
+        request = dict(
+            jsonrpc="2.0", id=1, method="tools/call", params={"name": "status"}
+        )
+        response = subprocess.check_output(
+            [spec["command"], *spec["args"]],
+            input=json.dumps(request).encode() + b"\n",
+            env=self.env,
+            cwd=self.home,
+            timeout=10,
+        )
+        result = json.loads(response)["result"]
+        self.assertEqual(
+            json.loads(result["content"][0]["text"])["status"], "invalid_path"
+        )

@@ -7,7 +7,7 @@ import tomllib
 from pathlib import Path
 
 from .hooks import check_interpreter, connect
-from .integrations import apply, client_dir, clients, original
+from .integrations import apply, client_dir, clients, forget, original
 from .sources import Failure
 
 
@@ -71,7 +71,20 @@ def edit(target, path, before, key, spec, install):
     else:
         del servers[key]
     if target == "codex":
-        updated = text + block if install else text.replace(block, "", 1)
+        if install:
+            updated = text + block
+        else:
+            # Codex can drop the leading comment or normalize line endings.
+            table = block.split("\n", 2)[2]
+            updated = text
+            for candidate in (block, table):
+                for newline in ("\n", "\r\n"):
+                    variant = candidate.replace("\n", newline)
+                    if variant in text:
+                        updated = text.replace(variant, "", 1)
+                        break
+                if updated != text:
+                    break
         parsed = tomllib.loads(updated)
         parsed.setdefault(field, {})
         if parsed != config:
@@ -107,6 +120,8 @@ def bind(database, workspace, client, install):
         changes.append((path, before, after))
         state = "connected" if install else "disconnected"
         messages.append(f"{target} {state} {key} at {path}")
+    if not install:
+        changes.extend(forget(client, workspace))
     changed = apply(changes)
     if changed:
         messages.append("Restart your client to load the settings.")

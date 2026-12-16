@@ -151,7 +151,7 @@ Use a unique run ID and the snapshot captured at recording time. Historical runs
 Use UTF-8 JSON up to 1 MiB, with 1–5,000 events in contiguous order. Parents must precede their children. Optional `project_id` and definition `line` resolve collisions. Coverage can be `partial`, `complete`, or `unknown`. Use short non-sensitive labels and omit logs, arguments, and survey values. A mismatched snapshot, duplicate ID, unknown field, or unresolved event rejects the import.
 
 ## refresh Reconcile a changed project
-Use a project you registered as <a href="docs.html#project">research</a>. After saving a source edit, check status. If Syndesmos reports `stale`, refresh the registered roots and verify the new snapshot.
+Use a project you registered as <a href="docs.html#workspace">research</a>. After saving a source edit, check status. If Syndesmos reports `stale`, refresh the registered roots and verify the new snapshot.
 
 :::Agent
 Check research for changes. Refresh it and summarize the changes.

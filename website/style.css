@@ -185,7 +185,7 @@ article h2{font-size:2rem}article h1{font-size:2.9rem}article .lead{font-size:1.
 .modebar .switch{width:auto}
 .modebar button{padding:7px 16px}
 .modebar button[aria-pressed=true]{color:var(--gold);border-color:#705532;background:#251d13}
-article section, #main, #explore{scroll-margin-top:70px}
 [data-mode=agent] pre code{white-space:pre-wrap;overflow-wrap:anywhere}
 @media(min-width:911px){aside{top:82px;max-height:calc(100vh - 110px)}}
 @media(max-width:480px){.modebar .wrap{justify-content:center}.modebar .wrap>span{display:none}}
+html{scroll-padding-top:70px}

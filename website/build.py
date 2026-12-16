@@ -115,7 +115,8 @@ def guide(name, values):
                 label, code = paragraph[3:].split("\n", 1)
                 out.append(block(code, label, label != "Output"))
             elif paragraph.startswith("Terminal only: "):
-                out.append('<p data-mode="terminal">'+paragraph[15:]+'</p>')
+                line = re.sub(r"`([^`]+)`", r"<code>\1</code>", paragraph.removeprefix("Terminal only: "))
+                out.append('<p data-mode="terminal">'+line+'</p>')
             elif paragraph.startswith("### "):
                 out.append("<h3>"+esc(paragraph[4:])+"</h3>")
             else:

@@ -39,6 +39,20 @@ syndesmos callees NAME
 
 Look for the file and line of each definition and the names it uses. Check the surrounding source to see when those calls can happen.
 
+## navigation Start with a question
+The development version checks a local map first when the agent follows its skill. A new checkout or cloud session needs its own map. A code question alone does not request indexing.
+
+:::Agent
+Where do we adjust household income for inflation? Check the map, cite the calculation and show what might depend on it.
+
+:::Terminal
+syndesmos context
+syndesmos search "deflate CPI real income"
+syndesmos context NAME --depth 2
+syndesmos graph NAME --direction both --depth 2 --format mermaid
+
+Search matches words in names, parameters and attached documentation. Try related terms yourself. Confirm the result against source and tests. Use an exact @ID for duplicate names. Graph prints a text diagram. Append --json for structured results.
+
 ## dependencies Investigate a change
 :::Agent
 What would happen if I changed this function? Show direct callers, affected reports and what to test.
@@ -129,7 +143,7 @@ Check my map for missing language tools. Explain any gaps and help me fix them.
 syndesmos doctor
 syndesmos status --json
 
-Python is built in. It resolves direct calls in top-level functions within a file. Methods, imports and dynamic calls can be missed. R needs Rscript on the system search path. Package exports and declared imports can be linked, with limits on dynamic calls.
+Python is built in. It links direct local imports and simple method calls. Dynamic dispatch, re-exports and nested scopes can be missed. R needs Rscript on the system search path. Package exports and declared imports can be linked, with limits on dynamic calls.
 
 Stata needs Git and two optional packages. Use the extracted source folder for installation. Return to your project and refresh afterward. A manifest declares the order of do-files. For tracing, each project with do-files needs its own `manifest.json` in the project root. Status identifies any missing manifests. A folder alone gives no execution order.
 
@@ -199,7 +213,14 @@ Check my installation and identify anything to migrate before an upgrade. Make n
 :::Setup
 python3 -I scripts/setup_agent.py check
 
-### Upgrade to a new version
+### Preview a managed update
+
+Use a trusted development installer outside your project. The preview resolves the official stable release. Repeat with --apply and the displayed commit to proceed. See the migration guide for recovery and exact versions.
+
+:::Setup
+python3 -I scripts/setup_agent.py update --json
+
+### Upgrade from a downloaded release
 
 Download the <a href="@@repo/releases/latest">new release ZIP</a>, extract it and open its folder before running upgrade. The installer uses the local source. An offline wheel must match that version.
 
@@ -230,7 +251,7 @@ python3 -I scripts/setup_agent.py uninstall
 The managed program and its owned skills are removed. Maps remain available after reinstallation.
 
 ## privacy Keep your work private
-Maps live under `~/.syndesmos` by default. They hold paths, names, file fingerprints, notes and event summaries. Hidden folders, links and common credential names are skipped. Filters cannot identify every secret. Keep backups private. Only share approved evidence with an agent because its provider may receive the results.
+Maps live under `~/.syndesmos` by default. They hold paths, names, file fingerprints, notes, event summaries and by default word hashes from attached documentation. Use refresh --documentation off to disable these words. Hidden folders, links and common credential names are skipped. Filters cannot identify every secret. Keep backups private. Only share approved evidence with an agent because its provider may receive the results.
 
 ## survey Optional household example
 Try <a href="examples.html#python">the fictional household income analysis</a>. The name survey is just an example workspace name. It has no special meaning. Use the <a href="reference.html">reference</a> for all available operations.

@@ -21,6 +21,22 @@ These are logical concepts. See [storage](src/syndesmos/store.py) for the implem
 
 Use one-based inclusive source lines and slash-separated relative paths. Scope symbol IDs to project, language, lexical owner, definition and snapshot. Do not join on bare names. Track continuity across snapshots separately. An ambiguous rename is a candidate for review. For cross-project queries record the selected snapshot of each participant.
 
+## What the CLI returns
+
+A definition ID is specific to one workspace snapshot. The project ID, qualified
+name, kind and inclusive range support inspection. A line-only declaration
+uses the start line as its end. Python method names include their class.
+Use `@ID` for a precise selection within a snapshot. Search ranks evidence
+for navigation. It never creates a relationship.
+
+Only a bounded first nonempty Python docstring line, the first adjacent R
+roxygen2 line or a contiguous Stata `///` header above a program contributes
+summary words. The index records the location and word hashes. Missing,
+filtered, disabled and attached documentation are distinct. Parameters omit
+defaults and values. Words in documentation and names remain untrusted.
+Test candidates in context are static callers selected by filename.
+Verify assertions before claiming coverage. Subject matches for notes can span duplicate names.
+
 ## Relationship vocabulary
 
 | Kind | Direction | Interpretation |

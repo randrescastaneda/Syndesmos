@@ -36,3 +36,63 @@ The initial checker validates the reference material only. Add analyzer tests as
 - Require incremental and clean results to agree after normalizing volatile metadata. Require zero cross-worktree leakage in isolation tests.
 - Measure cold indexing separately from warm queries. Target p95 under 300 ms for a caller query on the reference setup and an initial 1,000-token context budget. Document hardware, tokenizer and corpus. These are design targets.
 - Report paired changes in correctness, median token use, elapsed time and files opened. Include setup cost amortized over 1, 10 and 100 sessions. Accept efficiency gains only if task correctness is preserved. No agent savings have been demonstrated yet.
+
+## Map-first comparison
+
+Run from a full Git checkout with the development package installed. The
+following opt-in commands use temporary maps. The first two run the same
+instrumented CLI against each version. The shell example uses a temporary
+source directory for the trusted release. Use an isolated installation of
+that release on systems without these shell commands.
+
+```sh
+baseline=$(mktemp -d)
+git archive v0.2.0 | tar -xf - -C "$baseline"
+PYTHONPATH="$baseline/src" python benchmarks/refresh.py
+python benchmarks/refresh.py --require-reuse
+python benchmarks/questions.py
+```
+
+On macOS arm64 with Python 3.14.4 the fixture used 1,000 tiny Python files,
+each with one recursive call. Times include starting a process, loading the
+CLI, source checks and JSON. Query times are median and 95th percentile of
+20 warm calls. Each other row is one run. Reads and bytes count eligible
+source content only and were identical in both versions.
+
+| Operation | v0.2.0 ms | Branch ms | Reads / bytes | Python parses before → after | Sites relinked in each |
+|---|---:|---:|---:|---:|---:|
+| Cold index | 266.2 | 278.0 | 2,000 / 59,560 | 1,000 → 1,000 | 1,000 |
+| Callers, median / 95th | 160.0 / 191.9 | 142.5 / 205.4 | 1,000 / 29,780 | 0 → 0 | 0 |
+| Unchanged refresh | 220.1 | 215.3 | 2,000 / 59,560 | 0 → 0 | 0 |
+| One changed body | 258.3 | 234.7 | 2,000 / 59,560 | 1,000 → 1 | 1,000 |
+
+The final database grew from 888,832 to 1,519,616 bytes. Timings varied
+between runs. The reliable improvement was the number of parses. Refresh
+reads twice for final validation. SQLite query plans used the existing
+incoming, outgoing and symbols indexes. No extra lookup indexes were needed.
+
+### Simulated questions
+
+[The script](benchmarks/questions.py) stages only Python sources and tests
+plus the household fixture from the audit revision. It runs no staged code.
+One deterministic strategy reads each file matching a broad text search
+and filters sites by spelling. The other uses context or expanded search
+followed by context and reads the cited files. It counts a file as irrelevant
+when it contains no expected site. Both get the same domain terms.
+Tokens count returned evidence plus entire opened files, using optional
+`--tokens` with tiktoken 0.14.0 and o200k_base. No model was asked to answer.
+The source scan runs in-process and map queries include CLI startup. A
+separate cold map build took 175.9 ms.
+
+| Request and strategy | Correct / expected | Missed / extra | Irrelevant files | Tokens | ms |
+|---|---:|---:|---:|---:|---:|
+| Change resolve, source | 3 / 3 | 0 / 0 | 14 | 30,069 | 4.4 |
+| Change resolve, map | 3 / 3 | 0 / 0 | 0 | 6,907 | 76.8 |
+| Adjust income for inflation, source | 1 / 1 | 0 / 0 | 5 | 10,413 | 6.0 |
+| Adjust income for inflation, map | 1 / 1 | 0 / 0 | 0 | 1,277 | 147.2 |
+
+On the development checkout the initial resolve context alone measured
+about 960 tokens. Four paraphrases with no matching target words found
+0/4 targets in the first three results. Supplying hand-selected domain terms
+found 4/4. This small example measures literal retrieval and the effect of
+query wording. It cannot establish semantic quality, agent behavior or savings.

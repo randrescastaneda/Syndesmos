@@ -725,7 +725,7 @@ def impact(db, symbol, depth):
                 SELECT d.id, d.member AS project_id, d.language, d.name, d.file,
                        s.line, s.origin, s.kind, s.spelling AS target, s.target AS target_id
                 FROM sites s JOIN definitions d ON s.owner=d.id
-                WHERE s.kind IN ('CALLS','EXECUTES_FILE') AND s.target=? ORDER BY d.file,s.line,d.name,d.id
+                WHERE s.kind IN ('CALLS','EXECUTES_FILE','DEPENDS_ON') AND s.target=? ORDER BY d.file,s.line,d.name,d.id
             """,
                 (parent,),
             )

@@ -53,13 +53,14 @@ Verify assertions before claiming coverage. Subject matches for notes can span d
 | `DEFINES` | file → symbol | Declaration in source |
 | `IMPORTS` | module → package or symbol | Dependency, possibly unused |
 | `CALLS` | caller → callable | Possible invocation at a source site |
+| `DEPENDS_ON` | R target → upstream target | A target name used in a command, shown in impact and diagrams |
 | `EXECUTES_FILE` | program or file → file | Include or other source driver, with occurrence and driver type |
 | `DERIVES_FROM` | output version → input version | Formula, condition or group dependency |
 | `OBSERVED_CALL` | caller event → callee event | Recorded during a named run |
 | `TESTS` | test → subject | Explicit assertion or other stated test evidence |
 | `EXPLAINS` | note → subject | Purpose, assumption or decision with support |
 
-Reverse `CALLS` for caller impact. Follow `DERIVES_FROM` forward to explain an output and backward to find affected outputs. Keep calls, lineage and test coverage separate unless a query explicitly requests a mixed path. Track visited IDs and cap depth, results and response size.
+Reverse `CALLS` for caller impact. Between R targets, impact also follows `DEPENDS_ON` in reverse. These steps do not count as function calls. Follow `DERIVES_FROM` forward to explain an output and backward to find affected outputs. Keep calls, lineage and test coverage separate unless a query explicitly requests a mixed path. Track visited IDs and cap depth, results and response size.
 
 ## Evidence rules
 

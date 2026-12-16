@@ -116,6 +116,120 @@ class Navigation(unittest.TestCase):
                     reason,
                 )
 
+    def test_local_imports_are_scoped_and_ordered(self):
+        self.put("pkg/__init__.py", "from .model import resolve")
+        self.put(
+            "pkg/use.py",
+            """
+def consumer(flag):
+    from pkg import resolve as run
+    return run() if flag else None
+
+def module_alias():
+    import pkg.model as tools
+    tools.resolve()
+    tools.resolve()
+
+def relative():
+    from .model import resolve
+    resolve()
+
+def shadow(resolve):
+    resolve()
+
+def early():
+    resolve()
+    from pkg import resolve
+
+def conditional(flag):
+    if flag:
+        from pkg import resolve
+    resolve()
+
+def changed():
+    from pkg import resolve
+    resolve = custom
+    resolve()
+
+def removed():
+    from pkg import resolve
+    del resolve
+    resolve()
+
+def competing():
+    from pkg import resolve
+    from elsewhere import resolve
+    resolve()
+
+def parameter(resolve):
+    from pkg import resolve
+    resolve()
+
+def unrelated():
+    run()
+
+def only_in_handler():
+    try:
+        failure()
+    except Exception:
+        from pkg import resolve
+    resolve()
+""",
+        )
+        store.run(self.db, self.root)
+        linked = query(self.db, "callers", name="resolve")["callers"]
+        self.assertEqual(
+            [
+                (r["caller"], r["target"], r["line"])
+                for r in linked
+                if r["file"] == "pkg/use.py"
+            ],
+            [
+                ("consumer", "run", 4),
+                ("module_alias", "tools.resolve", 8),
+                ("module_alias", "tools.resolve", 9),
+                ("relative", "resolve", 13),
+            ],
+        )
+        context = query(self.db, "context", name="resolve", limit=100)
+        self.assertEqual(
+            {r["caller"] for r in context["uncertain_callers"]},
+            {
+                "shadow",
+                "early",
+                "conditional",
+                "changed",
+                "removed",
+                "competing",
+                "parameter",
+                "only_in_handler",
+            },
+        )
+        self.assertTrue(
+            query(self.db, "callees", name="unrelated")["callees"][0]["reason"]
+        )
+        self.assertEqual(
+            {s["name"] for s in context["impact"]},
+            {"consumer", "module_alias", "relative", "refresh"},
+        )
+        for code in ("", "from .model import resolve"):
+            self.put("pkg/__init__.py", code)
+            store.run(self.db, reconcile=True)
+            clean = self.db.with_name("clean")
+            clean.unlink(missing_ok=True)
+            store.run(clean, self.root)
+            self.assertEqual(
+                bool(
+                    query(self.db, "callees", name="consumer")["callees"][0]["reason"]
+                ),
+                not code,
+            )
+            for name, flow in (("resolve", "upstream"), ("consumer", "downstream")):
+                self.assertEqual(
+                    query(self.db, "graph", names=[name], flow=flow),
+                    query(clean, "graph", names=[name], flow=flow),
+                )
+
     def test_imports_and_methods(self):
         self.put(
             "test_flow.py",

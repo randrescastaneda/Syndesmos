@@ -16,7 +16,7 @@ The [workspace guide](docs/DEVELOPMENT.md) describes the private preview through
 | SYN-009 | **Complete** · Workflow notes and decision history | 007 | [Tests](tests/test_notes.py) cover attribution, conflicting revisions, evidence hashes and indirect dependencies. |
 | SYN-010 | **Complete** · Scenario-specific observations | 007 | [Tests](tests/test_runs.py) cover ordered Python, R and Stata events, CPI-present and CPI-absent scenarios, partial coverage, rejection of raw fields and historical snapshots. |
 | SYN-011 | **Complete** · Optional GitNexus comparison | 002 | [Six reference pairs](docs/GITNEXUS.md) yielded five native matches and six with optional candidates. Provider tests use synthetic output without Node. |
-| SYN-012 | **Assessment complete** · Release readiness | 008–010 | [Installation checks, benchmark results and privacy review](docs/RELEASE.md). Keep private pending license, distribution and visibility decisions. |
+| SYN-012 | **Assessment complete** · Release readiness | 008–010 | [Installation checks, benchmark results and privacy review](docs/RELEASE.md). |
 | SYN-013 | **Complete** · Agent-assisted installation and environment detection | 012 | [Bootstrap tests](tests/test_agent_setup.py) exercise prerequisite detection without writes, isolated wheel installation and a verified two-caller demo. A Linux source install detected R and both optional Stata analyzers. |
 | SYN-014 | **Complete** · Codex and Claude Code skills | 013 | [Skill checks](tests/test_integrations.py) cover both clients, repeat installation and preservation of edited files. Codex discovered the user skill and Claude Code loaded it against a loopback model. |
 | SYN-015 | **Complete** · Named workspace registration | 014 | [Named workspace checks](tests/test_integrations.py) cover siblings, path validation, membership conflicts, listing and refresh after edits. |
@@ -39,7 +39,7 @@ The first private release covers SYN-001 through SYN-019. [Installer tests](test
 
 **Private pilot** · [Installed CLI and hook results](docs/PRIVATE_PILOT.md) cover four pinned projects, seven selected call sites and the R refresh exercise. Use the [installation and test guide](docs/GETTING_STARTED.md) to measure first-use success with consenting analysts.
 
-**Public release decision** · Review dependency terms and attribution, choose a project license, check the distribution name and review repository history for private material. Document performance, failures and installation on Mac and Windows. Confirm the core remains useful without optional providers. Changing visibility or publishing packages requires a separate release decision.
+**Public release decision** · Preserve Git history and distribute Syndesmos under [Apache-2.0](LICENSE) with [upstream notices](THIRD_PARTY_NOTICES.txt). Document performance, failures and installation on Mac and Windows. Confirm the core remains useful without optional providers. Package registry publication is a separate decision.
 
 ## Public release preparation
 
@@ -51,4 +51,4 @@ Mata, dynamic R dispatch, Python and R variable lineage, visual exploration and 
 
 ## Documentation website
 
-The [GitHub Pages workflow](.github/workflows/pages.yml) builds the public guides, interactive maps and generated CLI reference. Validate with `python website/build.py` and `python website/check.py` after installation. See [website maintenance](website/README.md) for the publication boundary. The site now checks the official installation prompt against both guides and exercises named registration, refresh and lookup in a temporary home. The reference includes installer help alongside the CLI. The repository and distribution remain private.
+The [GitHub Pages workflow](.github/workflows/pages.yml) builds the public guides, interactive maps and generated CLI reference. Validate with `python website/build.py` and `python website/check.py` after installation. See [website maintenance](website/README.md) for the publication boundary. The site now checks the official installation prompt against both guides and exercises named registration, refresh and lookup in a temporary home. The reference includes installer help alongside the CLI.

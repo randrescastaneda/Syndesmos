@@ -12,7 +12,7 @@ Syndesmos gives Codex and Claude Code a current, source-linked map of functions 
 
 ### Paste this into your local coding agent
 
-Start in any folder. While the repository is private, sign in with an authorized GitHub account. Your agent downloads the selected version, installs Syndesmos and tests the sample. A cloud session installs on the cloud machine.
+Start in any folder. Your agent downloads the selected version, installs Syndesmos and tests the sample. A cloud session installs on the cloud machine.
 
 <!-- install-prompt -->
 ```text
@@ -136,4 +136,8 @@ The foundation check validates reference data. The test suite exercises the [SYN
 
 ## Name and distribution
 
-The Greek *syndesmos* (σύνδεσμος) means [a bond that holds things together](https://www.billmounce.com/greek-dictionary/syndesmos). See the [private preview assessment](docs/RELEASE.md) for installation results and release gates. The project is independent of GitNexus. Its public license and distribution names remain open decisions.
+The Greek *syndesmos* (σύνδεσμος) means [a bond that holds things together](https://www.billmounce.com/greek-dictionary/syndesmos). See the [release assessment](docs/RELEASE.md) for installation results. The project is independent of GitNexus.
+
+## License
+
+Syndesmos is licensed under the [Apache License, Version 2.0](LICENSE). See [NOTICE](NOTICE) and [third-party notices](THIRD_PARTY_NOTICES.txt) for attribution.

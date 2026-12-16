@@ -2,7 +2,7 @@
 
 Paste the prompt below into **local Codex or Claude Code** with terminal access. Start in any folder. The agent downloads the source, installs the engine, adds the skill and connects the sample through a read-only MCP server. You can also use another coding agent for the CLI alone.
 
-While the repository is private you need an account with access to [randrescastaneda/Syndesmos](https://github.com/randrescastaneda/Syndesmos). Sign in through GitHub if prompted. A cloud session installs on the cloud machine. Close other client sessions that may write settings. The MCP server is user-scoped and results can reach your agent's provider.
+A cloud session installs on the cloud machine. Close other client sessions that may write settings. The MCP server is user-scoped and results can reach your agent's provider.
 
 ## Copy this prompt
 

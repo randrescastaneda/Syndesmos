@@ -1,6 +1,6 @@
 # SYN-012 · Private preview assessment
 
-**Keep the preview private.** The tested wheel supports a first local session without runtime downloads. Public distribution still needs decisions on licensing, history disclosure, package metadata and the distribution name. No package has been published.
+This assessment records the original preview. Syndesmos now uses [Apache-2.0](../LICENSE). The tested wheel supports a first local session without runtime downloads.
 
 ## Installation and correctness
 
@@ -54,10 +54,10 @@ These samples meet the [proposed budgets](../BENCHMARKS.md) on the tiny fixture.
 
 The following assessment records the original preview. See the [publication review](PUBLICATION.md) for the subsequent audit and outstanding decisions.
 
-- **History.** A local scan through `8adb63c` covered 29 reachable commits and 165 distinct file blobs. No matches for conventional credential, data, log or index filenames, private key headers, selected provider token patterns or embedded URL passwords. This limited check cannot clear arbitrary content. Author metadata includes personal and institutional email addresses. Review consent, reference data rights, all reachable history and any future artifacts before public access. The repository remains private.
+- **History.** A local scan through `8adb63c` covered 29 reachable commits and 165 distinct file blobs. No matches for conventional credential, data, log or index filenames, private key headers, selected provider token patterns or embedded URL passwords. This limited check cannot clear arbitrary content. Author metadata includes personal and institutional email addresses. See the [subsequent audit](PUBLICATION.md) for the decision to preserve history.
 - **Local data.** Keep the database and backups private. Notes and recorded event labels can contain sensitive text. Connected clients may send context to a model provider. The native core works offline, with no automatic registration. Only inspect trusted databases. Never publish a local workspace as a demonstration.
 - **Attribution.** Core runtime uses the Python standard library and SQLite. R is an external tool. The [registry](https://github.com/randrescastaneda/stata-command-registry/blob/7d3d6a979b73d257f52a8e4fcbaa8fed6b7a20e2/LICENSE) and [tracer](https://github.com/randrescastaneda/do2screen-py/blob/4b53197dc69e45299aad4b618e89cf7400d6a2c2/LICENSE) carry MIT notices for R.Andrés Castañeda, 2026. Retain these notices with any redistributed copies. The wheel bundles neither dependency. Review transitive dependencies before redistribution. GitNexus declares PolyForm Noncommercial 1.0.0 and stays outside the distribution.
-- **Publishing.** The [Stata extra](../pyproject.toml) uses direct Git URLs. PyPI rejects direct references even in extras. Move these to a separate installation path or obtain compatible indexed releases before attempting a public upload. PyPI returned 404 for syndesmos and stata-registry during review. This reserves neither name. Recheck availability and naming rights. Choose a project license and obtain an explicit visibility and publication decision first.
+- **Publishing.** The [Stata extra](../pyproject.toml) uses direct Git URLs. PyPI rejects direct references even in extras. Move these to a separate installation path or obtain compatible indexed releases before attempting a public upload. PyPI returned 404 for syndesmos and stata-registry during review. This reserves neither name. Recheck availability and naming rights. Obtain separate authorization before uploading to a registry.
 
 ## Version selection for agent installs
 

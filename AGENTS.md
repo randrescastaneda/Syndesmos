@@ -17,7 +17,7 @@ Syndesmos is a local, source-linked map for Python, R and Stata projects. These 
 - Preserve source locations, uncertainty and the distinction between possible calls, declared order, observations and intent. Treat a missing analyzer as incomplete coverage. Do not drop unresolved constructs silently.
 - Keep the Stata dictionary and do2screen-py as upstream dependencies. Reuse their public interfaces. Avoid duplicating command catalogs or copying external implementations.
 - For client integrations, use temporary homes and mock event payloads in tests. Do not edit the developer's actual agent settings, enable global watchers or publish packages as part of development tasks.
-- Keep generated indexes, credentials and local configuration out of Git. Retain the private repository status pending an explicit release decision.
+- Keep generated indexes, credentials and local configuration out of Git.
 
 ## Verify and hand off
 

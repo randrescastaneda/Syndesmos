@@ -1,14 +1,14 @@
 # Publication review
 
-**Hold public access pending review.** This audit covers the private repository at `9f50780`, before the CI changes. A visibility change exposes prior history and Actions information. Applying an open-source license and publishing packages are separate decisions.
+The maintainer chose to keep the original repository and its history and to license Syndesmos under [Apache-2.0](../LICENSE). This review describes the repository at `9f50780`, before the CI changes.
 
 ## Findings and decisions
 
 | Area | Evidence and action |
 |---|---|
-| Identity | Commit author and committer records include personal and institutional email addresses. Institutional references occur in 12 commits. The annotated release tag contains a personal address. Obtain disclosure consent and confirm ownership and employer rights before changing visibility. A new commit or mailmap cannot remove old metadata. Decide separately how to handle any withheld consent, including tags and PR refs. |
+| Identity | The maintainer accepts publication of existing author, committer and tagger metadata, including personal and institutional email addresses. No history rewrite is planned. |
 | Pilot and examples | [Pilot inputs](PILOT.md) and [private pilot](PRIVATE_PILOT.md) refer to pinned public sources and disclose project names, selected functions, revisions and performance. The only historical data file identified was [the benchmark](../benchmarks/pip-sites.csv), with 53 source locations across 45 pairs and 13 targets. No survey observations were identified. Confirm approval for the institutional references, labels and pilot results, including their inclusion in the source archive. Retain applicable upstream notices if redistributing substantial portions. |
-| Distribution | No project license has been approved. Confirm rights to code, docs, logos and artwork, including third-party marks on the site. Verify distribution names. PyPI returned 404 for syndesmos and stata-registry at review, which reserves neither name. Direct Git dependencies in the Stata extra prevent a PyPI upload even though Twine accepts the metadata. Resolve indexed dependency versions or separate that install path before uploading. GitHub source distribution can proceed independently once authorized. |
+| Distribution | The [license](../LICENSE) and [notices](../NOTICE) ship with the wheel and source distribution. Confirm rights to code, docs, logos and artwork, including third-party marks on the site. Verify distribution names. PyPI returned 404 for syndesmos and stata-registry at review, which reserves neither name. Direct Git dependencies in the Stata extra prevent a PyPI upload even though Twine accepts the metadata. Resolve indexed dependency versions or separate that install path before uploading. GitHub source distribution can proceed independently once authorized. |
 | Existing release | The sole release v0.1.0 resolves to `540371d` and has no uploaded assets. Its notes and tagged installation guide describe private access. Keep the historical tag fixed. Review the release notes and point public users to a newly validated version when authorized. |
 | Repository settings | The main branch API reported no protection or required contexts. The rulesets list was empty. The github-pages environment allowed the main branch only. Detailed protection, Pages settings, self-hosted runner inventory, default workflow permissions and fork approval settings were inaccessible to this integration. Verify those settings before opening contributions. |
 | Hosted verification | The last pre-review website build passed. GitHub blocked deployment and its retries at the billing check. Confirm successful hosted platform tests and a trusted Pages deployment before relying on the release. Check Pages availability and environment restrictions again after any visibility change. |
@@ -25,7 +25,7 @@ Before publication repeat the review on the final refs and new Actions output. U
 
 ## Licensing options
 
-**Recommendation for approval — Apache-2.0.** The explicit contributor patent grant and termination provisions are useful for a multi-contributor tool with institutional users. Its notice and modification requirements add some administration. This recommendation assumes the rights holders can grant those rights.
+The [Apache License, Version 2.0](../LICENSE) includes an explicit patent grant and permits commercial reuse. The table summarizes the alternatives considered.
 
 | Option | Trade-off |
 |---|---|

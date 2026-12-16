@@ -58,7 +58,7 @@ def runtime(executable, modified):
                 stderr=subprocess.DEVNULL,
                 text=True,
             )
-        return "r-parse/9-" + version if version else None
+        return "r-parse/10-" + version if version else None
     except (OSError, subprocess.SubprocessError):
         return None
 
@@ -260,7 +260,8 @@ def collect(files, result):
                     target,
                     line,
                     scope=scope,
-                    package=min(packages, default=""),
+                    package=next(iter(packages)) if len(packages) == 1 else "",
+                    candidate_packages=tuple(sorted(packages)),
                     reason=reason,
                 )
             )

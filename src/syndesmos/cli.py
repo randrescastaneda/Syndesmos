@@ -435,6 +435,7 @@ def main():
             "observations",
             "snapshot",
             "expand",
+            "returned",
             "omitted",
             "note",
             "notes",

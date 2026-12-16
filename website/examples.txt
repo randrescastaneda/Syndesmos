@@ -43,17 +43,20 @@ The first query reaches both functions at distance one. The second reaches only 
 ## r Resolve an R package call
 <strong>Question.</strong> Does the survey package use its own price adjustment or one defined elsewhere? Install <a href="docs.html#languages">R support</a> and index each package as its own project.
 
-Run the registration from the extracted release folder. Use a fresh name if `survey_r` is already taken.
+Run the registration from the extracted release folder. Use fresh names if either map already exists for different folders.
 
 :::Agent
-Map the two packages in examples/r as survey_r. Which package supplies deflate and who calls it?
+Check prices alone as prices_only, then group the two packages in examples/r as survey_r. Why does the caller count for deflate change?
 
 :::Terminal
+syndesmos register prices_only examples/r/prices
+syndesmos callers deflate --workspace prices_only
 syndesmos register survey_r examples/r/survey examples/r/prices
+syndesmos workspaces --json
 syndesmos callers deflate --language r --workspace survey_r
 syndesmos status --workspace survey_r --json
 
-In `survey/R/report.R`, line 4 calls `prices::deflate(amount, cpi)`. The explicit namespace points to the export in `prices/R/deflate.R`. An external call on line 3 can still produce a diagnostic. Check both packages before changing the function signature.
+The standalone prices map finds zero callers. The group finds one. Inside prices both maps match, so keep the workspace name on each query. In `survey/R/report.R`, line 4 calls `prices::deflate(amount, cpi)`. The explicit namespace points to the export in `prices/R/deflate.R`. The function returns early when no price index is supplied. The link shows a possible call. Check both packages before changing the function signature.
 
 ## stata Trace a Stata variable
 <strong>Question.</strong> Why did real welfare change when labor income stayed constant? Install <a href="docs.html#languages">Stata support</a>. The example’s root-level `manifest.json` declares the order in which to read the do-files.

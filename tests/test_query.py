@@ -9,6 +9,48 @@ from syndesmos import store
 
 
 class QueryTests(unittest.TestCase):
+    def test_context_scope_summary_and_separate_status_pages(self):
+        from syndesmos.query import query
+
+        root = self.db.parent / "maps"
+        root.mkdir()
+        peers = [root / str(i) for i in range(4)]
+        for peer in peers:
+            peer.mkdir()
+            (peer / "source.py").write_bytes(b"def fn(): missing()\n")
+        db = root / "db"
+        projects = store.run(db, peers[0], projects=peers[1:])["projects"]
+        selected = projects[-1]["id"]
+        for name in ("fn", None):
+            page = query(
+                db, "context", project_id=selected, limit=1, **({"name": name} if name else {})
+            )
+            self.assertEqual(page["projects"][0]["id"], selected)
+            self.assertEqual(page["returned"]["projects"], 1)
+            self.assertEqual(page["omitted"]["projects"], 3)
+            self.assertNotIn("next_offset", page)
+            self.assertIn("status", page["more_context"])
+            self.assertIn("projects", page["more_context"])
+            if not name:
+                self.assertEqual(page["omitted"]["diagnostics"], 4)
+                self.assertIn("status", page["expand"])
+
+    def test_context_impact_cap_is_distinct_from_later_pages(self):
+        from syndesmos.query import query
+
+        self.file.write_text(
+            "def f(): pass\ndef via(): f()\n"
+            + "".join(f"def g{i}(): via()\n" for i in range(1001)),
+            encoding="utf8",
+        )
+        store.run(self.db, self.file.parent)
+        for offset in (0, 900):
+            page = query(self.db, "context", name="f", offset=offset, limit=100)
+            self.assertTrue(page["truncated"])
+            self.assertIn("impact", page["more_context"])
+            self.assertIn("1000", page["more_context"])
+            self.assertEqual(page["omitted"].get("impact", 0), 900 - offset)
+
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
@@ -69,6 +111,33 @@ class QueryTests(unittest.TestCase):
                     break
                 self.assertEqual(page["next_offset"], len(warnings))
             self.assertEqual(warnings, original)
+
+    def test_context_pages_are_read_only_and_keep_lookup_failures(self):
+        from syndesmos.query import query
+
+        self.file.write_bytes(b"def repeated(): pass\ndef idle(): pass\n")
+        for i in range(3):
+            (self.file.parent / f"user{i}.py").write_bytes(b"def repeated(): pass\n")
+        store.run(self.db, self.file.parent)
+        before = self.db.read_bytes()
+        overview = query(self.db, "context", limit=1)
+        self.assertEqual(overview["omitted"]["overview"], 3)
+        self.assertNotIn("@ID", overview["expand"])
+        page = query(self.db, "context", name="repeated", limit=2)
+        self.assertEqual(page["status"], "ambiguous")
+        self.assertEqual(page["returned"]["matches"], 2)
+        self.assertEqual(page["omitted"]["matches"], 2)
+        self.assertIn("--offset 2", page["expand"])
+        self.assertEqual(
+            query(self.db, "context", name="@" + page["matches"][0]["id"])["status"], "ok"
+        )
+        self.assertEqual(
+            query(self.db, "context", name="repeated", language="stata")["status"], "unknown"
+        )
+        idle = query(self.db, "context", name="idle")
+        self.assertEqual(idle["returned"]["callers"], 0)
+        self.assertNotIn("next_offset", idle)
+        self.assertEqual(self.db.read_bytes(), before)
 
     def test_material_warnings_have_a_focused_route(self):
         self.file.write_bytes(

@@ -414,7 +414,11 @@ def edit(root, db, file, name, addition):
         closing(sqlite3.connect(db)) as actual,
         closing(sqlite3.connect(clean)) as fresh,
     ):
-        for table in (*store.TABLES, "details"):
+        for table in (*store.TABLES, "details", "candidate_names", "r_candidates"):
+            if table in ("candidate_names", "r_candidates") and not fresh.execute(
+                "SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (table,)
+            ).fetchone():
+                continue  # Older installations predate these optional tables.
             statement = f"SELECT * FROM {table}"
             if Counter(actual.execute(statement)) != Counter(fresh.execute(statement)):
                 raise ValueError(f"Rebuild differs in {table} for {name}")

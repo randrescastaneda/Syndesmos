@@ -108,6 +108,9 @@ def refresh(db, roots, previous=None, documentation=None):
         "CREATE TABLE IF NOT EXISTS candidate_names (occurrence INTEGER PRIMARY KEY, name TEXT)"
     )
     db.execute("DELETE FROM candidate_names")
+    db.execute("""CREATE TABLE IF NOT EXISTS r_candidates (
+        occurrence INTEGER, member TEXT, PRIMARY KEY(occurrence, member))""")
+    db.execute("DELETE FROM r_candidates")
     for table in TABLES:
         db.execute(f"DELETE FROM {table}")
     db.executemany("INSERT INTO files VALUES (?, ?, ?)", hashes)
@@ -223,6 +226,15 @@ def refresh(db, roots, previous=None, documentation=None):
             ),
         )
         if reason:
+            if ref.candidate_packages:
+                db.executemany(
+                    "INSERT INTO r_candidates VALUES (?, ?)",
+                    (
+                        (ordinal, peer)
+                        for peer, facts in graph.items()
+                        if any(pkg in facts.packages for pkg in ref.candidate_packages)
+                    ),
+                )
             if ref.spelling and ref.spelling != ref.target:
                 db.execute(
                     "INSERT INTO candidate_names VALUES (?, ?)", (ordinal, ref.target)
@@ -630,9 +642,10 @@ def run(
             result.update(
                 overview=rows(
                     db,
-                    """SELECT member AS project_id,language,file,count(*) AS definitions
+                    """SELECT member AS project_id,language,file,count(*) AS definitions,
+                     count(*) OVER () AS total_groups
               FROM definitions WHERE (? IS NULL OR member=?) AND (? IS NULL OR language=?)
-              GROUP BY member,language,file ORDER BY definitions DESC,member,file LIMIT ? OFFSET ?""",
+              GROUP BY member,language,file ORDER BY definitions DESC,member,file,language LIMIT ? OFFSET ?""",
                     project_id,
                     project_id,
                     language,
@@ -641,6 +654,8 @@ def run(
                 ),
                 expand="Use symbols, then context NAME",
             )
+            for group in result["overview"]:
+                result["overview_total"] = group.pop("total_groups")
         elif direction == "symbols":
             check_scope(members, project_id, language)
             result["symbols"] = rows(
@@ -831,26 +846,33 @@ def context(db, definition, depth):
           GROUP BY e.run_id ORDER BY e.run_id""",
             definition["id"],
         )
-    result["expand"] = (
-        "Use callers, callees, impact, explain or events for detail. Check status for other gaps."
-    )
     return result
 
 
 def uncertain_callers(db, definition, *, count=False):
-    source = """FROM sites s JOIN definitions d ON d.id=s.owner
-        LEFT JOIN candidate_names c ON c.occurrence=s.occurrence
-        WHERE s.target IS NULL AND s.kind='CALLS'
-        AND (s.spelling=? OR c.name=?) AND d.member=? AND d.language=?"""
     name = definition["name"]
-    params = (name, name, definition["project_id"], definition["language"])
+    pid = definition["project_id"]
+    source = """FROM sites s JOIN definitions d ON d.id=s.owner
+        WHERE s.target IS NULL AND s.kind='CALLS' AND d.language=? """
+    if definition["language"] == "r":
+        if definition["kind"] != "function":
+            return 0 if count else []
+        # One unresolved occurrence can be a lead for several imported packages.
+        source += """AND s.spelling=? AND (
+            (s.package='' AND d.member=?) OR EXISTS (
+            SELECT 1 FROM r_candidates c WHERE c.occurrence=s.occurrence AND c.member=?))"""
+        params = ("r", name, pid, pid)
+    else:
+        source += """AND d.member=? AND (s.spelling=? OR EXISTS (
+            SELECT 1 FROM candidate_names c WHERE c.occurrence=s.occurrence AND c.name=?))"""
+        params = (definition["language"], pid, name, name)
     if count:
         return db.execute("SELECT count(*) " + source, params).fetchone()[0]
     return rows(
         db,
         """SELECT d.member AS project_id,d.file,s.line,d.name AS caller,s.reason,s.spelling AS target """
         + source
-        + " ORDER BY d.file,s.line,s.occurrence",
+        + " ORDER BY d.file,s.line,d.member,s.occurrence",
         *params,
     )
 

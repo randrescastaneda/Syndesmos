@@ -6,12 +6,71 @@ from pathlib import Path
 from unittest.mock import patch
 
 from syndesmos import store
+from syndesmos.query import query
 from syndesmos.sources import Failure
 
 FIXTURE = Path(__file__).resolve().parents[1] / "examples/r"
 
 
 class RTests(unittest.TestCase):
+    @unittest.skipUnless(shutil.which("Rscript"), "Rscript unavailable")
+    def test_standalone_and_grouped_callers(self):
+        (self.a / "NAMESPACE").write_bytes(b"export(report)\n")
+        (self.b / "R/reverse.R").write_bytes(b"back <- function() surveyfixture::report(1,2)\n")
+        (self.b / "R/other.R").write_bytes(b"other <- function() elsewhere::deflate(1,2)\n")
+        single = self.db.with_name("standalone")
+        store.run(single, self.b)
+        self.assertEqual(store.run(single, name="deflate")["callers"], [])
+        self.build()
+        self.assertEqual(store.run(self.db, name="report")["callers"][0]["caller"], "back")
+        for exported in (True, False, True):
+            (self.b / "NAMESPACE").write_bytes(b"export(deflate)\n" if exported else b"")
+            store.run(self.db, reconcile=True)
+            page = query(self.db, "context", name="deflate")
+            fresh = self.db.with_name("rebuilt")
+            fresh.unlink(missing_ok=True)
+            store.run(fresh, self.a, projects=[self.b])
+            self.assertEqual(page, query(fresh, "context", name="deflate"))
+            self.assertEqual(len(page["callers"]), int(exported))
+            self.assertEqual(len(page["uncertain_callers"]), int(not exported))
+            if not exported:
+                item = page["uncertain_callers"][0]
+                self.assertEqual(
+                    (item["file"], item["line"], item["reason"]),
+                    ("R/report.R", 4, "target not exported"),
+                )
+                self.assertNotEqual(item["project_id"], page["definition"]["project_id"])
+                self.assertEqual(
+                    query(self.db, "callers", name="deflate")["relevant_gaps"]["uncertain_callers"],
+                    1,
+                )
+
+    @unittest.skipUnless(shutil.which("Rscript"), "Rscript unavailable")
+    def test_ambiguous_package_candidates_have_exact_scope(self):
+        peers = [self.b]
+        for package in ("alternative", "unrelated"):
+            peer = self.b.with_name(package)
+            shutil.copytree(self.b, peer)
+            (peer / "DESCRIPTION").write_text("Package: " + package + "\n", encoding="utf8")
+            peers.append(peer)
+        (self.a / "R/report.R").write_bytes(b"report <- function(x) deflate(x, 1)\n")
+        for directive in (
+            "importFrom(prices,deflate)\nimportFrom(alternative,deflate)",
+            "import(prices)\nimport(alternative)",
+        ):
+            (self.a / "NAMESPACE").write_text(directive, encoding="utf8")
+            store.run(self.db, self.a, projects=peers)
+            matches = query(self.db, "context", name="deflate")["matches"]
+            self.assertEqual(len(matches), 3)
+            for match in matches:
+                page = query(self.db, "context", name="@" + match["id"])
+                self.assertFalse(page["callers"])
+                wanted = (
+                    [] if match["qualified_name"] == "unrelated.deflate" else ["ambiguous import"]
+                )
+                self.assertEqual([row["reason"] for row in page["uncertain_callers"]], wanted)
+            self.assertEqual(len(query(self.db, "callees", name="report")["callees"]), 1)
+
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)

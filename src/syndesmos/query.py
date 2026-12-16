@@ -64,9 +64,11 @@ def query(db, command, **arguments):
         result["diagnostics"] = [
             {"reason": "Missing analyzer. Check doctor and status for coverage."}
         ]
-    if command != "status" and (result["counts"]["unresolved"] or result["missing"]):
+    if command != "status" and (
+        result["counts"]["unresolved"] or result["missing"] or len(result["projects"]) > limit
+    ):
         result["more_context"] = (
-            "Use status --json on the same map for coverage and warnings. "
+            "Use status --json on the same map for projects and warnings. "
             "Page those separately with --offset and the next_offset from status."
         )
     if result.get("relevant_gaps"):
@@ -79,22 +81,26 @@ def query(db, command, **arguments):
         result["callees"] = [site for site in all_sites if not site["reason"]]
         result["filtered"] = len(all_sites) - len(result["callees"])
     if command == "context":
-        result.setdefault("expand", "Use --offset for more or status for coverage")
         result["omitted"] = {}
-        for k in (
-            "uncertain_callers",
-            "callers",
-            "callees",
-            "impact",
-            "tests",
-            "diagnostics",
-            "intent",
-            "observations",
-        ):
-            if k in result and len(result[k]) > limit + offset:
-                result["omitted"][k] = len(result[k]) - limit - offset
-        if "overview" in result and result["counts"]["unresolved"]:
-            result["omitted"]["diagnostics"] = result["counts"]["unresolved"]
+        result["returned"] = {}
+        selected = result.get("definition", {}).get(
+            "project_id", arguments.get("project_id")
+        )
+        if selected:
+            result["projects"].sort(key=lambda row: row["id"] != selected)
+        if result.get("truncated"):
+            result["more_context"] = (
+                "The 1000-name impact cap limits impact and test candidates. "
+                "Continue from affected names with callers or impact. "
+                + result.get("more_context", "")
+            )
+        if "overview" in result:
+            remaining = result.pop("overview_total", 0) - offset - limit
+            if remaining > 0:
+                result["omitted"]["overview"] = remaining
+            if result["counts"]["unresolved"]:
+                result["returned"]["diagnostics"] = 0
+                result["omitted"]["diagnostics"] = result["counts"]["unresolved"]
     for key in (
         "results",
         "tests",
@@ -141,10 +147,35 @@ def query(db, command, **arguments):
                     "Use status with --offset to page through diagnostics and projects"
                 )
         result[key] = values[start : start + limit]
+        if command == "context" and (pageable or key == "projects"):
+            result["returned"][key] = len(result[key])
+            if not already_paged and len(values) > start + limit:
+                result["omitted"][key] = len(values) - start - limit
     if result.get("next_offset", 0) > BOUNDS["offset"][1]:
         del result["next_offset"]
         result["truncated"] = True
         result["more_context"] = (
             "Reached the offset limit. Narrow the query or index a smaller workspace."
         )
+    if command == "context":
+        if "next_offset" in result:
+            result["expand"] = (
+                "Repeat context for the same selection, map, language and project. "
+                f"Use --depth {arguments.get('depth', 3)} --limit {limit} "
+                f"--offset {result['next_offset']} for the remaining entries. "
+                "Check snapshot before combining pages."
+            )
+        elif result["status"] == "ambiguous":
+            result["expand"] = (
+                "Choose a match by project and file, then use context @ID."
+            )
+        elif "definition" in result:
+            result["expand"] = (
+                "Check cited lines and uncertain callers. Use callees for unresolved spellings, "
+                "explain for notes and events for observations."
+            )
+        elif "overview" not in result:
+            result["expand"] = "Check symbols, scope and analyzer coverage with status."
+        if "overview" in result and "diagnostics" in result["omitted"]:
+            result["expand"] += " Use status for workspace diagnostics."
     return result

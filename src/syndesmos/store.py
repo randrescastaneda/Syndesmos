@@ -525,17 +525,25 @@ def run(
                    HAVING max(lower(file) LIKE '%.do') AND NOT max(file='manifest.json')"""
             ):
                 members[pid].append("manifest.json")
-        diagnostics = rows(
-            db,
-            """SELECT member AS project_id, file, line, caller, reason
-            FROM unresolved ORDER BY file, line, caller, reason, member LIMIT ? OFFSET ?""",
-            page[0],
-            page[1] if direction == "status" else 0,
-        )
+        diagnostics = []
+        if building or reconcile or direction == "status":
+            diagnostics = rows(
+                db,
+                """SELECT member AS project_id, file, line, caller, reason
+                FROM unresolved ORDER BY file, line, caller, reason, member, rowid LIMIT ? OFFSET ?""",
+                page[0],
+                page[1] if direction == "status" else 0,
+            )
         counts = {
             table: db.execute(f"SELECT count(*) FROM {table}").fetchone()[0]
             for table in ("files", "definitions", "unresolved")
         }
+        if direction == "status":
+            counts["unresolved_by_reason"] = dict(
+                db.execute(
+                    "SELECT reason, count(*) FROM unresolved GROUP BY reason ORDER BY reason"
+                )
+            )
         counts["calls"] = db.execute(
             "SELECT count(*) FROM sites WHERE kind='CALLS' AND target IS NOT NULL"
         ).fetchone()[0]

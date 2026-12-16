@@ -235,6 +235,8 @@ class FirstUse(unittest.TestCase):
             self.cli("register", "group", ".", peer)
             result = json.loads(self.cli("symbols", "--limit", "1", "--json"))
             self.assertIn("r", result["missing"])
+            self.assertEqual(result["diagnostics"], [])
+            self.assertIn("status", result["more_context"])
             self.assertIn("incomplete", self.cli("symbols", "--limit", "1"))
 
     def test_custom_map_guidance_preserves_selector(self):

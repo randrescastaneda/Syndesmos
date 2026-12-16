@@ -22,7 +22,7 @@ COMMANDS = {
     "search": "Rank names, parameters and attached documentation by matching words",
     "context": "Summarize a project or a name, possible calls, affected tests and gaps",
     "symbols": "List mapped names, kinds and source locations",
-    "status": "Check freshness, counts and analyzer coverage",
+    "status": "Check freshness, warning counts by reason and analyzer coverage",
     "callers": "Find possible callers of a symbol",
     "callees": "List calls and file drivers from a symbol",
     "impact": "Follow incoming calls and file drivers",
@@ -107,6 +107,13 @@ def parse(argv):
             sub.add_argument("--interval", type=float, default=2.0)
         elif command in OPTIONS:
             for field in OPTIONS[command] + ("limit", "offset"):
+                if field == "resolved_only":
+                    sub.add_argument(
+                        "--resolved-only",
+                        action="store_true",
+                        help="Show linked sites only. Omit this flag to inspect unresolved calls",
+                    )
+                    continue
                 if command == "graph":
                     if field == "names":
                         sub.add_argument(
@@ -335,6 +342,8 @@ def main():
                 for key in ("files", "definitions", "calls", "unresolved")
             )
         )
+        for reason, count in counts.get("unresolved_by_reason", {}).items():
+            print("Unresolved", display(reason), count)
         if "changes" in result:
             changes = result["changes"]
             print(
@@ -431,6 +440,7 @@ def main():
             "projects",
             "missing",
             "matches",
+            "filtered",
             "uncertain_callers",
             "callers",
             "callees",

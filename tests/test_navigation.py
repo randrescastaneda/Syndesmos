@@ -777,12 +777,21 @@ f <- function(x, transform=function(secretDefault) secretDefault, z=0) lapply(x,
         graph = query(self.db, "graph", names=["outer"])
         self.assertEqual(graph["nodes"][0]["unresolved"], 2)
         self.assertEqual(
-            query(self.db, "context", limit=1)["omitted"]["diagnostics"], 1
+            query(self.db, "context", limit=1)["omitted"]["diagnostics"], 2
         )
         ambiguous = query(self.db, "graph", names=["refresh"], limit=1)
         self.assertNotIn("next_offset", ambiguous)
         self.assertTrue(ambiguous["truncated"])
         self.assertIn("symbols", ambiguous["more_context"])
+
+    def test_only_symbol_gaps_are_paged_in_context(self):
+        self.put("gaps.py", "def local(): first(); second()\ndef noise(): distant()")
+        store.run(self.db, self.root)
+        for offset in (0, 1):
+            page = query(self.db, "context", name="local", limit=1, offset=offset)
+            self.assertEqual([d["caller"] for d in page["diagnostics"]], ["local"])
+            self.assertEqual("next_offset" in page, offset == 0)
+            self.assertIn("status", page["more_context"])
 
     def test_missing_analyzer_is_visible(self):
         from unittest.mock import patch

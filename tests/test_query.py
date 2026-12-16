@@ -27,6 +27,66 @@ class QueryTests(unittest.TestCase):
             )
         )
 
+    def test_focused_queries_and_complete_status(self):
+        from syndesmos.query import query
+
+        for count in (300, 600):
+            self.file.write_bytes(
+                b"def target(): pass\ndef a(): target()\ndef b(): target()\ndef other():\n"
+                + b"    missing(); missing()\n" * (count // 2)
+            )
+            original = store.run(self.db, self.file.parent)["diagnostics"]
+            self.assertEqual(len(original), count)
+            result = self.cli("callers", "target")
+            self.assertEqual([s["caller"] for s in result["callers"]], ["a", "b"])
+            self.assertEqual(result["diagnostics"], [])
+            self.assertLess(len(json.dumps(result).encode()), 2100)
+            self.assertEqual(result["counts"]["unresolved"], count)
+            self.assertIn("status", result["more_context"])
+            self.assertNotIn("next_offset", result)
+            for command, args in [
+                ("callers", {"name": "target", "offset": 1}),
+                ("callers", {"name": "a"}),
+                ("callees", {"name": "a"}),
+                ("impact", {"name": "target"}),
+                ("symbols", {}),
+                ("search", {"name": "target"}),
+                ("context", {"name": "target"}),
+                ("context", {}),
+                ("graph", {"names": ["target"]}),
+            ]:
+                with self.subTest(command=command):
+                    page = query(self.db, command, limit=1, **args)
+                    self.assertEqual(page["status"], "ok")
+                    self.assertEqual(page["diagnostics"], [])
+                    self.assertEqual(page["snapshot"], result["snapshot"])
+            warnings = []
+            while True:
+                page = query(self.db, "status", offset=len(warnings), limit=37)
+                warnings.extend(page["diagnostics"])
+                self.assertEqual(
+                    page["counts"]["unresolved_by_reason"], {"unresolved target": count}
+                )
+                if "next_offset" not in page:
+                    break
+                self.assertEqual(page["next_offset"], len(warnings))
+            self.assertEqual(warnings, original)
+
+    def test_resolved_only_filters_before_pagination(self):
+        self.file.write_bytes(
+            b"def g(): pass\ndef f():\n" + b"    external()\n" * 60 + b"    g(); g()\n"
+        )
+        store.run(self.db, self.file.parent)
+        all_calls = self.cli("callees", "f", "--limit", "100")["callees"]
+        self.assertEqual(len(all_calls), 62)
+        page = self.cli("callees", "f", "--resolved-only", "--limit", "1")
+        self.assertEqual(page["callees"], all_calls[-2:-1])
+        self.assertEqual(page["next_offset"], 1)
+        self.assertEqual(page["filtered"], 60)
+        last = self.cli("callees", "f", "--resolved-only", "--limit", "1", "--offset", "1")
+        self.assertNotIn("next_offset", last)
+        self.assertEqual(last["callees"], all_calls[-1:])
+
     def test_pagination_cycles(self):
         self.assertEqual(self.cli("callees", "f")["callees"][0]["target"], "g")
         impact = self.cli("impact", "f", "--depth", "2")
@@ -51,7 +111,7 @@ class QueryTests(unittest.TestCase):
         self.assertEqual(late["next_offset"], 116)
         unknown = query(self.db, "callers", name="absent", limit=2, offset=10)
         self.assertEqual(unknown["status"], "unknown")
-        self.assertEqual(unknown["diagnostics"], original[:2])
+        self.assertEqual(unknown["diagnostics"], [])
         self.assertIn("more_context", unknown)
 
     def test_next_offset_respects_the_ceiling(self):

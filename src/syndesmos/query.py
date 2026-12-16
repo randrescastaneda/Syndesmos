@@ -12,7 +12,7 @@ OPTIONS = {
     "status": (),
     "symbols": ("project_id", "language"),
     "callers": ("name", "project_id", "language"),
-    "callees": ("name", "project_id", "language"),
+    "callees": ("name", "project_id", "language", "resolved_only"),
     "impact": ("name", "project_id", "language", "depth"),
     "trace": ("name", "project_id"),
     "explain": ("name", "project_id"),
@@ -34,6 +34,9 @@ def query(db, command, **arguments):
                 isinstance(n, str) and 1 <= len(n) <= 1024 for n in value
             ):
                 raise ValueError
+        elif key == "resolved_only":
+            if type(value) is not bool:
+                raise ValueError
         elif key in BOUNDS:
             low, high = BOUNDS[key]
             if type(value) is not int or not low <= value <= high:
@@ -47,9 +50,9 @@ def query(db, command, **arguments):
     if command == "trace":
         arguments["trace"] = arguments.pop("name")
     result = dict(schema_version=SCHEMA_VERSION, digest=None, diagnostics=[])
+    resolved_only = arguments.pop("resolved_only", False)
     try:
-        # Only status pages through diagnostics. Other tools need the first page for
-        # context, even on a later page of matches. Fetch one extra row to detect more.
+        # Fetch one extra row for sections paged in SQL.
         result.update(run(db, direction=command, page=(limit + 1, offset), **arguments))
     except Failure as exc:
         result.update(status=exc.status, diagnostics=[exc.detail])
@@ -57,6 +60,19 @@ def query(db, command, **arguments):
         result.update(status="error", diagnostics=[{"reason": "Cannot read workspace"}])
     if "counts" not in result:
         return result
+    if result["status"] == "unavailable" and not result["diagnostics"]:
+        result["diagnostics"] = [
+            {"reason": "Missing analyzer. Check doctor and status for coverage."}
+        ]
+    if command != "status" and (result["counts"]["unresolved"] or result["missing"]):
+        result["more_context"] = (
+            "Use status --json on the same map for coverage and warnings. "
+            "Page those separately with --offset and the next_offset from status."
+        )
+    if resolved_only and "callees" in result:
+        all_sites = result["callees"]
+        result["callees"] = [site for site in all_sites if not site["reason"]]
+        result["filtered"] = len(all_sites) - len(result["callees"])
     if command == "context":
         result.setdefault("expand", "Use --offset for more or status for coverage")
         result["omitted"] = {}
@@ -72,8 +88,8 @@ def query(db, command, **arguments):
         ):
             if k in result and len(result[k]) > limit + offset:
                 result["omitted"][k] = len(result[k]) - limit - offset
-        if "definition" not in result and result["counts"]["unresolved"] > limit:
-            result["omitted"]["diagnostics"] = result["counts"]["unresolved"] - limit
+        if "overview" in result and result["counts"]["unresolved"]:
+            result["omitted"]["diagnostics"] = result["counts"]["unresolved"]
     for key in (
         "results",
         "tests",

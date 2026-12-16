@@ -230,13 +230,13 @@ manifest for variable tracing. That gap does not prevent program lookup.
 | Project | #16 | Through #43 | Revised reader |
 |---|---:|---:|---:|
 | pipdata | 132 / 39 / 299 | 132 / 39 / 299 | 129 / 42 / 299 |
-| pipload | 44 / 20 / 6 | 44 / 20 / 6 | 50 / 15 / 5 |
+| pipload | 44 / 20 / 6 | 44 / 20 / 6 | 49 / 16 / 5 |
 | cacheit | 0 / 0 / 39 | 0 / 0 / 39 | 0 / 0 / 39 |
 | do2screen-py | 129 / 57 / 504 | 130 / 58 / 524 | 133 / 55 / 524 |
 
 The nested Python work added 22 definitions before this change. Of the same
-definitions mapped through #43, 13 gained summaries and seven lost them
-under the stricter instruction filter. One empty R heading now leads to a
+definitions mapped through #43, 13 gained summaries and eight lost them
+under stricter instruction and quoted value filters. One empty R heading now leads to a
 filtered parameter tag. The four exact lookups still ranked first.
 
 - R now cites the matching return description at `R/load_dlw_data.R:315`

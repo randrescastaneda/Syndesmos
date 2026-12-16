@@ -12,7 +12,7 @@ def words(text):
     return set(re.findall(r"[^\W_]+", split.casefold()))
 
 
-VERSION = 2
+VERSION = 3
 # Bound both the backward search for a contiguous comment and the forward
 # inspection of its opening lines. Never parse the tail of an oversized block.
 BLOCK_LINES, BLOCK_CHARS = 256, 32768
@@ -43,13 +43,17 @@ def summary(text, line, field="docstring", name=None):
         raw = re.sub(r"(?i)^(?:summary|description|title):(?:\s+|$)", "", raw)
         if not raw:
             continue
-        # A simple inline code name may be a private value. Omit it.
-        raw = re.sub(r"(`{1,2})[A-Za-z_]\w*\1", " ", raw).strip()
+        # Check warning words before removing any quoted code names.
+        plain = raw.replace("`", "")
         if (
-            PRIVATE.search(re.sub(r"[^\w]+", "-", raw))
-            or UNSAFE.search(raw)
-            or not re.fullmatch(r"[\w .,?!()'-]{1,200}", raw)
-            or any(c.isdigit() for c in raw)
+            PRIVATE.search(re.sub(r"[^\w]+", "-", plain))
+            or UNSAFE.search(plain)
+            or re.search(r"(?<!\w)'|'(?!\w)", plain)
+        ):
+            return {"documentation": "filtered"}
+        raw = re.sub(r"(`{1,2})[A-Za-z_]\w*\1", " ", raw).strip()
+        if not re.fullmatch(r"[\w .,?!()'-]{1,200}", raw) or any(
+            c.isdigit() for c in raw
         ):
             return {"documentation": "filtered"}
         terms = sorted(identity(w) for w in words(raw) if 1 < len(w) <= 32)
@@ -72,7 +76,12 @@ def attached(symbol, lines):
     if len(lines[end - 1]) > BLOCK_CHARS:
         return {"documentation": "filtered"}
     if symbol.language == "r":
-        if symbol.ordinal > BLOCK_CHARS or lines[end][: symbol.ordinal - 1].strip():
+        # R reports display columns with tab stops every eight characters.
+        prefix = lines[end][: min(symbol.ordinal - 1, BLOCK_CHARS)]
+        if (
+            symbol.ordinal > BLOCK_CHARS
+            or prefix.expandtabs(8)[: symbol.ordinal - 1].strip()
+        ):
             return {"documentation": "missing"}
         marker, field = "#'", "roxygen"
     else:
@@ -112,7 +121,7 @@ def attached(symbol, lines):
             return {"documentation": "filtered"}
         if marker == "*/":
             raw = raw.removesuffix("*/") if index == end - 1 else raw
-            if "*/" in raw or ("/*" in raw and not raw.startswith("/**")):
+            if "*/" in raw or ("/*" in raw and not re.match(r"^/\*\*(?:\s|$)", raw)):
                 return {"documentation": "missing"}
             block.append(raw.removeprefix("/**").lstrip("*").strip())
             if raw.startswith("/**"):

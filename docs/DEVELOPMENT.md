@@ -279,7 +279,8 @@ estimate <- function() NULL
 ```
 
 Stata accepts consecutive `///` lines or a documentation block starting
-with `/**` immediately above a program. A single `*`, `//` or `/* … */`
+with `/**` followed by whitespace immediately above a program. Decorative
+headers starting with more stars are ignored. A single `*`, `//` or `/* … */`
 comment needs an explicit `Title:` or `Description:` label. A blank line
 or intervening command breaks the connection. Separate help files, general
 file headers and comments inside a program do not establish its purpose.
@@ -300,6 +301,7 @@ It does not retain the description as prose.
 `documentation` reports `attached`, `missing`, `filtered` or `off`. A missing
 description can reflect an unsupported format. Filters reject common
 credential patterns, links, paths, examples, instruction patterns and
-numbers. They may reject useful descriptions too. They cannot guarantee
+numbers. Quoted values and ambiguous multiline Python locations can also
+exclude a description. These checks may reject useful descriptions too. They cannot guarantee
 privacy. Use `refresh --documentation off` to remove the terms from the
 active map and its saved analysis. Existing backups may still contain them.

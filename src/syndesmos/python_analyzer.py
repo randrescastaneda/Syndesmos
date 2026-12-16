@@ -110,7 +110,7 @@ def metadata(node, documentation):
             if literal.lineno == literal.end_lineno and "doc_line" in meta:
                 # Escaped newlines still belong to this one physical line.
                 meta["doc_line"] = literal.lineno
-            elif meta.get("doc_line", 0) > literal.lineno and (
+            elif "doc_line" in meta and (
                 len(doc) > 32768 or doc.count("\n") != literal.end_lineno - literal.lineno
             ):
                 meta = {"documentation": "filtered"}

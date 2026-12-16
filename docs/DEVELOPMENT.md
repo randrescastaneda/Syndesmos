@@ -26,7 +26,7 @@ syndesmos symbols --workspace research
 syndesmos refresh --workspace research
 ```
 
-One folder also works. Use disjoint folders. Names begin with a lowercase letter and allow up to 40 lowercase letters, digits, hyphens or underscores. Repeating registration with the same folders is safe. Use a new name for a different group. Each map has its own notes and runs. Unnamed groups can use `syndesmos index analysis --project helpers`. Custom maps need the same `--db PATH` outside the projects on every command.
+Each path in the workspace list has its own project ID. With `workspaces --json`, look up the full path in `workspaces[].project_ids`. Use this to distinguish folders with the same name. One folder also works. Use disjoint folders. Names begin with a lowercase letter and allow up to 40 lowercase letters, digits, hyphens or underscores. Repeating registration with the same folders is safe. Use a new name for a different group. Each map has its own notes and runs. Unnamed groups can use `syndesmos index analysis --project helpers`. Custom maps need the same `--db PATH` outside the projects on every command.
 
 ## Check missing coverage
 
@@ -36,13 +36,13 @@ One folder also works. Use disjoint folders. Names begin with a lowercase letter
 
 - Python uses the standard library. It resolves direct names in top-level functions in the same file. Imports, methods, decorators, nested scopes and dynamic calls can escape analysis.
 - R needs Rscript on the system search path. Use each package root separately for declared imports and exported calls. Dynamic dispatch is limited. In the source folder try `syndesmos register survey_r examples/r/survey examples/r/prices` then `syndesmos callers deflate --language r --workspace survey_r`. Expect report.R line 4.
-- Stata analysis needs Git and `python3 -I scripts/setup_agent.py install --stata` from the trusted source (Windows uses `py -3`). No Stata license is needed for analysis. Try `syndesmos register survey_stata examples/stata` then `syndesmos trace real_welfare --workspace survey_stata`. Expect labor, transfers and CPI. The [manifest](../examples/stata/manifest.json) declares file order. Macros can leave targets unresolved.
+- Stata analysis needs Git and `python3 -I scripts/setup_agent.py install --stata` from the trusted source (Windows uses `py -3`). No Stata license is needed for analysis. Try `syndesmos register survey_stata examples/stata` then `syndesmos trace real_welfare --workspace survey_stata`. Expect labor, transfers and CPI. The [manifest](../examples/stata/manifest.json) declares file order. Each project containing do-files needs its own root `manifest.json` for tracing. Status flags missing manifests by project, even if a neighboring project has one. Macros can leave targets unresolved.
 
 ## Recover from problems
 
 **Agent** — “Diagnose this map. Resolve routine freshness problems and tell me what remains uncertain.”
 
-**Terminal** — Add `--json` for structured results. Each operation reports status, schema_version, digest and diagnostics. Success exits zero. A stale digest identifies the previous map. Refresh after edits or tool changes. Correct the reported file on parse errors. A failed build keeps the previous map. Verify project paths with `workspaces` if a folder moved.
+**Terminal** — Add `--json` for structured results. Each operation reports status, schema_version, digest and diagnostics. Success exits zero. A stale digest identifies the previous map. Refresh after edits or tool changes. Correct the reported file on parse errors. A failed build keeps the previous map. If the files change during a scan, retry refresh after edits stop. The next read can recover an interrupted write. Verify project paths with `workspaces` if a folder moved.
 
 For ambiguous names use `--language` or `--project-id` from status where supported. For unknown names check spelling with symbols. A known name may have zero resolved callers. Use `--offset` with next_offset and `--limit` from 1 to 100. Review truncated results and diagnostics before drawing conclusions.
 

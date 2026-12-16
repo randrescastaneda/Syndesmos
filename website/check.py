@@ -3,6 +3,7 @@ import json
 import os
 import re
 import shlex
+import runpy
 import subprocess
 import sys
 from hashlib import sha256
@@ -11,7 +12,7 @@ from html import escape, unescape
 from html.parser import HTMLParser
 from urllib.parse import urlsplit
 
-from syndesmos.cli import parse
+from syndesmos.cli import COMMANDS, parse
 
 root = Path(__file__).resolve().parents[1] / "dist/site"
 pages = {}
@@ -76,24 +77,36 @@ assert "survey.py:13" in pages["examples.html"].raw and "survey.py:20" in pages[
 # Keep setup, workspace examples and search aligned with the installed release.
 assert f'<code>{escape(prompt, quote=False)}</code>' in pages['index.html'].raw
 assert 'setup-agent' in pages['reference.html'].ids
-commands = re.findall(r'^    ([a-z][a-z-]*) +', subprocess.check_output(
-    [sys.executable, '-I', '-m', 'syndesmos', '--help'], text=True,
-    env={**os.environ, 'COLUMNS':'78', 'NO_COLOR':'1'}), re.M)
-assert {'cmd-'+cmd for cmd in commands} == {k for k in pages['reference.html'].ids if k.startswith('cmd-')}
+reference = pages["reference.html"]
+expected = {"cmd-" + name: ["-m", "syndesmos", name] for name in COMMANDS}
+expected["setup-agent"] = ["scripts/setup_agent.py"]
+assert set(expected) == {k for k in reference.ids if k.startswith("cmd-") or k == "setup-agent"}
+for anchor, command in expected.items():
+    help_text = subprocess.check_output(
+        [sys.executable, "-I", *command, "--help"], cwd=root.parents[1],
+        text=True, encoding="utf8", env={**os.environ, "COLUMNS":"78", "NO_COLOR":"1"})
+    section = reference.raw.split(f'<section id="{anchor}">', 1)[1].split("</section>", 1)[0]
+    assert f'<code>{escape(help_text.strip(), quote=False)}</code>' in section, anchor
 for name in ('examples.html', 'use-cases.html'):
     assert 'callers total --workspace survey' in pages[name].raw
     assert '.venv/' not in pages[name].raw
 assert 'refresh --workspace research' in pages['docs.html'].raw
-for category, title, url, body in json.loads((root/'search.json').read_text(encoding='utf8')):
+entries = json.loads((root/'search.json').read_text(encoding='utf8'))
+assert {"reference.html#" + key for key in expected} <= {entry[2] for entry in entries}
+for category, title, url, body in entries:
     target, anchor = url.split('#')
     assert anchor in pages[target].ids and title and body, url
 
 # Validate syntax only. Never execute arbitrary instructions from a guide.
+installer = runpy.run_path(str(root.parents[1] / "scripts/setup_agent.py"))["make_parser"]()
 checked = 0
 for page in pages.values():
     for snippet in re.findall(r"<pre[^>]*><code>(.*?)</code></pre>", page.raw, re.S):
         for line in unescape(snippet).splitlines():
-            if line.startswith("syndesmos ") and line != "syndesmos --version":
+            if line.startswith("python3 -I scripts/setup_agent.py "):
+                installer.parse_args(shlex.split(line)[3:])
+                checked += 1
+            elif line.startswith("syndesmos ") and line != "syndesmos --version":
                 parse(shlex.split(line.split(" | ", 1)[0])[1:])
                 checked += 1
 assert checked > 0

@@ -25,6 +25,7 @@ class Setup(unittest.TestCase):
             [sys.executable, "-I", script, *args, "--json"],
             cwd=self.home,
             capture_output=True,
+            check=False,
             text=True,
             timeout=90,
             env=env,
@@ -43,8 +44,8 @@ class Setup(unittest.TestCase):
         )
 
     def test_mismatched_wheel_rejected_before_install(self):
-        from zipfile import ZipFile
         from importlib.metadata import version
+        from zipfile import ZipFile
 
         for label in ("0.1.0", version("syndesmos")):
             path = self.home / f"syndesmos-{label}-py3-none-any.whl"
@@ -57,6 +58,37 @@ class Setup(unittest.TestCase):
                 "version", self.setup_cli("upgrade", "--wheel", path, ok=False)["error"]
             )
             self.assertFalse((self.home / ".syndesmos").exists())
+
+    def check_shortcut(self):
+        if os.name == "nt":
+            shell = ["pwsh", "-NoProfile", "-NonInteractive", "-Command"]
+            shortcut = r'function syndesmos { & "$HOME\.syndesmos\agent\venv\Scripts\syndesmos.exe" @args }'
+            guard = 'if ($HOME -ne $env:USERPROFILE) { throw "Unexpected home" }'
+        else:
+            shell = ["bash", "--noprofile", "--norc", "-c"]
+            shortcut = (
+                'syndesmos() { "$HOME/.syndesmos/agent/venv/bin/syndesmos" "$@"; }'
+            )
+            guard = "set -e"
+        for path in ("README.md", "docs/GETTING_STARTED.md"):
+            self.assertIn(
+                shortcut, (SCRIPT.parents[1] / path).read_text(encoding="utf8")
+            )
+        result = subprocess.check_output(
+            [
+                *shell,
+                guard
+                + "\n"
+                + shortcut
+                + "\nsyndesmos callers total --workspace survey --json",
+            ],
+            cwd=self.home,
+            env=dict(os.environ, HOME=str(self.home), USERPROFILE=str(self.home)),
+            timeout=30,
+        )
+        self.assertEqual(
+            [c["caller"] for c in json.loads(result)["callers"]], ["report", "baseline"]
+        )
 
     @unittest.skipUnless(
         os.environ.get("SYNDESMOS_TEST_WHEEL"), "needs built core wheel"
@@ -94,6 +126,7 @@ class Setup(unittest.TestCase):
 
         self.assertEqual(installed["version"], version("syndesmos"))
         self.assertEqual(installed["workspace"], "survey")
+        self.check_shortcut()
         self.assertEqual(
             [
                 c["line"]
@@ -196,6 +229,7 @@ class Setup(unittest.TestCase):
                 cwd=self.home,
                 env=dict(os.environ, HOME=str(self.home), USERPROFILE=str(self.home)),
                 capture_output=True,
+                check=False,
             )
             self.assertNotEqual(proc.returncode, 0)
             self.assertEqual(json.loads(proc.stdout)["status"], "conflict")

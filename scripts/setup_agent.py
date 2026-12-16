@@ -447,7 +447,7 @@ class Parser(argparse.ArgumentParser):
         super().error(message)
 
 
-def main():
+def make_parser():
     parser = Parser(description=__doc__, allow_abbrev=False)
     parser.add_argument(
         "action", choices=("check", "install", "upgrade", "repair", "uninstall")
@@ -475,7 +475,11 @@ def main():
         "--stata", action="store_true", help="Install the pinned Stata analyzers"
     )
     parser.add_argument("--json", action="store_true")
-    args = parser.parse_args()
+    return parser
+
+
+def main():
+    args = make_parser().parse_args()
     try:
         if args.sample and args.workspace is None:
             args.workspace = "survey"

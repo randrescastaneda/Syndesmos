@@ -10,6 +10,29 @@ from .query import BOUNDS, OPTIONS, query
 from .sources import Failure
 from .store import SCHEMA_VERSION, run
 
+COMMANDS = {
+    "register": "Name and index one or more project directories",
+    "refresh": "Refresh a map and summarize changed files",
+    "workspaces": "List maps and mark those containing this directory with *",
+    "skill": "Manage a local Syndesmos skill",
+    "demo": "Find two callers in a temporary Python example",
+    "doctor": "Check runtimes, workspace freshness and optional analyzers",
+    "index": "Build or refresh a map of a project directory",
+    "symbols": "List mapped names, kinds and source locations",
+    "status": "Check freshness, counts and analyzer coverage",
+    "callers": "Find possible callers of a symbol",
+    "callees": "List calls and file drivers from a symbol",
+    "impact": "Follow incoming calls and file drivers",
+    "trace": "Trace a Stata variable using a manifest",
+    "explain": "Read workflow notes and evidence",
+    "note": "Propose a decision with supporting evidence",
+    "review": "Approve a draft by ID",
+    "import-run": "Import a normalized event summary",
+    "runs": "List recorded runs",
+    "events": "Read events for a run ID",
+    "watch": "Refresh the workspace until interrupted",
+}
+
 
 class Parser(argparse.ArgumentParser):
     def error(self, message):
@@ -26,29 +49,7 @@ def parse(argv):
         "--version", action="version", version="%(prog)s " + version("syndesmos")
     )
     commands = parser.add_subparsers(required=True, dest="command", metavar="COMMAND")
-    descriptions = {
-        "register": "Name and index one or more project directories",
-        "refresh": "Refresh a map and summarize changed files",
-        "workspaces": "List maps and mark those containing this directory with *",
-        "skill": "Manage a local Syndesmos skill",
-        "demo": "Find two callers in a temporary Python example",
-        "doctor": "Check runtimes, workspace freshness and optional analyzers",
-        "index": "Build or refresh a map of a project directory",
-        "symbols": "List mapped names, kinds and source locations",
-        "status": "Check freshness, counts and analyzer coverage",
-        "callers": "Find possible callers of a symbol",
-        "callees": "List calls and file drivers from a symbol",
-        "impact": "Follow incoming calls and file drivers",
-        "trace": "Trace a Stata variable using a manifest",
-        "explain": "Read workflow notes and evidence",
-        "note": "Propose a decision with supporting evidence",
-        "review": "Approve a draft by ID",
-        "import-run": "Import a normalized event summary",
-        "runs": "List recorded runs",
-        "events": "Read events for a run ID",
-        "watch": "Refresh the workspace until interrupted",
-    }
-    for command, description in descriptions.items():
+    for command, description in COMMANDS.items():
         sub = commands.add_parser(
             command,
             help=description,
@@ -101,7 +102,7 @@ def parse(argv):
                 help_text = {
                     "name": "Exact symbol, subject or run ID",
                     "language": "python, r or stata",
-                    "project_id": "Project ID from status --json",
+                    "project_id": "Project ID from workspaces or status --json",
                     "scenario": "Only include runs for this scenario",
                     "offset": "Skip this many matches (default 0)",
                     "limit": "Page size from 1 to 100 (default 50)",

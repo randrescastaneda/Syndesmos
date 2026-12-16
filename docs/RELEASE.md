@@ -1,6 +1,6 @@
 # Release checklist
 
-0.2.0 is the recommended next version because the previous client commands have been removed. Keep the existing release and tag intact. This checklist does not authorize publication.
+Match the release tag to the version in `pyproject.toml`. Keep previous releases and tags intact. Explain removed commands and link the migration guide in the release notes.
 
 1. Follow [contributor checks](../CONTRIBUTING.md). Verify the source archive, offline wheel, Windows, macOS, Linux, R and optional Stata jobs. Inspect skipped tests and the generated site. Check [publication boundaries](PUBLICATION.md).
 2. In disposable homes try both clean installation and [v0.1 migration](MIGRATION.md). Keep a note, run and unrelated setting. Verify repeated mapping, repair, upgrade and removal. Confirm no changes to project files or other settings.

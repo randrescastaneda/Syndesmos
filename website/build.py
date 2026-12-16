@@ -11,6 +11,8 @@ import subprocess
 import sys
 import tomllib
 
+from syndesmos.cli import COMMANDS
+
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
 OUT = ROOT / "dist/site"
@@ -82,7 +84,6 @@ PROMPTS = {
 }
 
 def reference():
-    commands = re.findall(r"^    ([a-z][a-z-]*) +([^\n]+)", cli("--help"), re.M)
     help_text = subprocess.check_output(
         [sys.executable, "-I", "scripts/setup_agent.py", "--help"], cwd=ROOT,
         text=True, encoding="utf8", env={**os.environ, "COLUMNS":"78", "NO_COLOR":"1"})
@@ -90,10 +91,11 @@ def reference():
         '<p>Use this script in the extracted release folder to install or maintain the engine. '
         'The <a href="docs.html#agent-install">installation guide</a> provides the exact command for each platform.</p>'
         + block(install_prompt(), "Agent") + block(help_text, "Managed installer", False))]
-    for cmd, summary in commands:
+    for cmd, summary in COMMANDS.items():
+        prompt = PROMPTS.get(cmd, f"Explain how to use syndesmos {cmd}. Show a safe example without running it.")
         help_text = cli(cmd, "--help")
         sections.append(("cmd-"+cmd, "syndesmos "+cmd,
-                         f"<p>{esc(summary)}.</p>" + block(PROMPTS[cmd], "Agent")
+                         f"<p>{esc(summary)}.</p>" + block(prompt, "Agent")
                          + block(help_text, f"syndesmos {cmd} --help", False)))
     return "Reference", "Find a request to give your agent or see the exact options from the installed program.", sections
 

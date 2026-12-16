@@ -8,7 +8,7 @@ The evidence commands use the same local SQLite workspace as the graph. People a
 
 **Terminal** — Use the [optional household example](GETTING_STARTED.md#optional-example).
 
-After the [workspace setup](DEVELOPMENT.md), start with a single project. For a multi-project database add `--project-id` from status when creating a note. Subjects can name workflows as well as symbols.
+After the [workspace setup](DEVELOPMENT.md), start with a single project. For a multi-project database add `--project-id` from the path shown by `syndesmos workspaces` when creating a note. Subjects can name workflows as well as symbols.
 
 ```sh
 syndesmos note cpi --author Analyst --author-type human --kind assumption --claim "CPI may be absent." --evidence survey.py --workspace survey --json

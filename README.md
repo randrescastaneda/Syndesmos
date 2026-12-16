@@ -4,7 +4,7 @@ See which reports depend on a calculation, trace a Stata variable to its inputs 
 
 [Website](https://randrescastaneda.github.io/Syndesmos/) · [First project](docs/GETTING_STARTED.md) · [Working across projects](docs/DEVELOPMENT.md) · [Evidence](docs/EVIDENCE.md) · [Migration from v0.1](docs/MIGRATION.md)
 
-**Version guide** · This checkout describes 0.2.0. Until that release is available, use a trusted copy of this revision to try these instructions. The v0.1.0 download has the older interface.
+These instructions cover the [current release](https://github.com/randrescastaneda/Syndesmos/releases/latest) from v0.2.0 onward. If you have v0.1.0, [check your existing connections](docs/MIGRATION.md) before upgrading.
 
 ## Use an AI agent
 
@@ -24,7 +24,27 @@ A skill is a guide an agent follows. Other agents with terminal access can read 
 
 ## Use the terminal
 
-From the extracted source folder use Python 3.11 or newer. Run `python3 -I scripts/setup_agent.py install` on macOS or Linux, or `py -3 -I scripts/setup_agent.py install` in Windows PowerShell. Look for “Demo passed”. The [first project guide](docs/GETTING_STARTED.md) shows how to use the printed command path. No agent or Git account is required.
+Download **Source code (zip)** from the [release page](https://github.com/randrescastaneda/Syndesmos/releases/latest). Extract it and open the folder containing `pyproject.toml`. Use Python 3.11 or newer. No agent or Git account is required.
+
+On macOS or Linux
+
+```sh
+python3 -I scripts/setup_agent.py check
+python3 -I scripts/setup_agent.py install
+syndesmos() { "$HOME/.syndesmos/agent/venv/bin/syndesmos" "$@"; }
+syndesmos doctor
+```
+
+In Windows PowerShell
+
+```powershell
+py -3 -I scripts/setup_agent.py check
+py -3 -I scripts/setup_agent.py install
+function syndesmos { & "$HOME\.syndesmos\agent\venv\Scripts\syndesmos.exe" @args }
+syndesmos doctor
+```
+
+Look for “Demo passed”. The function gives the program a short name in this terminal. Repeat the function line in each new terminal or use the printed path. See the [first project guide](docs/GETTING_STARTED.md) for details.
 
 In your own project run
 

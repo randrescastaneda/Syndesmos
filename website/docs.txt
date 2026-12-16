@@ -2,7 +2,7 @@ Start with your project
 Syndesmos reads your code and maps where calculations connect. It never runs the project. Use an agent with terminal access or type the commands yourself.
 
 ## agent-install Install and verify
-These instructions cover version @@version. Until it is released, use a trusted copy of that revision. For an older installation, see <a href="@@repo/blob/main/docs/MIGRATION.md">moving from v0.1</a> first.
+These instructions cover version @@version. For an older installation, see <a href="@@repo/blob/main/docs/MIGRATION.md">moving from v0.1</a> first.
 
 [installer]
 
@@ -69,31 +69,32 @@ Find every map containing this folder. Let me choose if several fit.
 :::Terminal
 syndesmos workspaces
 
-An asterisk marks matches. Use `--workspace research` from any directory or `--db "PATH"` for a particular database. Custom databases outside the default locations always require the path.
+An asterisk marks matches. Each path is paired with its project ID. In `workspaces --json` use `workspaces[].project_ids` to distinguish folders with the same name. Use `--workspace research` from any directory or `--db "PATH"` for a particular database. Custom databases outside the default locations always require the path.
 
 ## evidence Preserve reasons and runs
-Keep a decision with the file supporting it. Replace NAME, FILE and the claim with your own. In a group, include the project ID shown by status.
+Keep a decision with the file supporting it. Replace NAME, FILE and the claim with your own. Continue with the research group. Replace PROJECT_ID with the ID next to the full folder path in the workspace list. FILE is relative to that folder.
 
 :::Agent
-Remember why we made this decision. Cite the relevant file and show me the draft for review.
+In the research group, remember why we made this decision. Confirm which project the file belongs to. Cite the relevant file and show me the draft for review.
 
 :::Terminal
-syndesmos note NAME --author Analyst --author-type human --claim "Reason for the decision" --evidence FILE
-syndesmos explain NAME
+syndesmos note NAME --author Analyst --author-type human --claim "Reason for the decision" --evidence FILE --workspace research --project-id PROJECT_ID
+syndesmos explain NAME --workspace research --project-id PROJECT_ID
 
 Review the claim and its sources. Only approve a specific draft you agree with. The <a href="examples.html#notes">worked example</a> shows how to approve and revise one.
 
 :::Agent
-Import the sanitized summary run.json. Show what happened and distinguish it from possible calls.
+Import the sanitized summary run.json into research. Show what happened and distinguish it from possible calls.
 
 :::Terminal
-syndesmos import-run run.json
-syndesmos runs
-syndesmos events RUN_ID
+syndesmos import-run run.json --workspace research
+syndesmos runs --workspace research
+syndesmos events RUN_ID --workspace research
 
 Use the returned ID for RUN_ID. A summary describes one execution and must match the recorded map version. See the <a href="examples.html#runs">event format and examples</a>. Never supply raw logs or data.
 
 ## refresh Update a map
+Return to a project folder with a single matching map for the remaining examples. For a named group you can stay in the parent folder and add `--workspace research` to each map command.
 :::Agent
 Update the map and tell me what changed. Flag decisions that need another review.
 
@@ -130,7 +131,7 @@ syndesmos status --json
 
 Python is built in. It resolves direct calls in top-level functions within a file. Methods, imports and dynamic calls can be missed. R needs Rscript on the system search path. Package exports and declared imports can be linked, with limits on dynamic calls.
 
-Stata needs Git and two optional packages. Use the extracted source folder for installation. Return to your project and refresh afterward. A manifest is a file declaring the order of do-files. A folder alone gives no execution order.
+Stata needs Git and two optional packages. Use the extracted source folder for installation. Return to your project and refresh afterward. A manifest declares the order of do-files. For tracing, each project with do-files needs its own `manifest.json` in the project root. Status identifies any missing manifests. A folder alone gives no execution order.
 
 :::Agent
 Install the optional Stata tools for Syndesmos, verify them and refresh my map.
@@ -187,7 +188,7 @@ Remove only my Codex Syndesmos skill. Keep the program and maps.
 :::Terminal
 syndesmos skill remove --client codex
 
-Use the managed command so future repairs honor your choice. Modified files are preserved.
+Use the managed command so future repairs honor your choice. Modified files are preserved. Keep skill locations outside mapped projects.
 
 ## update Upgrade, repair or remove
 Use the trusted source folder for each action. Check first. For old connections follow the <a href="@@repo/blob/main/docs/MIGRATION.md">migration guide</a> before upgrading.
@@ -198,7 +199,9 @@ Check my installation and identify anything to migrate before an upgrade. Make n
 :::Setup
 python3 -I scripts/setup_agent.py check
 
-### Upgrade from the new version
+### Upgrade to a new version
+
+Download the <a href="@@repo/releases/latest">new release ZIP</a>, extract it and open its folder before running upgrade. The installer uses the local source. An offline wheel must match that version.
 
 :::Agent
 Upgrade Syndesmos to the latest stable release. Verify the version and my maps.

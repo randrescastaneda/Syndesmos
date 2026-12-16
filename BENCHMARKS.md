@@ -414,3 +414,69 @@ are `labor`, `transfers` and `cpi`. Reversing the order made `welfare`
 unbound at the point of use. Restoring the order recovered the original
 answers. [Repeated file references](tests/test_stata.py) preserve separate
 variable versions even after editing just the included script.
+
+## Remaining refresh costs
+
+With an installed checkout, Rscript and the [pinned projects](benchmarks/audit.py),
+run `python -I benchmarks/profile_refresh.py /path/to/checkouts`. The directory
+must contain clean pipdata and do2screen-py checkouts. The script copies only
+eligible files, edits those temporary copies and runs the installed CLI.
+The third project has 1,000 recursive Python functions in separate files.
+The synthetic edit keeps size and timestamp. The real edits append a comment
+to pd_deflation.R or trace.py. Each addition and deletion affects one file.
+
+The [raw measurements](benchmarks/refresh-sample.csv) compare `e6bb412` with
+the same code preparing each definition once. To reproduce the first run,
+use this script with the earlier package installed. The machine was an Apple
+M5 Pro with 48 GiB, macOS arm64 (Darwin 25.6), Python 3.14.4, SQLite 3.53
+and R 4.6.2. Times below are milliseconds before → after. Each refresh
+is one instrumented run. Each lookup shows the median / 95th percentile
+of 20 separate ordinary CLI processes including startup, on the same map.
+The 300 ms caller target is a reference for this setup.
+
+| Project | Cold | Unchanged | Edit | Add | Delete | Callers | Context |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Synthetic | 288 → 255 | 195 → 182 | 255 → 226 | 223 → 202 | 240 → 214 | 143/177 → 148/184 | 144/159 → 135/152 |
+| do2screen-py | 368 → 348 | 97 → 93 | 131 → 136 | 135 → 133 | 140 → 132 | 97/102 → 91/96 | 95/102 → 93/98 |
+| pipdata | 1920 → 1820 | 175 → 213 | 496 → 516 | 418 → 405 | 273 → 276 | 176/187 → 213/225 | 175/199 → 177/195 |
+
+Rechecking the earlier `refresh.py` comparison on the same machine gave
+the following values. Database sizes can vary across temporary directories.
+
+| Version | Edit parses | Edit ms | Edited database bytes | Caller median / 95th ms |
+|---|---:|---:|---:|---:|
+| v0.2.0 | 1,000 | 264 | 884,736 | 149 / 179 |
+| PR 16 (`3f7cc3d`) | 1 | 233 | 1,556,480 | 139 / 199 |
+| PR 47 (`49765d3`) | 1 | 319 | 1,597,440 | 140 / 168 |
+
+**Decision.** Use the same prepared values for the definition identifier
+and the database row. This halves conversions on edits from 2,000 to 1,000,
+1,492 to 746 and 940 to 470 respectively. Time inside that step went from
+2.01 to 0.99, 1.42 to 0.77 and 0.95 to 0.51 ms. Whole-command times vary
+too much to infer a general speedup. No state survives the operation.
+
+- The synthetic edit spent 111 ms checking contents, including 108 ms
+  finding and reading files, and 66 ms starting the instrumented process.
+  One Python file was analyzed. Each lookup read 1,000 files. Refresh read
+  2,000 including the final check for concurrent edits. Retain both passes
+  to catch changes even with restored timestamps or untracked files.
+- The R edit spent 230 ms parsing one file and 77 ms checking tool versions.
+  Skipping these checks could reuse evidence from a different analyzer.
+- Unchanged refresh and both queries wrote zero rows, parsed zero files
+  and relinked zero sites on all three projects. Edits relinked 1,000,
+  3,176 and 9,503 sites. Identifiers depend on the whole snapshot. Even
+  unchanged callers can gain or lose targets. Keep rebuilding current rows
+  in one transaction and retain the separate history of notes and runs.
+- SQLite query plans in the report show indexed lookups by name and
+  incoming and outgoing relationships. Broader checks still scan tables
+  including files and unresolved sites. These runs provide no case for
+  another index or a background process.
+
+The detailed times overlap. Inventory includes the source scan (including
+directory enumeration), hashing and bookkeeping. Verification includes a
+second inventory and tool checks. Database timings cover the write statements
+and exclude commit. Startup ends after the measurement imports. JSON timing
+covers encoding the answer. The instrumented process also collects query
+plans and counts, so use the separate warm samples for lookup comparisons.
+Empty timing fields mean the step did not run. Sizes and read volumes are
+in bytes. The `parses` field counts Python files and `r_files` counts R files.

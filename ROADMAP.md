@@ -13,6 +13,7 @@
 | SYN-022 · Map-first navigation, lexical search, Python reuse and graph | [Import collisions, saved facts and graph coverage](tests/test_navigation.py), [Stata versions](tests/test_stata.py), [checks and measurements](docs/MAP_FIRST.md) |
 | SYN-023 · Verified managed updates | [Same-version protection, interrupted updates and recovery](tests/test_update.py), [installed file checks](tests/test_agent_setup.py), [migration](docs/MIGRATION.md) |
 | SYN-024 · Cross-language checks | [93 public call sites, five diagrams and four refreshed maps](BENCHMARKS.md#recheck-93-public-call-sites), [offline examples](tests/test_audit.py) |
+| SYN-025 · Stata program punctuation | [Literal command and ambiguity checks](tests/test_stata.py), [ten cacheit calls and seven drivers](BENCHMARKS.md#recheck-93-public-call-sites) |
 
 ## Release verification
 

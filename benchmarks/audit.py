@@ -156,8 +156,6 @@ def require_progress(results):
         raise ValueError("Reference sites missing or repeated")
     for row in results:
         allowed = {"resolved"}
-        if row["group"] == "stata" and row["line"] not in (201, 332):
-            allowed.update(("missing", "uncertain"))
         if row["group"] == "python" and row["file"].startswith("tests/"):
             allowed.add("uncertain")
             if row["file"] == "tests/test_derivation_evidence.py":
@@ -438,7 +436,34 @@ def check_pin(root, revision):
         raise ValueError(f"Need a clean {root.name} at {revision}")
 
 
-def audit(parent, temp):
+def check_stata(db):
+    """Guard the full literal caller set and the existing test drivers."""
+    expected = Counter((s.file, s.line) for s in reference() if s.group == "stata")
+    drivers = [("run_tests.ado", 64, "test/test_utils.ado")]
+    for file, lines in (
+        ("run_tests.ado", (82, 91, 100)),
+        ("test/run_tests.do", (24, 41, 58)),
+    ):
+        for line, suite in zip(lines, ("bugs", "core", "advanced"), strict=True):
+            drivers.append((file, line, f"test/unit/test_units_{suite}.do"))
+    with closing(sqlite3.connect(db)) as conn:
+        programs = conn.execute(
+            "SELECT count(*) FROM definitions WHERE kind='program'"
+        ).fetchone()[0]
+        actual_drivers = Counter(
+            conn.execute("""
+            SELECT a.file,s.line,b.file FROM sites s JOIN definitions a ON s.owner=a.id
+            JOIN definitions b ON s.target=b.id WHERE s.kind='EXECUTES_FILE'""")
+        )
+    if programs != 39 or actual_drivers != Counter(drivers):
+        raise ValueError("Stata program or file driver mismatch")
+    callers = store.run(db, name="cacheit")["callers"]
+    if Counter((s["file"], s["line"]) for s in callers) != expected:
+        raise ValueError("Unexpected cacheit calls")
+    return {"programs": programs, "drivers": len(drivers), "calls": len(callers)}
+
+
+def audit(parent, temp, strict=False):
     from syndesmos.sources import sources
 
     if (
@@ -457,6 +482,7 @@ def audit(parent, temp):
     if restricted.returncode:
         raise ValueError("Restricted pipdata/pipload reference check failed")
     graphs, edits, sites = {}, {}, []
+    stata = None
     for project, rev in PINS.items():
         # Copy only eligible inputs. The index never reads Git metadata or datasets.
         root = temp / project
@@ -470,6 +496,8 @@ def audit(parent, temp):
         name = EDITS[project][1]
         check_queries(db, [name])
         graphs[project] = check_graph(db, name)
+        if project == "cacheit" and strict:
+            stata = check_stata(db)
         if project in ("cacheit", "do2screen-py"):
             results = classify(db, [s for s in reference() if s.project == project])
             check_candidates(db, name)
@@ -504,6 +532,7 @@ def audit(parent, temp):
         edits[project] = edit(temp / project, temp / (project + ".sqlite"), *spec)
     return {
         "pins": PINS,
+        "stata": stata,
         "restricted": restricted.stdout.decode().strip(),
         "paired": {
             "sites": pairs.total(),
@@ -533,7 +562,7 @@ def main():
     args = parser.parse_args()
     try:
         with tempfile.TemporaryDirectory() as tmp:
-            result = audit(args.parent.resolve(), Path(tmp).resolve())
+            result = audit(args.parent.resolve(), Path(tmp).resolve(), args.strict)
         print(json.dumps(result, sort_keys=True))
         if args.strict:
             require_progress(result["sites"])

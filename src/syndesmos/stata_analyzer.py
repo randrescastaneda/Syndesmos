@@ -38,12 +38,26 @@ def statements(data):
             yield number, line
 
 
-def unprefix(line, registry):
+def unprefix(line, registry, *, program_calls=False):
     while line:
         words = line.split(maxsplit=1)
-        if not registry.is_prefix(words[0].rstrip(":")):
+        prefix = words[0].rstrip(":")
+        if not registry.is_prefix(prefix):
             break
         line = words[1] if len(words) == 2 else ""
+        if (
+            program_calls
+            and not words[0].endswith(":")
+            and registry.category(prefix) != "prefix_control"
+        ):
+            # Prefix arguments (for example the variable in "by region:")
+            # are not program names. Accept only a simple literal group list.
+            if registry.command_role(prefix) != "group_prefix":
+                return None
+            group = re.match(r"[A-Za-z_]\w*(?:\s+[A-Za-z_]\w*)*\s*:\s*", line)
+            if not group:
+                return None
+            line = line[group.end() :]
     return line
 
 
@@ -68,13 +82,17 @@ def collect(files, result):
                 continue
             if not line:
                 continue
-            words = unprefix(line, registry).split()
+            command_line = unprefix(line, registry, program_calls=True)
+            if command_line is None:
+                result.warn(path, number, "unsupported prefix arguments", owner.name)
+                continue
+            words = command_line.split()
             if not words:
                 continue
             first = words.pop(0)
             # A local program may wrap another command. Record only its literal
             # name, never the options, quoted text or the wrapped statement.
-            match = re.match(r"[A-Za-z_]\w*(?=$|[,:])", first)
+            match = re.match(r"[A-Za-z_]\w*(?=$|[,:](?![,:]))", first)
             if not match:
                 result.warn(path, number, "dynamic or unsupported command", owner.name)
                 continue

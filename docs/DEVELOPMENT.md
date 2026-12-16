@@ -112,6 +112,11 @@ Each path in the workspace list has its own project ID. With `workspaces --json`
 - Python uses the standard library. It links direct calls, module-level imports (including relative imports and aliases), classes and simple class, self and cls calls within one project. Project roots and src layouts are supported. Rebindings and collisions can prevent a link. Imports inside a function, package re-exports, decorators, inheritance, callbacks, runtime overrides, comprehensions and nested scopes remain incomplete. No project code runs.
 - R needs Rscript on the system search path. Use each package root separately for declared imports and exported calls. Dynamic dispatch is limited. In the source folder try `syndesmos register survey_r examples/r/survey examples/r/prices` then `syndesmos callers deflate --language r --workspace survey_r`. Expect report.R line 4.
 - Stata analysis needs Git and `python3 -I scripts/setup_agent.py install --stata` from the trusted source (Windows uses `py -3`). No Stata license is needed for analysis. Try `syndesmos register survey_stata examples/stata` then `syndesmos trace real_welfare --workspace survey_stata`. Expect labor, transfers and CPI. The [manifest](../examples/stata/manifest.json) declares file order. Each project containing do-files needs its own root `manifest.json` for tracing. Status flags missing manifests by project, even if a neighboring project has one. Macros can leave targets unresolved.
+  A program call such as `mycmd: summarize x` or `mycmd, keepall: regress y x`
+  links to the outer program at that line. The map does not infer that the
+  wrapped command ran. Simple grouping lists and stacked control words like
+  `cap noi` are supported. Complex prefix arguments remain uncertain. After
+  updating Syndesmos, refresh older Stata maps before relying on the results.
 
 ## Recover from problems
 

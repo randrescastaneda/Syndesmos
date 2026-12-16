@@ -1,6 +1,7 @@
 """Check links, asset boundaries and generated examples without network access."""
 from hashlib import sha256
 from pathlib import Path
+from html import escape
 from html.parser import HTMLParser
 from urllib.parse import urlsplit
 
@@ -41,6 +42,10 @@ for name, page in pages.items():
             assert u.query == "v=" + digest, (name, link)
         if u.fragment:
             assert u.fragment in pages[target].ids, (name, link)
+# The entire prompt must fit inside the snippet copied by the button.
+source = (root.parents[1] / "README.md").read_text(encoding="utf8")
+prompt = source.split("<!-- install-prompt -->\n```text\n", 1)[1].split("\n```", 1)[0]
+assert f'<code>{escape(prompt, quote=False)}</code>' in pages["docs.html"].raw, "Incomplete install prompt"
 assert "survey.py:13" in pages["docs.html"].raw and "survey.py:20" in pages["docs.html"].raw
 assert len([k for k in pages["reference.html"].ids if k.startswith("cmd-")]) >= 19
 print(f"Checked {len(pages)} pages, {sum(len(p.links) for p in pages.values())} links and the public artifact inventory.")

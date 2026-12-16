@@ -21,6 +21,7 @@ Open http://localhost:8000/ and test search, the language tabs, source highlight
 - The version comes from pyproject.toml and must match the installed CLI.
 - Each build discovers commands and options from CLI help and runs the demo and Python callers query. The generated search index includes each guide section and command.
 - The map uses excerpts of the synthetic Python survey, R report and two Stata do-files. The Stata walkthrough includes their manifest. The foundation check pins the relationships and line numbers that the illustrations explain. When changing these fixtures, update the check, illustrated relationships, and corresponding prose together.
+- The first Get Started section contains the installation prompt. Keep it identical to the marked block in README.md and docs/AGENT_SETUP.md. The website check verifies that the complete text fits in one copyable snippet. A blank line ends a snippet.
 - Editorial guides live in docs.txt, examples.txt and use-cases.txt. Update them with behavior changes. Start a section with two hashes, a stable slug and a title. Separate paragraphs with blank lines. Use a line starting with three colons for a code block label and a single newline before its code. Backticks mark inline code. Treat the guides as trusted HTML.
 
 ## Public content boundary

@@ -1,0 +1,411 @@
+"""Install a private Syndesmos environment from a trusted checkout or local wheel."""
+
+import argparse
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+MARKER = "syndesmos-agent-v1"
+
+
+def invoke(command, hint, timeout=120, cwd=ROOT):
+    try:
+        proc = subprocess.run(
+            command, capture_output=True, cwd=cwd, timeout=timeout, check=True
+        )
+    except (OSError, subprocess.SubprocessError) as exc:
+        raise ValueError(hint) from exc
+    return proc.stdout
+
+
+def isolated(python, env):
+    if not python.is_file() or not (env / "pyvenv.cfg").is_file():
+        return False
+    try:
+        cfg = (env / "pyvenv.cfg").read_text(encoding="utf8").lower().splitlines()
+    except (UnicodeError, OSError):
+        return False
+    flags = [
+        line.partition("=")[2].strip()
+        for line in cfg
+        if line.partition("=")[0].strip() == "include-system-site-packages"
+    ]
+    if flags != ["false"]:
+        return False
+    try:
+        invoke(
+            [
+                python,
+                "-I",
+                "-B",
+                "-c",
+                "import pip,sys,pathlib; sys.exit(sys.prefix == sys.base_prefix or "
+                "pathlib.Path(sys.prefix).resolve() != pathlib.Path(sys.argv[1]) or "
+                "not pathlib.Path(pip.__file__).resolve().is_relative_to(sys.prefix))",
+                env,
+            ],
+            "Invalid environment",
+            15,
+        )
+        return True
+    except ValueError:
+        return False
+
+
+def runtime_version(python, command):
+    if not command.is_file() or not os.access(command, os.X_OK):
+        return None
+    try:
+        version = (
+            invoke(
+                [python, "-I", "-B", "-m", "syndesmos", "--version"],
+                "Cannot load Syndesmos",
+                15,
+            )
+            .decode()
+            .strip()
+        )
+    except ValueError:
+        return None
+    return (
+        version.removeprefix("syndesmos ") if version.startswith("syndesmos ") else None
+    )
+
+
+def sample_project(base):
+    # Keep a stable root across ZIP extractions and uninstall/reinstall cycles.
+    folder = base / "samples" / "survey"
+    source = folder / "survey.py"
+    if folder.resolve() != folder or source.is_symlink():
+        raise ValueError("Refusing redirected sample path")
+    data = (ROOT / "examples/python/survey.py").read_bytes().replace(b"\r\n", b"\n")
+    folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+    if not any(folder.iterdir()):
+        with source.open("xb") as stream:
+            stream.write(data)
+    if (
+        set(folder.iterdir()) != {source}
+        or not source.is_file()
+        or source.read_bytes() != data
+    ):
+        raise ValueError(f"Preserving unexpected sample contents. Check {folder}")
+    return folder
+
+
+def integrations(python, args):
+    request = dict(
+        uninstall=args.action == "uninstall",
+        reconcile=args.action in ("repair", "upgrade"),
+        client=args.client,
+        workspace=args.workspace,
+    )
+    result = json.loads(
+        invoke(
+            [python, "-I", "-m", "syndesmos.managed", json.dumps(request)],
+            "Client setup failed. Run repair and check the client settings",
+        )
+    )
+    if "error" in result:
+        hint = ". Resolve the conflict and repeat the same setup command."
+        raise ValueError(
+            "Engine installed. Client setup incomplete. "
+            + result["error"].rstrip(".")
+            + hint
+            if not request["uninstall"]
+            else result["error"]
+        )
+    return result["clients"]
+
+
+def setup(args):
+    if sys.version_info < (3, 11):
+        raise ValueError("Use Python 3.11 or later")
+    try:
+        import ensurepip
+        import sqlite3
+        import venv
+    except ImportError as exc:
+        raise ValueError(
+            "Install Python with SQLite, venv and ensurepip support"
+        ) from exc
+
+    base = Path.home().resolve() / ".syndesmos"
+    app = base / "agent"
+    marker = app / "owner"
+    receipt = app / "clients.json"
+    extra = app / "stata"
+    env = app / "venv"
+    windows = os.name == "nt"
+    bin_dir = env / ("Scripts" if windows else "bin")
+    python = bin_dir / ("python.exe" if windows else "python")
+    command = bin_dir / ("syndesmos.exe" if windows else "syndesmos")
+    for path in (
+        app,
+        marker,
+        env,
+        bin_dir,
+        env / "pyvenv.cfg",
+        receipt,
+        command,
+        extra,
+    ):
+        if path.is_symlink() or path.resolve() != path:
+            raise ValueError(f"Refusing redirected installation path {path}")
+    if app.exists() and (
+        not marker.is_file() or marker.read_text(encoding="utf8") != MARKER
+    ):
+        raise ValueError("Refusing to change an unmanaged installation directory")
+    if app.exists() and not receipt.is_file():
+        raise ValueError(
+            f"Restore the missing installation record {receipt} before continuing"
+        )
+    tools = {
+        name: shutil.which(name) for name in ("git", "uv", "Rscript", "codex", "claude")
+    }
+    healthy = isolated(python, env)
+    version = runtime_version(python, command) if healthy else None
+    if extra.exists() and (not extra.is_file() or extra.read_bytes() != b"stata"):
+        raise ValueError(f"Review unexpected file at {extra}")
+    report = dict(
+        status="ok",
+        python=sys.version.split()[0],
+        sqlite=sqlite3.sqlite_version,
+        ensurepip=ensurepip.version(),
+        venv=venv.__name__,
+        tools=tools,
+        executable=str(command),
+        stata_requested=extra.exists(),
+        installed=bool(version),
+        version=version,
+    )
+    if args.action == "check":
+        # The installed flag describes the engine only. A successful engine
+        # install can precede a client conflict or a failed registration.
+        records = json.loads(receipt.read_bytes()) if receipt.exists() else {}
+        if not isinstance(records, dict):
+            raise ValueError(f"Check the installation record {receipt}")
+        report["managed_clients"] = sorted(records)
+        return report
+    if args.action == "uninstall":
+        if app.exists() and set(app.iterdir()) - {marker, receipt, env, extra}:
+            raise ValueError(f"Review extra files in {app} before removal")
+        if receipt.exists() and receipt.read_bytes() != b"{}":
+            if not healthy:
+                raise ValueError("Run repair first to restore client management")
+            integrations(python, args)
+        if env.exists():
+            shutil.rmtree(env)
+        if app.exists():
+            receipt.unlink(missing_ok=True)
+            extra.unlink(missing_ok=True)
+            if set(app.iterdir()) != {marker}:
+                raise ValueError(f"Review extra files left in {app}")
+            marker.unlink()
+            app.rmdir()
+        report.update(installed=False, retained=str(base / "workspaces"))
+        return report
+    stata = args.stata or extra.exists()
+    if args.wheel:
+        wheel = args.wheel.expanduser().resolve()
+        if not wheel.is_file() or not wheel.match("syndesmos-*.whl") or stata:
+            raise ValueError(
+                "Use a trusted core wheel only for installations without Stata"
+            )
+    if stata and not tools["git"]:
+        raise ValueError("Install Git for Stata support or omit --stata")
+    if args.sample:
+        args.project = [sample_project(base)]
+    if not app.exists():
+        base.mkdir(mode=0o700, exist_ok=True)
+        app.mkdir(mode=0o700)
+        marker.write_text(MARKER, encoding="utf8")
+        receipt.write_bytes(b"{}")
+    if not healthy:
+        if env.exists():
+            shutil.rmtree(env)
+        invoke(
+            [sys.executable, "-I", "-m", "venv", env],
+            "Install Python with venv and ensurepip support",
+        )
+        if not isolated(python, env):
+            raise ValueError("Unable to verify the isolated Python and pip paths")
+    if (
+        args.action in ("upgrade", "repair")
+        or not report["installed"]
+        or args.stata
+        or args.wheel
+    ):
+        source = (
+            ["--no-index", "--no-deps", wheel]
+            if args.wheel
+            else [".[stata]" if stata else "."]
+        )
+        invoke(
+            [
+                python,
+                "-I",
+                "-m",
+                "pip",
+                "--isolated",
+                "install",
+                "--disable-pip-version-check",
+                "--force-reinstall",
+                *source,
+            ],
+            "Installation failed. Check build tools and network access, or supply --wheel for offline core setup",
+            600,
+        )
+    cli = [python, "-I", "-m", "syndesmos"]
+    hint = "Verification failed. Try repair from a trusted checkout"
+    with tempfile.TemporaryDirectory() as tmp:
+        demo = json.loads(invoke([*cli, "demo", "--json"], hint, cwd=tmp))
+        doctor = json.loads(invoke([*cli, "doctor", "--json"], hint, cwd=tmp))
+    version = runtime_version(python, command)
+    if not version or [row["caller"] for row in demo.get("callers", [])] != [
+        "report",
+        "baseline",
+    ]:
+        raise ValueError(hint)
+    if stata:
+        if doctor["optional"]["lineage"] != "1.1.0":
+            raise ValueError(
+                "Run repair --stata to restore the pinned Stata dependencies"
+            )
+        extra.write_bytes(b"stata")
+        report["stata_requested"] = True
+    report.update(
+        installed=True, version=version, demo="passed", optional=doctor["optional"]
+    )
+    if args.project:
+        paths = [path.expanduser().resolve() for path in args.project]
+        data = json.loads(
+            invoke(
+                [*cli, "register", args.workspace, *paths, "--json"],
+                (
+                    "Cannot register the sample. If this name is already in use, repeat setup with --sample --workspace NEW_NAME."
+                    if args.sample
+                    else "Check the workspace name, project paths and syntax. Try register separately for details"
+                ),
+                600,
+            )
+        )
+        report.update(workspace=args.workspace, counts=data["counts"])
+    if args.client or (
+        args.action in ("upgrade", "repair") and receipt.read_bytes() != b"{}"
+    ):
+        report["clients"] = integrations(python, args)
+        report["next"] = "Restart the client to load the skill."
+        if any(report["clients"].values()):
+            report["next"] += " Ask Syndesmos to check workspace coverage."
+    return report
+
+
+def display(report):
+    sys.stdout.reconfigure(errors="backslashreplace")
+    if "error" in report:
+        print("Setup stopped.", report["error"])
+        return
+    if "retained" in report:
+        print(
+            "Managed installation removed. Workspace data retained in",
+            report["retained"],
+        )
+        return
+    launcher = "py -3" if os.name == "nt" else "python3"
+    print(f"Python {report['python']} with SQLite {report['sqlite']}")
+    if "demo" not in report:
+        print("Optional tools on PATH")
+        for name, path in report["tools"].items():
+            print(" ", name, "-", path or "not found")
+        print("Managed clients", ", ".join(report["managed_clients"]) or "none")
+        if not report["installed"]:
+            print(f"Ready to install. Run {launcher} -I scripts/setup_agent.py install")
+            return
+    print("Syndesmos", report["version"], "executable", report["executable"])
+    if "demo" in report:
+        print("Demo passed. Found report and baseline calling total.")
+        optional = report["optional"]
+        if optional["r"].startswith("Install"):
+            print("For R support install R with Rscript on PATH.")
+        if not report["stata_requested"]:
+            print(
+                f"For Stata support run {launcher} -I scripts/setup_agent.py install --stata"
+            )
+    if "workspace" in report:
+        print(
+            f"Registered {report['workspace']} with {report['counts']['files']} files."
+        )
+    for target, maps in report.get("clients", {}).items():
+        print(
+            target,
+            "configuration checked.",
+            "Managed workspaces " + ", ".join(maps) if maps else "",
+        )
+    if report.get("next"):
+        print(report["next"])
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "action", choices=("check", "install", "upgrade", "repair", "uninstall")
+    )
+    parser.add_argument(
+        "--client",
+        choices=("codex", "claude", "both"),
+        help="Manage the skill and, with --workspace, read-only MCP",
+    )
+    parser.add_argument("--workspace", help="Name a new or registered workspace")
+    projects = parser.add_mutually_exclusive_group()
+    projects.add_argument(
+        "--sample",
+        action="store_true",
+        help="Register the bundled example in a stable survey workspace",
+    )
+    projects.add_argument(
+        "--project",
+        action="append",
+        type=Path,
+        help="Project to register. Repeat for siblings",
+    )
+    parser.add_argument("--wheel", type=Path, help="Offline core wheel")
+    parser.add_argument(
+        "--stata", action="store_true", help="Install the pinned Stata analyzers"
+    )
+    parser.add_argument("--json", action="store_true")
+    args = parser.parse_args()
+    try:
+        if args.sample and args.workspace is None:
+            args.workspace = "survey"
+        if args.workspace is not None and not re.fullmatch(
+            "[a-z][a-z0-9_-]{0,39}", args.workspace
+        ):
+            raise ValueError(
+                "Use a workspace name starting with a lowercase letter and up to 40 letters, digits, _ or -"
+            )
+        if args.action in ("check", "uninstall") and any(
+            (args.client, args.workspace, args.project, args.wheel, args.stata)
+        ):
+            raise ValueError("Use setup options with install, upgrade or repair")
+        if args.project and not args.workspace:
+            raise ValueError("Provide --workspace NAME with --project")
+        if args.workspace and not (args.project or args.sample or args.client):
+            raise ValueError("Choose a --client or --project for this workspace")
+        result = setup(args)
+    except (OSError, ValueError, RuntimeError) as exc:
+        result = dict(status="error", error=str(exc))
+    if args.json:
+        print(json.dumps(result))
+    else:
+        display(result)
+    return int(result["status"] != "ok")
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

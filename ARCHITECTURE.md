@@ -70,3 +70,11 @@ After user-level setup in each environment, both clients call the same local ret
 Prefer a fast local lookup for hooks. Offer read-only MCP tools for deeper inspection. A hook timeout must not block editing. Show partial coverage, clip large responses and provide a follow-up query. Never insert source comments as instructions or send raw prompts to a separate remote service. Log only bounded local metadata by default.
 
 Validate [Codex hooks](https://developers.openai.com/codex/hooks/) and [Claude Code hooks](https://code.claude.com/docs/en/hooks) independently. Respect trust prompts. Do not register overlapping hooks from a second product. Test actual installation, upgrade and removal on macOS and Windows before claiming client support.
+
+## Local installation and client boundaries
+
+The checkout bootstrap provisions an isolated Python interpreter. Named workspaces reuse the existing SQLite snapshot and membership checks. A name chooses a database under the user home, with no project-side metadata or background process. Language adapters and the evidence model are independent of client choice.
+
+The standalone skill and both local marketplace formats use the same packaged instructions. The native plugin and direct MCP configuration both launch the installed interpreter in isolated mode with an absolute database path. The stdio server exposes only the existing query schemas. Hooks remain a separate opt-in feature. Client settings are user-scoped and results are visible to the calling agent.
+
+The managed installer records client paths, owned workspace entries and skill content hashes separately from the maps. It checks for conflicting edits before replacement. Each file is replaced separately. An interrupted update can require repair. Uninstall keeps the SQLite files and leaves manually configured clients and marketplace caches under their respective owners' control.

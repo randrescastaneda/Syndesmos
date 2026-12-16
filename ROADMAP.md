@@ -20,6 +20,7 @@
 | SYN-029 · Incomplete caller lists | [All candidate pages](tests/test_first_use.py), [grouped and standalone maps](docs/DEVELOPMENT.md#compare-a-standalone-map-with-a-grouped-map) |
 | SYN-030 · Exact definitions and search | [Duplicate names and filtered pages](tests/test_navigation.py), [four public targets](BENCHMARKS.md#exact-definitions), [questions for later evaluation](benchmarks/discovery-protocol.md) |
 | SYN-031 · Attached descriptions | [Formats and limits](docs/DEVELOPMENT.md#search-attached-descriptions), [privacy and refresh tests](tests/test_documentation.py), [coverage](BENCHMARKS.md#attached-descriptions) |
+| SYN-032 · Purpose-based search evaluation | [Decision and measurements](BENCHMARKS.md#search-decision), [questions](benchmarks/discovery.csv), [offline scoring checks](tests/test_discovery.py) |
 
 ## Release verification
 
@@ -29,4 +30,4 @@ Follow the [release checklist](docs/RELEASE.md) for each version. Keep natural-l
 
 ## Next priorities
 
-Measure with authenticated client trials and larger held-out examples. Use that evidence to prioritize more precise linking, R and Stata reuse or optional local semantic retrieval.
+Measure R and Stata reuse and complete authenticated client trials. Keep ordinary search until broader evidence justifies a change.

@@ -499,9 +499,19 @@ def check_stata(db):
     return {"programs": programs, "drivers": len(drivers), "calls": len(callers)}
 
 
-def audit(parent, temp, strict=False):
+def stage(source, root, revision):
+    """Copy eligible inputs only. Verify the pinned checkout around the copy."""
     from syndesmos.sources import sources
 
+    check_pin(source, revision)
+    for relative, data in sources(source):
+        dest = root / relative
+        dest.parent.mkdir(exist_ok=True, parents=True)
+        dest.write_bytes(data)
+    check_pin(source, revision)
+
+
+def audit(parent, temp, strict=False):
     if (
         not r_analyzer.version()
         or stata_analyzer.registry_version() != "0.6.0"
@@ -509,7 +519,7 @@ def audit(parent, temp, strict=False):
     ):
         raise ValueError("Incomplete coverage. Need Rscript and the pinned Stata tools")
     for project, rev in PINS.items():
-        check_pin(parent / project, rev)
+        stage(parent / project, temp / project, rev)
     restricted = subprocess.run(
         [sys.executable, "-I", HERE.parent / "scripts/check_r_sites.py", parent],
         capture_output=True,
@@ -519,14 +529,8 @@ def audit(parent, temp, strict=False):
         raise ValueError("Restricted pipdata/pipload reference check failed")
     graphs, edits, sites = {}, {}, []
     stata = None
-    for project, rev in PINS.items():
-        # Copy only eligible inputs. The index never reads Git metadata or datasets.
+    for project in PINS:
         root = temp / project
-        for relative, data in sources(parent / project):
-            dest = root / relative
-            dest.parent.mkdir(exist_ok=True, parents=True)
-            dest.write_bytes(data)
-        check_pin(parent / project, rev)
         db = temp / (project + ".sqlite")
         cli(db, "index", root)
         name = EDITS[project][1]

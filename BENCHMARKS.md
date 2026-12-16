@@ -251,3 +251,93 @@ filtered parameter tag. The four exact lookups still ranked first.
   stem cannot reliably assign its prose to one definition. Help files
   remain outside the inventory. The [Stata examples](tests/test_documentation.py)
   check explicit program summaries and detached text.
+
+## Search decision
+
+**Keep the existing word search.** Adding singular and plural forms gained
+zero correct answers on the reserved questions. The [predeclared minimum](benchmarks/discovery-protocol.md)
+was three. There was no approved local model available to test matching
+by meaning. Its accuracy, cost, version and license are unmeasured. No
+model was downloaded and no model integration is recommended on this evidence.
+
+Use the [same four checkouts and installed tools](#recheck-93-public-call-sites)
+and a file outside those trees. Run from the Syndesmos root.
+
+```sh
+python -I benchmarks/discovery.py PARENT > discovery.json
+```
+
+The [program](benchmarks/discovery.py) verifies revisions, the frozen
+[questions](benchmarks/discovery.csv) and unique target locations. It
+searches one map per project with a limit of three, using the same query
+function as the CLI. Both methods see the same saved evidence. The second
+adds at most eight word forms to one query, skipping exact names. The
+simple spelling rules can produce nonwords. Labels never supply search
+terms. JSON includes the queries, ordered paths and lines, grades, first
+relevant rank, word overlap, availability of documentation, costs and
+totals. A tie means two returned items have the same exactness and score.
+The usual project, file, line, name and ID order breaks ties. Two runs
+agreed on every result, grade and summary, excluding timing.
+
+### Results with documentation
+
+Both methods had the following results on the reserved set. First and
+top three count questions with any accepted result. Recall averages the
+fraction of accepted definitions found per answerable question. Mean
+reciprocal rank gives 1, ½ or ⅓ for the first accepted result, zero for
+a miss. A primary definition earns grade 2 and an alternative earns 1.
+
+| Language | First | Top three | Recall | Mean reciprocal rank | Unrelated answers on absent cases |
+|---|---:|---:|---:|---:|---:|
+| R | 7/10 | 8/10 | 0.750 | 0.750 | 1/2 |
+| Python | 3/5 | 4/5 | 0.600 | 0.667 | 0/1 |
+| Stata | 1/5 | 3/5 | 0.600 | 0.400 | 0/1 |
+| Combined | 11/20 | 15/20 | 0.675 | 0.642 | 1/4 |
+
+- Both methods retrieved the primary target on all 15 hits and kept all
+  four exact names first. Neither gained or lost a hit. For eight questions
+  with two accepted targets, five had a hit and seven of 16 targets were found.
+- Expansion added 53 words across 20 answerable questions and changed six
+  result lists. Four of five misses originally had no results. Expansion
+  returned unrelated results for two of these. The five misses shared no
+  searchable word with any accepted target. For the four cases without a
+  responsible answer, both methods returned unrelated R functions for
+  “translate interviews into Japanese” and nothing for the other three.
+- With documentation disabled both found 12/20 and placed 7/20 first,
+  with no false answers on absent cases. Expansion gained one and lost one.
+  In separate one-line edits both methods found the new summary word and
+  stopped finding the old one in every project.
+- The four development examples scored 0/4 at `3f7cc3d` and 1/4 after
+  the documentation changes. Both methods found “validated inventory”
+  first. Their results are excluded from the 24 reserved questions.
+
+These are judgments from one source reader, recorded before tuning.
+Some questions share definitions. One answer changes the overall hit rate
+by five percentage points and the Python or Stata rate by twenty. The
+sample cannot establish language-wide accuracy. A search hit gives a
+candidate to inspect and does not establish a dependency.
+
+### Costs on this run
+
+Times are milliseconds on one Mac with Python 3.14.4. Each fresh map had
+a single build. Edit time covers a documentation-only change after adding
+a test definition in a temporary copy. Warm times include map verification
+and expansion, excluding interpreter startup. Each method ran the seven
+project questions three times in alternating order after warmup. The 95th
+percentile is the 20th sorted time out of 21.
+
+| Project | Build | Edit | Map bytes | Ordinary median / 95th | Expanded median / 95th | Peak Python bytes ordinary / expanded |
+|---|---:|---:|---:|---:|---:|---:|
+| pipdata | 1782 | 1655 | 4042752 | 7.47 / 7.73 | 7.93 / 8.16 | 825844 / 921852 |
+| pipload | 357 | 361 | 675840 | 2.50 / 2.65 | 2.56 / 2.66 | 178438 / 195882 |
+| cacheit | 64 | 12 | 299008 | 1.26 / 1.60 | 1.45 / 1.63 | 185709 / 200585 |
+| do2screen-py | 192 | 50 | 2633728 | 7.94 / 9.50 | 8.76 / 11.17 | 1049673 / 1326969 |
+
+Expansion changes only the question. Both methods share one build, update
+and map with zero model bytes. A separate pass measured peak Python
+allocations with `tracemalloc`. Native memory is outside this measure.
+If another measurement is active, peak bytes are reported as `null` and
+that measurement continues unchanged.
+These timings are descriptive. The retrieval threshold failed independently
+of cost. No project code was executed. Missing Stata order manifests limit
+variable tracing in two trees and do not prevent definition search.

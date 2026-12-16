@@ -217,3 +217,37 @@ The four simulated purpose questions in `python benchmarks/questions.py`
 still found 0/4 targets with the original wording and 4/4 after adding
 domain words. The [separate evaluation](benchmarks/discovery-protocol.md)
 sets aside new questions to test discovery when the name is unknown.
+
+## Attached descriptions
+
+Use one disposable map per [pinned project](benchmarks/audit.py) with tests,
+Rscript, the Stata registry and default documentation enabled. Join
+`definitions` to `details` by `id`, exclude `kind = 'file'` and count the
+`documentation` value in the metadata. Each cell shows attached / filtered /
+missing definitions. The two projects with Stata scripts lacked an ordered
+manifest for variable tracing. That gap does not prevent program lookup.
+
+| Project | #16 | Through #43 | Revised reader |
+|---|---:|---:|---:|
+| pipdata | 132 / 39 / 299 | 132 / 39 / 299 | 129 / 42 / 299 |
+| pipload | 44 / 20 / 6 | 44 / 20 / 6 | 50 / 15 / 5 |
+| cacheit | 0 / 0 / 39 | 0 / 0 / 39 | 0 / 0 / 39 |
+| do2screen-py | 129 / 57 / 504 | 130 / 58 / 524 | 133 / 55 / 524 |
+
+The nested Python work added 22 definitions before this change. Of the same
+definitions mapped through #43, 13 gained summaries and seven lost them
+under the stricter instruction filter. One empty R heading now leads to a
+filtered parameter tag. The four exact lookups still ranked first.
+
+- R now cites the matching return description at `R/load_dlw_data.R:315`
+  for `load_gmd_valid_inv`. Several pipdata titles beginning with commands
+  like “Print” were filtered. The helper at `R/aaa.R:106` lacks a summary.
+- Python now finds `build_parser` at `src/do2screen/cli.py:33` by words on
+  line 34 after dropping an inline code name. The next description at
+  line 91 remains filtered. `is_numeric` in `grammar.py` has no docstring.
+- The setup heading above `cacheit.ado:18` and the intervening command
+  before line 881 cannot establish purpose. The separate `cacheit.sthlp`
+  names the main program and describes several subcommands. A common file
+  stem cannot reliably assign its prose to one definition. Help files
+  remain outside the inventory. The [Stata examples](tests/test_documentation.py)
+  check explicit program summaries and detached text.

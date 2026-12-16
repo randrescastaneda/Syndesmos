@@ -121,7 +121,7 @@ def refresh(db, roots, previous=None, documentation=None):
     db.execute("""CREATE TABLE IF NOT EXISTS python_facts (
         member TEXT, file TEXT, fingerprint TEXT, payload TEXT, PRIMARY KEY(member,file))""")
     keys = {
-        (pid, path): identity(pid, path, digest, config["python"], documentation)
+        (pid, path): identity(pid, path, digest, config["python"], config["summary"], documentation)
         for pid, path, digest in hashes
         if path.endswith(".py")
     }

@@ -100,15 +100,20 @@ def import_names(node):
 
 
 def metadata(node, documentation):
-    doc = ast.get_docstring(node, clean=False)
-    meta = (
-        summary(doc or "", node.body[0].lineno)
-        if documentation == "hash"
-        else {"documentation": "off"}
-    )
-    if meta.get("doc_line", 0) > node.body[0].end_lineno:
-        # Escaped newlines need not correspond to physical source lines.
-        meta["doc_line"] = node.body[0].lineno
+    meta = {"documentation": "off"}
+    if documentation == "hash":
+        doc = ast.get_docstring(node, clean=False)
+        meta = {"documentation": "missing"}
+        if doc:
+            literal = node.body[0].value
+            meta = summary(doc, literal.lineno)
+            if literal.lineno == literal.end_lineno and "doc_line" in meta:
+                # Escaped newlines still belong to this one physical line.
+                meta["doc_line"] = literal.lineno
+            elif meta.get("doc_line", 0) > literal.lineno and (
+                len(doc) > 32768 or doc.count("\n") != literal.end_lineno - literal.lineno
+            ):
+                meta = {"documentation": "filtered"}
     if isinstance(node, FUNCTIONS):
         args = node.args
         meta["parameters"] = [

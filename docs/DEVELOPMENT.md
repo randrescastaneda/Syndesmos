@@ -253,3 +253,53 @@ See [optional project guidance](#optional-project-guidance) for lasting instruct
 For ambiguous names use `--language` or `--project-id` from status where supported. For unknown names check spelling with symbols. A known name may have zero resolved callers. Use `--offset` with next_offset and `--limit` from 1 to 100. Review truncated results and diagnostics before drawing conclusions.
 
 Keep databases under `~/.syndesmos` private. The map stores paths, identifiers, parameter names, locations, file fingerprints and derived facts. By default it stores fingerprints of words from a short attached summary. Use `index . --documentation off`, or `refresh --documentation off` on an existing map, to omit those words. This setting persists. Choose `hash` to restore it. Fingerprints can be guessed from a dictionary. Do not index confidential sources. Hidden folders, links and common credential names are skipped. Filters cannot recognize all sensitive material. Select only approved folders. Use a trusted installation with no project entries on the command or Python search paths. In unfamiliar folders use the trusted Python executable with `-I -m syndesmos`. See [evidence](EVIDENCE.md) for storage of notes and events.
+
+## Search attached descriptions
+
+A short summary can explain purpose without changing any links between
+functions. Search for `weighting` in any of these examples. The JSON result
+shows the matching query word in `why.documentation`, the source in
+`doc_field` and the physical summary line in `doc_line`. Check that line.
+
+Python reads the first string inside a function or class (its docstring).
+
+```python
+def estimate():
+    """Household weighting."""
+```
+
+R reads consecutive roxygen2 comments immediately above one function.
+It accepts plain titles, `@title`, `@description`, `@return` and `@returns`.
+A leading return label such as `[estimate]` must match the function.
+
+```r
+#' @title
+#' Household weighting
+estimate <- function() NULL
+```
+
+Stata accepts consecutive `///` lines or a documentation block starting
+with `/**` immediately above a program. A single `*`, `//` or `/* … */`
+comment needs an explicit `Title:` or `Description:` label. A blank line
+or intervening command breaks the connection. Separate help files, general
+file headers and comments inside a program do not establish its purpose.
+
+```stata
+/// Household weighting
+program define estimate
+end
+```
+
+The reader looks back at most 256 comment lines and 32,768 characters.
+It checks the opening 12 lines and 2,048 characters for one complete
+summary of at most 200 characters and 32 distinct eligible words. It skips
+blank lines and empty headings. Unsafe text stops the search. Simple inline
+code names in backticks are omitted. The map keeps word fingerprints.
+It does not retain the description as prose.
+
+`documentation` reports `attached`, `missing`, `filtered` or `off`. A missing
+description can reflect an unsupported format. Filters reject common
+credential patterns, links, paths, examples, instruction patterns and
+numbers. They may reject useful descriptions too. They cannot guarantee
+privacy. Use `refresh --documentation off` to remove the terms from the
+active map and its saved analysis. Existing backups may still contain them.

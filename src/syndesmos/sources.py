@@ -4,6 +4,7 @@ import hashlib
 import json
 import os
 import re
+import stat
 from pathlib import Path
 
 PRIVATE = re.compile(
@@ -22,13 +23,17 @@ class Failure(Exception):
 
 def validate(root: Path, database: Path):
     if root == root.parent or Path.home().resolve().is_relative_to(root):
-        raise Failure("invalid_path", "Select a project below the filesystem or home root")
+        raise Failure(
+            "invalid_path", "Select a project below the filesystem or home root"
+        )
     if database.is_relative_to(root):
         raise Failure("invalid_path", "Choose a database outside the project")
     if not root.is_dir() or root.resolve() != root:
         raise Failure("invalid_path", "Project directory missing or redirected")
     if (root / "pyvenv.cfg").exists():
-        raise Failure("invalid_path", "Select a project outside the virtual environment")
+        raise Failure(
+            "invalid_path", "Select a project outside the virtual environment"
+        )
 
 
 def allowed(name):
@@ -39,8 +44,14 @@ def scan_error(error):
     raise Failure("scan_error", "Cannot enumerate project directories") from error
 
 
+DIRECTORY_READS = (
+    hasattr(os, "fwalk") and hasattr(os, "O_NOFOLLOW") and os.open in os.supports_dir_fd
+)
+
+
 def sources(root):
-    for directory, dirs, files in os.walk(root, onerror=scan_error):
+    walk = os.fwalk if DIRECTORY_READS else os.walk
+    for directory, dirs, files, *handles in walk(root, onerror=scan_error):
         base = Path(directory)
         if "pyvenv.cfg" in files:
             dirs.clear()
@@ -65,6 +76,23 @@ def sources(root):
             path = base / name
             relative = path.relative_to(root).as_posix()
             try:
+                if handles:
+                    # Read relative to the directory already verified by fwalk.
+                    # Refuse links even if a file is replaced after enumeration.
+                    handle = handles[0]
+                    if not stat.S_ISREG(
+                        os.stat(name, dir_fd=handle, follow_symlinks=False).st_mode
+                    ):
+                        continue
+                    fd = os.open(
+                        name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=handle
+                    )
+                    with os.fdopen(fd, "rb") as stream:
+                        if not stat.S_ISREG(os.fstat(fd).st_mode):
+                            continue
+                        data = stream.read()
+                    yield relative, data
+                    continue
                 if (
                     path.is_symlink()
                     or not path.is_file()
@@ -73,7 +101,9 @@ def sources(root):
                     continue
                 yield relative, path.read_bytes()
             except OSError as error:
-                raise Failure("scan_error", "Cannot read source", file=relative) from error
+                raise Failure(
+                    "scan_error", "Cannot read source", file=relative
+                ) from error
 
 
 def fingerprint(root, consume=None):

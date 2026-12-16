@@ -10,7 +10,7 @@ class Navigation(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        self.root = Path(tmp.name) / "src"
+        self.root = Path(tmp.name).resolve() / "src"
         self.db = self.root.parent / "map"
         self.put("pkg/model.py", "def resolve(): pass")
         self.put("pkg/store.py", "from .model import resolve\ndef refresh(): resolve()")
@@ -234,3 +234,16 @@ class Suite:
         result = query(self.db, "context", name="a")
         self.assertEqual(result["definition"]["doc_line"], 2)
         self.assertEqual(result["diagnostics"][0]["reason"], "unresolved target")
+
+    def test_directory_reader_matches_portable_scan(self):
+        from syndesmos import sources
+        from unittest.mock import patch
+
+        self.put("pkg/hidden/pyvenv.cfg", "")
+        self.put("pkg/hidden/bad.py", "invalid")
+        self.put("pkg/credentials/token.py", "secret")
+        self.put("pkg/other.R", "cost <- function(x) x")
+        normal = list(sources.sources(self.root))
+        self.assertEqual(len(normal), 3)
+        with patch.object(sources, "DIRECTORY_READS", False):
+            self.assertEqual(normal, list(sources.sources(self.root)))

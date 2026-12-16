@@ -2,7 +2,7 @@ Start with your project
 Syndesmos reads your code and maps where calculations connect. It never runs the project. Use an agent with terminal access or type the commands yourself.
 
 ## agent-install Install and verify
-These instructions cover version @@version. For an older installation, see <a href="@@repo/blob/main/docs/MIGRATION.md">moving from v0.1</a> first.
+The stable installer covers version @@version. The new question commands and managed update preview require a development build after v0.2.0. For an older installation, see <a href="@@repo/blob/main/docs/MIGRATION.md">moving from v0.1</a> first.
 
 [installer]
 
@@ -40,7 +40,7 @@ syndesmos callees NAME
 Look for the file and line of each definition and the names it uses. Check the surrounding source to see when those calls can happen.
 
 ## navigation Start with a question
-The development version checks a local map first when the agent follows its skill. A new checkout or cloud session needs its own map. A code question alone does not request indexing.
+The commands in this section require a development build after v0.2.0. The skill asks the agent to check the map first. A new checkout or cloud session needs its own map. A code question alone does not request indexing.
 
 :::Agent
 Where do we adjust household income for inflation? Check the map, cite the calculation and show what might depend on it.
@@ -51,7 +51,7 @@ syndesmos search "deflate CPI real income"
 syndesmos context NAME --depth 2
 syndesmos graph NAME --direction both --depth 2 --format mermaid
 
-Search matches words in names, parameters and attached documentation. Try related terms yourself. Confirm the result against source and tests. Use an exact @ID for duplicate names. Graph prints a text diagram. Append --json for structured results.
+Search matches words in names, parameters and attached documentation. Try related terms yourself. Confirm the result against source and tests. Copy an exact @ID from symbols for duplicate names. For Stata variables, graph @ID selects one version and trace NAME follows the latest. Graph prints a text diagram. Append --json for structured results.
 
 ## dependencies Investigate a change
 :::Agent
@@ -215,7 +215,7 @@ python3 -I scripts/setup_agent.py check
 
 ### Preview a managed update
 
-Use a trusted development installer outside your project. The preview resolves the official stable release. Repeat with --apply and the displayed commit to proceed. See the migration guide for recovery and exact versions.
+Use a trusted development installer outside your project. The preview resolves the official stable release. Repeat with --apply and the displayed commit to proceed. A healthy repeat skips installation. If interrupted, check recovery_available and follow the migration guide before retrying. Keep any modified skills.
 
 :::Setup
 python3 -I scripts/setup_agent.py update --json
@@ -238,7 +238,7 @@ Repair Syndesmos and verify that the demo passes. Preserve any edited skills.
 :::Setup
 python3 -I scripts/setup_agent.py repair
 
-A successful upgrade or repair reports the version and a passing demo. Refresh affected maps. For an edited skill, save your changes privately before moving it aside.
+A successful upgrade or repair reports the version and a passing demo. Refresh only the selected map when authorized. For an edited skill, save your changes privately before moving it aside.
 
 ### Remove the managed installation
 

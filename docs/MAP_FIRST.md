@@ -2,7 +2,7 @@
 
 The official main branch, latest stable release v0.2.0 and audit baseline all
 pointed to `787b21a642d0bf2c680cbae13f2f407505b24ddb` on 2026-12-16.
-The development commands below require this branch. Nothing here publishes a release.
+The commands below require the development version after v0.2.0.
 
 | Requirement | Behavior and evidence |
 |---|---|
@@ -14,10 +14,17 @@ The development commands below require this branch. Nothing here publishes a rel
 | 6. Update | [Managed update](MIGRATION.md#managed-updates-after-v020), [failure tests](../tests/test_update.py) and [wheel lifecycle](../tests/test_agent_setup.py) cover stable, tags, explicit main, moved commits, repeat use, rejected sources, edited skills and recovery. Disposable online v0.2.0 updates passed for two managed clients and separately for Stata registry 0.6.0 and do2screen-py 1.1.0. |
 | 7. Verify | Use the [development checks](../README.md#start-development), [website checks](../website/README.md) and [measurements](../BENCHMARKS.md#map-first-comparison). The pinned pipdata and pipload run matched 53/53 sites, 45 pairs and 13 targets. The foundation check validates reference data separately. |
 
-The installed development checkout passed 108 tests with the built wheel and
+The installed development checkout passed 122 tests with the built wheel and
 optional analyzers enabled, with no skips. The website build regenerated the
 command reference and checked five pages, 184 links and 90 command lines.
 Both source and wheel passed strict package checks.
+
+Three independent reviews covered language analysis, navigation and managed
+updates. The follow-up tests cover private and replaced Python bindings,
+damaged saved facts, credential filtering, attached R documentation, graph
+warnings, Stata assignment versions, missing modules and interrupted upgrades.
+On the development checkout at `5a4499e`, the refreshed map identified
+`refresh` at store.py line 204 and both test calls in test_workspace.py.
 
 ## Review in a disposable map
 
@@ -38,7 +45,7 @@ syndesmos search "deflate CPI real income" --db MAP --json
   possible. See [language limits](DEVELOPMENT.md#check-missing-coverage).
   Test suggestions use caller paths and filenames. Context only lists current
   observations. History remains in runs and events.
-- All reads still check all eligible contents. Changed maps still relink all
+- Relationship, graph and search queries still read all eligible contents. Changed maps still relink all
   sites and rewrite snapshot-bound rows. R and Stata use full analysis on
   changes. There is no incremental linking or model service.
 - Search uses words only. The small expansion trial reached all four expected
@@ -47,7 +54,7 @@ syndesmos search "deflate CPI real income" --db MAP --json
 - Client guidance is voluntary. The disposable Codex and Claude homes had no
   signed-in sessions. No live agent trial or agent savings claim. Local checks
   ran on macOS with Python 3.14.4, SQLite 3.53.0 and R 4.6.2.
-  Windows and Linux execution remain for CI.
+  GitHub also ran the original review revision `f6c62ec` on Windows and Linux.
 - Managed online updates list known maps. Custom databases need an explicit
   path. Refresh is a separate authorized command. Direct offline wheel upgrades
   retain the previous manual recovery procedure.

@@ -10,8 +10,8 @@
 | SYN-011 to 019 · Comparison, distribution and setup | [Optional benchmark](docs/GITNEXUS.md), [installer lifecycle](tests/test_agent_setup.py), [skills and named maps](tests/test_integrations.py). The v0.1 integrations were superseded by SYN-020. |
 | SYN-020 · One CLI for people and agents | [Architecture](ARCHITECTURE.md), [skill](src/syndesmos/SKILL.md), [first use, discovery, ambiguity, symbols and change summaries](tests/test_first_use.py), [migration](docs/MIGRATION.md) |
 | SYN-021 · Agent and Terminal documentation | [Generated reference and guide checks](website/README.md), [installation request](tests/test_install_prompt.py), [CI scope](tests/test_ci.py) |
-| SYN-022 · Map-first navigation, lexical search, Python reuse and graph | [Navigation tests](tests/test_navigation.py), [checks and measurements](docs/MAP_FIRST.md) |
-| SYN-023 · Verified managed updates | [Update recovery](tests/test_update.py), [installation checks](tests/test_agent_setup.py), [migration](docs/MIGRATION.md) |
+| SYN-022 · Map-first navigation, lexical search, Python reuse and graph | [Import collisions, saved facts and graph coverage](tests/test_navigation.py), [Stata versions](tests/test_stata.py), [checks and measurements](docs/MAP_FIRST.md) |
+| SYN-023 · Verified managed updates | [Interrupted updates and recovery](tests/test_update.py), [installed file checks](tests/test_agent_setup.py), [migration](docs/MIGRATION.md) |
 
 ## Release verification
 

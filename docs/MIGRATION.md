@@ -33,14 +33,24 @@ are blocked. The updater checks GitHub's tag or branch and commit ZIP comment
 over HTTPS, validates paths, checks package metadata and runs the selected
 installer in a private folder. This trusts GitHub and the publisher. There
 is no separate signing key. A matching version without a recorded commit
-needs one verified replacement. A healthy repeat checks the installation
-without reinstalling. Modified skills block replacement.
+needs one verified replacement. An unreadable source record also requires
+verification. The check compares the launcher, Python modules and packaged
+skill with the file hashes recorded at installation. Missing or changed
+modules require repair even when the demo works. A healthy repeat skips
+installation. Modified client skills block replacement.
 
 The updater keeps the old environment until dependency, Stata revision (when
 enabled), demo, doctor and skill checks pass. A failed upgrade restores it.
 After a hard interruption check `recovery_available` and run
 `python3 -I scripts/setup_agent.py recover` with no other installer running.
-Keep backups. The direct `upgrade --wheel PATH` route remains available for
+Recovery restores the previous Python environment first. It checks saved
+skills against the original locations and contents and preserves later
+user edits. If it reports a conflict, keep the backup, check the reported
+paths and retry recovery once the original locations are available.
+If the interruption happened before replacement began, recovery simply
+clears the pending backup. Run check again before retrying the update.
+
+The direct `upgrade --wheel PATH` route remains available for
 trusted offline core wheels. It does not establish a GitHub commit or use the
 online updater's rollback. Standalone installations stay in their original
 environment. Old connections still need the v0.1 procedure above.

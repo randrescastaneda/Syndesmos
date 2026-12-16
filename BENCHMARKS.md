@@ -53,21 +53,23 @@ python benchmarks/refresh.py --require-reuse
 python benchmarks/questions.py
 ```
 
-On macOS arm64 with Python 3.14.4 the fixture used 1,000 tiny Python files,
+The review run compared v0.2.0 with `5a4499e` on macOS arm64 using
+Python 3.14.4. The fixture used 1,000 tiny Python files,
 each with one recursive call. Times include starting a process, loading the
 CLI, source checks and JSON. Query times are median and 95th percentile of
 20 warm calls. Each other row is one run. Reads and bytes count eligible
 source content only and were identical in both versions.
 
-| Operation | v0.2.0 ms | Branch ms | Reads / bytes | Python parses before → after | Sites relinked in each |
+| Operation | v0.2.0 ms | 5a4499e ms | Reads / bytes | Python parses before → after | Sites relinked in each |
 |---|---:|---:|---:|---:|---:|
-| Cold index | 266.2 | 278.0 | 2,000 / 59,560 | 1,000 → 1,000 | 1,000 |
-| Callers, median / 95th | 160.0 / 191.9 | 142.5 / 205.4 | 1,000 / 29,780 | 0 → 0 | 0 |
-| Unchanged refresh | 220.1 | 215.3 | 2,000 / 59,560 | 0 → 0 | 0 |
-| One changed body | 258.3 | 234.7 | 2,000 / 59,560 | 1,000 → 1 | 1,000 |
+| Cold index | 290.8 | 245.2 | 2,000 / 59,560 | 1,000 → 1,000 | 1,000 |
+| Callers, median / 95th | 159.8 / 204.9 | 138.2 / 227.9 | 1,000 / 29,780 | 0 → 0 | 0 |
+| Unchanged refresh | 255.0 | 224.6 | 2,000 / 59,560 | 0 → 0 | 0 |
+| One changed body | 246.8 | 206.5 | 2,000 / 59,560 | 1,000 → 1 | 1,000 |
 
-The final database grew from 888,832 to 1,519,616 bytes. Timings varied
-between runs. The reliable improvement was the number of parses. Refresh
+The final database grew from 897,024 to 1,564,672 bytes after the edit. Timings varied
+between runs. The median query was faster in this run and the 95th percentile
+was slower. The reliable improvement was the number of parses. Refresh
 reads twice for final validation. SQLite query plans used the existing
 incoming, outgoing and symbols indexes. No extra lookup indexes were needed.
 
@@ -82,17 +84,17 @@ when it contains no expected site. Both get the same domain terms.
 Tokens count returned evidence plus entire opened files, using optional
 `--tokens` with tiktoken 0.14.0 and o200k_base. No model was asked to answer.
 The source scan runs in-process and map queries include CLI startup. A
-separate cold map build took 175.9 ms.
+separate cold map build took 164.6 ms.
 
 | Request and strategy | Correct / expected | Missed / extra | Irrelevant files | Tokens | ms |
 |---|---:|---:|---:|---:|---:|
-| Change resolve, source | 3 / 3 | 0 / 0 | 14 | 30,069 | 4.4 |
-| Change resolve, map | 3 / 3 | 0 / 0 | 0 | 6,907 | 76.8 |
-| Adjust income for inflation, source | 1 / 1 | 0 / 0 | 5 | 10,413 | 6.0 |
-| Adjust income for inflation, map | 1 / 1 | 0 / 0 | 0 | 1,277 | 147.2 |
+| Change resolve, source | 3 / 3 | 0 / 0 | 14 | 30,069 | 4.3 |
+| Change resolve, map | 3 / 3 | 0 / 0 | 0 | 6,925 | 77.2 |
+| Adjust income for inflation, source | 1 / 1 | 0 / 0 | 5 | 10,413 | 6.5 |
+| Adjust income for inflation, map | 1 / 1 | 0 / 0 | 0 | 1,582 | 165.8 |
 
 On the development checkout the initial resolve context alone measured
-about 960 tokens. Four paraphrases with no matching target words found
+947 tokens. Four paraphrases with no matching target words found
 0/4 targets in the first three results. Supplying hand-selected domain terms
 found 4/4. This small example measures literal retrieval and the effect of
 query wording. It cannot establish semantic quality, agent behavior or savings.

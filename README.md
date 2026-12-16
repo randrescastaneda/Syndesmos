@@ -31,9 +31,9 @@ the [optional project instruction](docs/DEVELOPMENT.md#optional-project-guidance
 Clients decide which guidance to follow. No project files are installed.
 Each clone and cloud session needs its own local map outside the project.
 
-On this branch try the [new queries and diagram](docs/DEVELOPMENT.md#find-evidence)
+With the development version, try the [new queries and diagram](docs/DEVELOPMENT.md#find-evidence)
 and [managed update preview](docs/MIGRATION.md#managed-updates-after-v020).
-These additions are pending release. See the [verification checklist](docs/MAP_FIRST.md).
+These additions are unavailable in v0.2.0. See the [verification checklist](docs/MAP_FIRST.md).
 
 ## Use the terminal
 
@@ -67,7 +67,7 @@ syndesmos status
 syndesmos symbols
 ```
 
-Expect a map outside the project, counts, any missing language tools and a list of names. Replace NAME with one of those names.
+Expect a map outside the project, counts, any missing language tools and a list of names. Replace NAME with one of those names. The first four questions below use the development version. With v0.2.0, start with callers, callees or impact.
 
 | Ask your agent | Terminal |
 |---|---|

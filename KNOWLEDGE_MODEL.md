@@ -26,14 +26,18 @@ Use one-based inclusive source lines and slash-separated relative paths. Scope s
 A definition ID is specific to one workspace snapshot. The project ID, qualified
 name, kind and inclusive range support inspection. A line-only declaration
 uses the start line as its end. Python method names include their class.
-Use `@ID` for a precise selection within a snapshot. Search ranks evidence
+Use `@ID` for a precise selection within a snapshot. Stata variable IDs
+distinguish versions even when the same statement appears twice in the
+declared order. A script keeps its relative path as its qualified name. Search ranks evidence
 for navigation. It never creates a relationship.
 
 Only a bounded first nonempty Python docstring line, the first adjacent R
 roxygen2 line or a contiguous Stata `///` header above a program contributes
 summary words. The index records the location and word hashes. Missing,
 filtered, disabled and attached documentation are distinct. Parameters omit
-defaults and values. Words in documentation and names remain untrusted.
+defaults and values. Nested R functions keep their own parameters.
+The summary filter skips likely credentials, including authorization lines.
+Word hashes can still reveal a match to someone who guesses a term. Words in documentation and names remain untrusted.
 Test candidates in context are static callers selected by filename.
 Verify assertions before claiming coverage. Subject matches for notes can span duplicate names.
 

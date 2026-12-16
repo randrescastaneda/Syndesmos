@@ -1,145 +1,62 @@
 # Syndesmos
 
-**Understand what holds your code together.**
+See which reports depend on a calculation, trace a Stata variable to its inputs and keep the reasoning behind a decision. Syndesmos reads Python, R and Stata files without running them. It saves a local map with file names and line numbers. A plain folder is enough.
 
-Syndesmos gives Codex and Claude Code a current, source-linked map of functions and selected data transformations across Python, R and Stata projects. A folder of scripts is enough.
+[Website](https://randrescastaneda.github.io/Syndesmos/) · [First project](docs/GETTING_STARTED.md) · [Working across projects](docs/DEVELOPMENT.md) · [Evidence](docs/EVIDENCE.md) · [Migration from v0.1](docs/MIGRATION.md)
 
-**[Release v0.1.0](https://github.com/randrescastaneda/Syndesmos/releases/tag/v0.1.0).** The [workspace guide](docs/DEVELOPMENT.md) covers Python, native R package analysis, Stata programs and ordered variable lineage, polling refresh, read-only MCP tools and opt-in hooks for both clients. See [decision and run evidence](docs/EVIDENCE.md) to review attributed assumptions and compare scenario-specific events separately from static predictions. See the [private pilot](docs/PRIVATE_PILOT.md) for results on four pinned projects.
+**Version guide** · This checkout describes 0.2.0. Until that release is available, use a trusted copy of this revision to try these instructions. The v0.1.0 download has the older interface.
 
-[Website and documentation](https://randrescastaneda.github.io/Syndesmos/) · [Worked examples](https://randrescastaneda.github.io/Syndesmos/examples.html) · [CLI reference](https://randrescastaneda.github.io/Syndesmos/reference.html)
+## Use an AI agent
 
-## Install and try it
-
-For manual setup, get the [latest release](https://github.com/randrescastaneda/Syndesmos/releases/latest) from GitHub. Under **Assets**, choose **Source code (zip)**. You can download it without a GitHub account. For v0.1.0, follow the [current installation guide](https://randrescastaneda.github.io/Syndesmos/docs.html#agent-install) even if the README inside the ZIP refers to the original private preview.
-
-### Paste this into your local coding agent
-
-Start in any folder. Your agent downloads the selected version, installs Syndesmos and tests the sample. A cloud session installs on the cloud machine.
+In local Codex or Claude Code with terminal access, ask “Install Syndesmos on my computer.” If your agent needs the project address, copy this request.
 
 <!-- install-prompt -->
 ```text
-Install Syndesmos locally from https://github.com/randrescastaneda/Syndesmos
-using the official release. No Git checkout is needed.
-Never request tokens in chat.
-Use the latest stable GitHub Release unless I specify an exact tag.
-Stop on access errors or missing releases. Never substitute a branch.
-Resolve the tag to a commit. Download its GitHub ZIP, check the ZIP comment
-matches that commit and extract safely to a new folder under ~/.syndesmos/sources.
-From the extracted root use Python 3.11+ with -I to run scripts/setup_agent.py check --json.
-If a different version is installed, report it and stop. Otherwise run
-scripts/setup_agent.py install --sample --json with the same Python and -I.
-Add --client codex in Codex or --client claude in Claude Code. Configure only this client.
-Leave my projects, PATH, hooks and trust settings alone. Preserve conflicting settings.
-Verify the installed version matches the release. Use the returned executable to run
-callers total --workspace survey. Expect report at survey.py:13 and baseline at survey.py:20.
-Report version, commit, paths, test results and any restart or trust step.
+Install Syndesmos on my computer from https://github.com/randrescastaneda/Syndesmos.
+Use the latest stable release with the CLI-only design (0.2.0 or newer).
+Follow its packaged skill, install it for this agent and verify setup.
+Stop if unavailable. Leave my projects and other settings alone.
 ```
 
-To pin a version, add `Use exact tag v0.1.0` or choose another [release tag](https://github.com/randrescastaneda/Syndesmos/releases). See the [agent guide](docs/AGENT_SETUP.md) for GitHub downloads, client settings and maintenance.
+Restart your agent if needed. Open your project and ask “Use Syndesmos to map my current project.” Then ask “Explain how this project works. Cite files and lines and tell me what you couldn't check.”
 
-### Install manually
+A skill is a guide an agent follows. Other agents with terminal access can read the [same guide](src/syndesmos/SKILL.md). A cloud session installs on the cloud machine. Results shared with an agent may reach its provider.
 
-**First time?** Follow the [step-by-step installation and test guide](docs/GETTING_STARTED.md) for Windows, macOS or Linux. It starts with a ZIP download and includes expected results for Python, R and Stata.
+## Use the terminal
 
-Use **Python 3.11 or later** with SQLite. From a trusted copy of this repository, run these commands. The core needs no R, Stata, GitNexus, API key or background service.
+From the extracted source folder use Python 3.11 or newer. Run `python3 -I scripts/setup_agent.py install` on macOS or Linux, or `py -3 -I scripts/setup_agent.py install` in Windows PowerShell. Look for “Demo passed”. The [first project guide](docs/GETTING_STARTED.md) shows how to use the printed command path. No agent or Git account is required.
 
-**macOS or Linux**
+In your own project run
 
 ```sh
-python3 -m venv .venv
-. .venv/bin/activate
-python -m pip install .
-syndesmos demo
-```
-
-**Windows PowerShell** (no activation script needed)
-
-```powershell
-py -3 -m venv .venv
-.\.venv\Scripts\python.exe -m pip install .
-$syndesmos = (Resolve-Path .\.venv\Scripts\syndesmos.exe).Path
-& $syndesmos demo
-```
-
-The demo uses a temporary project, finds `report` and `baseline` calling `total`, then cleans up. Run `syndesmos doctor` to see which optional analyzers are available. In PowerShell use `& $syndesmos` in place of `syndesmos` in the examples below.
-
-**Already use uv?** Run `uv tool install .` from the checkout for a persistent isolated command. If the command is missing from PATH, run `uv tool update-shell` and reopen the terminal.
-
-**Installing offline?** Download and extract the `syndesmos-wheel` artifact from a successful full [Tests run](https://github.com/randrescastaneda/Syndesmos/actions/workflows/tests.yml) on a reviewed main revision or release tag. Sign in to download Actions artifacts. New CI wheels expire after seven days. Never install a PR artifact as a release. From the extracted folder, use the virtual environment steps above and replace `install .` with `install --no-index --find-links . syndesmos`. Keep the environment after installation. In a new terminal, reactivate it on macOS or Linux, or set `$syndesmos` to the full path of the executable on Windows. See the [workspace guide](docs/DEVELOPMENT.md) for R, Stata, updates and removal.
-
-## Map a project
-
-For your own project, open a terminal in its directory, run `syndesmos index .` and then `syndesmos callers NAME` with an actual function name. Use `syndesmos status` to check coverage.
-
-The source checkout also includes a small example. The offline wheel includes the built-in demo only. From the checkout, run the following commands.
-
-```sh
-cd examples/python
 syndesmos index .
-syndesmos callers total
 syndesmos status
+syndesmos symbols
 ```
 
-Expect four definitions, three static call sites and these two possible callers.
+Expect a map outside the project, counts, any missing language tools and a list of names. Replace NAME with one of those names.
 
-```text
-survey.py:13  report -> total
-survey.py:20  baseline -> total
-```
-
-Return to the checkout with `cd ../..`. The default database lives under `~/.syndesmos`. Its name depends on the absolute project directory. Run queries from that same directory, including after `index PATH`. The index command prints the database path. Use `--db PATH` on each command to select another database or work from anywhere. Keep databases outside the indexed directories and private, especially if you store notes or run histories.
-
-- After edits, repeat `syndesmos index .` to refresh a stale map. A failed parse leaves the previous snapshot intact.
-- For missing tools, run `syndesmos doctor`. For a list of commands use `syndesmos --help`. Add `--json` to obtain machine-readable results.
-- Only run Python from a trusted environment. Inside an unfamiliar project use the installed command with a trusted PATH and no project entries in PYTHONPATH, or `python -I -m syndesmos` from your trusted virtual environment. Isolated mode excludes the working directory and ignores PYTHONPATH.
-
-### Reading results
-
-JSON includes `schema_version`, `status`, `digest` and `diagnostics`. A stale digest identifies the stored snapshot. Errors without a snapshot result use null. Only `ok` exits zero. A known function can have an empty `callers` list. An unknown name returns `unknown`, and multiple definitions return `ambiguous` with candidate locations. Locations use relative paths and one-based lines.
-
-- Static sites indicate possible calls. The analyzer reads source without importing it. It resolves bare calls in top-level function bodies to definitions in the same file, including async functions. Each occurrence counts separately.
-- Check diagnostics for unresolved calls and unsupported scopes. The map excludes nested scopes, methods, comprehensions, decorators, defaults and import resolution. Dynamic dispatch and arbitrary rebinding remain outside its model. Counts of unresolved items include scope diagnostics. Results cover the selected subset only.
-- Select a small project. Each query scans eligible files. Use `--limit` and `--offset` to page through matches and diagnostics. Discovery skips hidden entries, symlinks, common build and environment directories, and conventional credential names such as `secrets.py` and `credentials.py`. Filename filters cannot identify arbitrary private data. Keep sensitive inputs out of the selected folder. The database holds paths, hashes, identifiers and locations without source bodies.
-
-## What should an agent know before it edits?
-
-Suppose you ask it to change the way a survey adjusts for prices. The agent should be able to tell you which calculations use the adjustment, when a program skips it and what to test. Every answer should point back to a definition, a call site, a documented decision or a recorded run.
-
-| Question | Evidence in this project |
+| Ask your agent | Terminal |
 |---|---|
-| Does every report adjust for prices? | [Python](examples/python/survey.py) returns the unadjusted total when CPI is missing. |
-| Which package performs the calculation? | [The R caller](examples/r/survey/R/report.R) explicitly invokes [the prices package](examples/r/prices/R/deflate.R). |
-| Where does real welfare come from? | [The Stata manifest](examples/stata/manifest.json) orders two files that link the result to labor, transfers and CPI. |
+| Which functions use NAME? | `syndesmos callers NAME` |
+| What does NAME call? | `syndesmos callees NAME` |
+| What would happen if I changed NAME? | `syndesmos impact NAME` |
+| Update the map and tell me what changed. | `syndesmos refresh` |
+| Which maps include this folder? | `syndesmos workspaces` |
+| Check my setup and explain missing coverage. | `syndesmos doctor` |
 
-These examples describe the same idea in three languages. A shared concept alone does not establish that one program calls another.
+Calls are possibilities. See the [language limits](docs/DEVELOPMENT.md) before interpreting an empty result. Try the optional [household income example](docs/GETTING_STARTED.md#optional-example) or see the [generated command reference](https://randrescastaneda.github.io/Syndesmos/reference.html).
 
 ## Start development
 
-Read [AGENTS.md](AGENTS.md), [contributing and CI](CONTRIBUTING.md) and the [Codex Cloud guide](docs/CODEX_CLOUD.md). For development use `python -m pip install -e .` in the active environment, then run both checks from the checkout.
+Read [AGENTS.md](AGENTS.md) and [Contributing](CONTRIBUTING.md). In a separate Python environment run
 
 ```sh
+python -m pip install -e .
 python scripts/check_foundation.py
 python -m unittest discover -s tests -v
 ```
 
-The foundation check validates reference data. The test suite exercises the [SYN-001 contract](docs/FIRST_TASK.md) in temporary projects. The [workspace specification](docs/SYN-002.md) describes identity and isolation. See the [roadmap](ROADMAP.md) for evidence and the next milestones.
+The first check validates the reference examples. The tests exercise the product. See [requirements](PRD.md), [architecture](ARCHITECTURE.md), [knowledge model](KNOWLEDGE_MODEL.md), [roadmap](ROADMAP.md) and [benchmarks](BENCHMARKS.md).
 
-## Design guide
-
-| Document | What it decides |
-|---|---|
-| [Vision](VISION.md) | Who the project serves and why |
-| [Product requirements](PRD.md) | User stories and acceptance criteria |
-| [Architecture](ARCHITECTURE.md) | Local indexing, language adapters and agent integration |
-| [Knowledge model](KNOWLEDGE_MODEL.md) | Identity, relationships, provenance and uncertainty |
-| [Roadmap](ROADMAP.md) | Order of work and release gates |
-| [Benchmarks](BENCHMARKS.md) | Correctness, refresh behavior and cost of agent tasks |
-| [Agent guide](AGENTS.md) | How to make and verify changes here |
-
-## Name and distribution
-
-The Greek *syndesmos* (σύνδεσμος) means [a bond that holds things together](https://www.billmounce.com/greek-dictionary/syndesmos). See the [release assessment](docs/RELEASE.md) for installation results. The project is independent of GitNexus.
-
-## License
-
-Syndesmos is licensed under the [Apache License, Version 2.0](LICENSE). See [NOTICE](NOTICE) and [third-party notices](THIRD_PARTY_NOTICES.txt) for attribution.
+[Apache License 2.0](LICENSE) · [Notice](NOTICE) · [Third-party notices](THIRD_PARTY_NOTICES.txt)

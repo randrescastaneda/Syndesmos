@@ -108,6 +108,9 @@ def refresh(db, roots, previous=None, documentation=None):
         "CREATE TABLE IF NOT EXISTS candidate_names (occurrence INTEGER PRIMARY KEY, name TEXT)"
     )
     db.execute("DELETE FROM candidate_names")
+    db.execute("""CREATE TABLE IF NOT EXISTS r_candidates (
+        occurrence INTEGER, member TEXT, PRIMARY KEY(occurrence, member))""")
+    db.execute("DELETE FROM r_candidates")
     for table in TABLES:
         db.execute(f"DELETE FROM {table}")
     db.executemany("INSERT INTO files VALUES (?, ?, ?)", hashes)
@@ -223,6 +226,15 @@ def refresh(db, roots, previous=None, documentation=None):
             ),
         )
         if reason:
+            if ref.candidate_packages:
+                db.executemany(
+                    "INSERT INTO r_candidates VALUES (?, ?)",
+                    (
+                        (ordinal, peer)
+                        for peer, facts in graph.items()
+                        if any(pkg in facts.packages for pkg in ref.candidate_packages)
+                    ),
+                )
             if ref.spelling and ref.spelling != ref.target:
                 db.execute(
                     "INSERT INTO candidate_names VALUES (?, ?)", (ordinal, ref.target)
@@ -838,20 +850,22 @@ def context(db, definition, depth):
 
 
 def uncertain_callers(db, definition, *, count=False):
-    source = """FROM sites s JOIN definitions d ON d.id=s.owner
-        LEFT JOIN candidate_names c ON c.occurrence=s.occurrence
-        WHERE s.target IS NULL AND s.kind='CALLS'
-        AND (s.spelling=? OR c.name=?) AND d.language=?
-        AND ((s.package='' AND d.member=?) OR (s.package<>'' AND s.package=?))"""
     name = definition["name"]
-    # Qualified R calls can come from other members. Plain folders use the
-    # filename as a prefix, which is not evidence of a package.
-    package = ""
-    if definition["language"] == "r" and definition["kind"] == "function":
-        prefix = definition["qualified_name"].removesuffix("." + name)
-        if prefix != definition["file"]:
-            package = prefix
-    params = (name, name, definition["language"], definition["project_id"], package)
+    pid = definition["project_id"]
+    source = """FROM sites s JOIN definitions d ON d.id=s.owner
+        WHERE s.target IS NULL AND s.kind='CALLS' AND d.language=? """
+    if definition["language"] == "r":
+        if definition["kind"] != "function":
+            return 0 if count else []
+        # One unresolved occurrence can be a lead for several imported packages.
+        source += """AND s.spelling=? AND (
+            (s.package='' AND d.member=?) OR EXISTS (
+            SELECT 1 FROM r_candidates c WHERE c.occurrence=s.occurrence AND c.member=?))"""
+        params = ("r", name, pid, pid)
+    else:
+        source += """AND d.member=? AND (s.spelling=? OR EXISTS (
+            SELECT 1 FROM candidate_names c WHERE c.occurrence=s.occurrence AND c.name=?))"""
+        params = (definition["language"], pid, name, name)
     if count:
         return db.execute("SELECT count(*) " + source, params).fetchone()[0]
     return rows(

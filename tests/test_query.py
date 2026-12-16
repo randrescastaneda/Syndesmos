@@ -9,6 +9,48 @@ from syndesmos import store
 
 
 class QueryTests(unittest.TestCase):
+    def test_context_scope_summary_and_separate_status_pages(self):
+        from syndesmos.query import query
+
+        root = self.db.parent / "maps"
+        root.mkdir()
+        peers = [root / str(i) for i in range(4)]
+        for peer in peers:
+            peer.mkdir()
+            (peer / "source.py").write_bytes(b"def fn(): missing()\n")
+        db = root / "db"
+        projects = store.run(db, peers[0], projects=peers[1:])["projects"]
+        selected = projects[-1]["id"]
+        for name in ("fn", None):
+            page = query(
+                db, "context", project_id=selected, limit=1, **({"name": name} if name else {})
+            )
+            self.assertEqual(page["projects"][0]["id"], selected)
+            self.assertEqual(page["returned"]["projects"], 1)
+            self.assertEqual(page["omitted"]["projects"], 3)
+            self.assertNotIn("next_offset", page)
+            self.assertIn("status", page["more_context"])
+            self.assertIn("projects", page["more_context"])
+            if not name:
+                self.assertEqual(page["omitted"]["diagnostics"], 4)
+                self.assertIn("status", page["expand"])
+
+    def test_context_impact_cap_is_distinct_from_later_pages(self):
+        from syndesmos.query import query
+
+        self.file.write_text(
+            "def f(): pass\ndef via(): f()\n"
+            + "".join(f"def g{i}(): via()\n" for i in range(1001)),
+            encoding="utf8",
+        )
+        store.run(self.db, self.file.parent)
+        for offset in (0, 900):
+            page = query(self.db, "context", name="f", offset=offset, limit=100)
+            self.assertTrue(page["truncated"])
+            self.assertIn("impact", page["more_context"])
+            self.assertIn("1000", page["more_context"])
+            self.assertEqual(page["omitted"].get("impact", 0), 900 - offset)
+
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)

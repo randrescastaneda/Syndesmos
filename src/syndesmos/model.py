@@ -2,7 +2,7 @@
 
 import json
 from collections import defaultdict
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from hashlib import sha256
 
 
@@ -34,6 +34,7 @@ class Reference:
     version: int | None = None
     target_file: str = ""
     spelling: str = ""
+    candidate_packages: tuple[str, ...] = ()
 
 
 @dataclass
@@ -72,6 +73,8 @@ def resolve(graph):
                     for package in sorted(facts.imports)
                     if any(ref.target in graph[pid].packages[package] for pid in packages[package])
                 ]
+                if available:
+                    ref = replace(ref, candidate_packages=tuple(available))
                 if len(available) != 1 or len(packages[available[0]]) != 1:
                     reason = "ambiguous import" if available else "unresolved import"
                 else:

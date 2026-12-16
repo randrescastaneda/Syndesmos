@@ -132,8 +132,12 @@ syndesmos context preview --workspace caller-review --json
 Each of the seven functions takes an argument named `api`. The source alone
 does not tell us which function was passed. Check `returned` for the current
 page and `omitted` for entries after it. Follow `next_offset` on **context**
-to reach every remaining section, including `uncertain_callers`. Keep the
-same selector, name or exact ID, language, project, depth and page size.
+for more matches, including `uncertain_callers` and warnings about a
+specific definition. Use **status** and its own pages for projects and
+workspace warnings, including those omitted from an unnamed overview.
+The impact limit of 1,000 also limits suggested tests. If truncated, check
+callers of affected names and continue from those names.
+Keep the same selector, name or exact ID, language, project, depth and page size.
 If the snapshot changes, start again. The callers command lists linked sites
 only. An empty result for `linked` covers this map only.
 

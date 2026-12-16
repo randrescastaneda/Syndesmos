@@ -64,9 +64,11 @@ def query(db, command, **arguments):
         result["diagnostics"] = [
             {"reason": "Missing analyzer. Check doctor and status for coverage."}
         ]
-    if command != "status" and (result["counts"]["unresolved"] or result["missing"]):
+    if command != "status" and (
+        result["counts"]["unresolved"] or result["missing"] or len(result["projects"]) > limit
+    ):
         result["more_context"] = (
-            "Use status --json on the same map for coverage and warnings. "
+            "Use status --json on the same map for projects and warnings. "
             "Page those separately with --offset and the next_offset from status."
         )
     if result.get("relevant_gaps"):
@@ -81,6 +83,17 @@ def query(db, command, **arguments):
     if command == "context":
         result["omitted"] = {}
         result["returned"] = {}
+        selected = result.get("definition", {}).get(
+            "project_id", arguments.get("project_id")
+        )
+        if selected:
+            result["projects"].sort(key=lambda row: row["id"] != selected)
+        if result.get("truncated"):
+            result["more_context"] = (
+                "The 1000-name impact cap limits impact and test candidates. "
+                "Continue from affected names with callers or impact. "
+                + result.get("more_context", "")
+            )
         if "overview" in result:
             remaining = result.pop("overview_total", 0) - offset - limit
             if remaining > 0:
@@ -134,7 +147,7 @@ def query(db, command, **arguments):
                     "Use status with --offset to page through diagnostics and projects"
                 )
         result[key] = values[start : start + limit]
-        if command == "context" and pageable:
+        if command == "context" and (pageable or key == "projects"):
             result["returned"][key] = len(result[key])
             if not already_paged and len(values) > start + limit:
                 result["omitted"][key] = len(values) - start - limit
@@ -147,7 +160,7 @@ def query(db, command, **arguments):
     if command == "context":
         if "next_offset" in result:
             result["expand"] = (
-                "Repeat context with the same arguments, map, language and project. "
+                "Repeat context for the same selection, map, language and project. "
                 f"Use --depth {arguments.get('depth', 3)} --limit {limit} "
                 f"--offset {result['next_offset']} for the remaining entries. "
                 "Check snapshot before combining pages."
@@ -163,4 +176,6 @@ def query(db, command, **arguments):
             )
         elif "overview" not in result:
             result["expand"] = "Check symbols, scope and analyzer coverage with status."
+        if "overview" in result and "diagnostics" in result["omitted"]:
+            result["expand"] += " Use status for workspace diagnostics."
     return result

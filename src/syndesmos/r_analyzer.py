@@ -55,7 +55,7 @@ def runtime(executable, modified):
                 stderr=subprocess.DEVNULL,
                 text=True,
             )
-        return "r-parse/6-" + version if version else None
+        return "r-parse/7-" + version if version else None
     except (OSError, subprocess.SubprocessError):
         return None
 
@@ -140,11 +140,17 @@ def collect(files, result):
 
     functions = []
     declarations = []
+    bindings = set()
     expressions = list(parse(inputs)) if "_targets.R" in inputs else parse(inputs)
     drivers = r_targets.drivers(inputs, expressions)
     for file, tokens in expressions:
         if not tokens:
             continue
+        if file in drivers and len(tokens) >= 3:
+            if tokens[0][2] == "SYMBOL" and tokens[1][2] in ("LEFT_ASSIGN", "EQ_ASSIGN"):
+                bindings.add(tokens[0][3])
+            if tokens[-1][2] == "SYMBOL" and tokens[-2][2] == "RIGHT_ASSIGN":
+                bindings.add(tokens[-1][3])
         if (
             len(tokens) < 3
             or tokens[0][2] != "SYMBOL"
@@ -169,16 +175,30 @@ def collect(files, result):
         functions.append((definition, tokens))
 
     local = {d.name for d, _ in functions}
+    bindings.update(local)
     steps = [
-        step for file, tokens in declarations
-        for step in r_targets.declarations(tokens, file, result, local)
+        step
+        for file, tokens in declarations
+        for step in r_targets.declarations(tokens, file, result, bindings)
     ]
     r_targets.dependencies(steps, result)
     for owner, tokens in functions + steps:
         bound = set()
+        quoted = 0
         callback_end = (0, 0)
         nested_end = (0, 0)
         for i, (line, col, kind, target) in enumerate(tokens):
+            if kind == "'('" and (
+                quoted
+                or (
+                    i
+                    and tokens[i - 1][2] == "SYMBOL_FUNCTION_CALL"
+                    and tokens[i - 1][3] in r_targets.QUOTING
+                )
+            ):
+                quoted += 1
+            elif quoted and kind == "')'":
+                quoted -= 1
             if (line, col) <= nested_end:
                 continue
             if i > 2 and ":" in target and tokens[i - 1][2] in ("LEFT_ASSIGN", "EQ_ASSIGN"):
@@ -193,7 +213,7 @@ def collect(files, result):
                     "anonymous callback grouped under enclosing function",
                     owner.name,
                 )
-            if (line, col) > callback_end:
+            if not quoted and (line, col) > callback_end:
                 if kind == "SYMBOL_FORMALS":
                     bound.add(target)
                     parameters = result.metadata[owner]["parameters"]
@@ -224,6 +244,8 @@ def collect(files, result):
                     scope = "imports"
                 if len(packages) > 1:
                     reason = "ambiguous import"
+            if quoted:
+                reason = "quoted R expression"
             result.references.append(
                 Reference(
                     owner,

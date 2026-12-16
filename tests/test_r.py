@@ -32,11 +32,81 @@ class RTests(unittest.TestCase):
             )
 
     @unittest.skipUnless(shutil.which("Rscript"), "Rscript unavailable")
+    def test_quoted_namespace_calls_are_not_confirmed(self):
+        (self.a / "R/report.R").write_bytes(
+            b"report <- function() {\n"
+            b"  quote(nested(prices:::deflate(1, 2)))\n"
+            b"  expression(prices::deflate(1, 2))\n"
+            b"  prices:::deflate(1, 2)\n"
+            b"}\n"
+        )
+        self.build()
+        self.assertEqual([r["line"] for r in store.run(self.db, name="deflate")["callers"]], [4])
+        rows = store.run(self.db, name="report", direction="callees")["callees"]
+        self.assertEqual(
+            [
+                r["line"]
+                for r in rows
+                if r["target"] == "deflate" and r["reason"] == "quoted R expression"
+            ],
+            [2, 3],
+        )
+
+    @unittest.skipUnless(shutil.which("Rscript"), "Rscript unavailable")
+    def test_pipeline_driver_bindings_and_unsupported_forms(self):
+        root = self.a.parent / "pipeline"
+        root.mkdir()
+        (root / "steps.R").write_bytes(
+            b"work <- function(x) x\ntargets::tar_target(first, work(1))\n"
+        )
+        driver = root / "_targets.R"
+        driver.write_bytes(
+            b'source("./steps.R")\ntar_target <- other\n'
+            b"list(tar_target(fake, work(1)), targets::tar_target(real, work(first), pattern = map(first)))\n"
+            b"list(targets::tar_target(x, substitute(work(first))), targets::tar_target(y, bquote(work(first))), targets::tar_target(z, alist(work(first))))\n"
+            b"list(tar_target(not_recognized, work(first))) + other()\n"
+        )
+        result = store.run(self.db, root)
+        self.assertEqual(
+            sorted(s["caller"] for s in store.run(self.db, name="work")["callers"]),
+            ["first", "real"],
+        )
+        warnings = {(r["line"], r["reason"]) for r in result["diagnostics"]}
+        self.assertIn((3, "unsupported targets pattern"), warnings)
+        self.assertIn((5, "unsupported targets wrapper"), warnings)
+
+    def test_unsupported_short_function_in_command(self):
+        from syndesmos import r_targets
+        from syndesmos.model import Analysis
+
+        result = Analysis()
+        tokens = [
+            (1, i, kind, text)
+            for i, (kind, text) in enumerate(
+                [
+                    ("SYMBOL_FUNCTION_CALL", "tar_target"),
+                    ("'('", "-"),
+                    ("SYMBOL", "a"),
+                    ("','", "-"),
+                    ("'\\\\'", "1:28"),
+                    ("'('", "-"),
+                    ("SYMBOL_FORMALS", "x"),
+                    ("')'", "-"),
+                    ("SYMBOL", "x"),
+                    ("')'", "-"),
+                ]
+            )
+        ]
+        self.assertEqual(list(r_targets.declarations(tokens, "_targets.R", result, set())), [])
+        self.assertEqual(result.diagnostics[0]["reason"], "unsupported targets declaration")
+
+    @unittest.skipUnless(shutil.which("Rscript"), "Rscript unavailable")
     def test_targets_package_and_shadowing(self):
         (self.b / "_targets.R").write_bytes(
             b"list(tar_target(ordinary, deflate(1, 2)), targets::tar_target(real, deflate(1, 2)))"
         )
-        (self.b / "R/other.R").write_bytes(b"tar_target <- function(name, command) NULL")
+        driver = self.b / "_targets.R"
+        driver.write_bytes(b"tar_target <- function(name, command) NULL\n" + driver.read_bytes())
         store.run(self.db, self.b)
         result = store.run(self.db, name="deflate")
         self.assertEqual([s["caller"] for s in result["callers"]], ["real"])

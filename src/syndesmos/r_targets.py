@@ -1,8 +1,11 @@
 """Read literal targets declarations from parsed R expressions. Never source files."""
 
 import re
+from pathlib import PurePosixPath
 
 from .model import Definition, Reference
+
+QUOTING = {"quote", "expression", "substitute", "bquote", "alist"}
 
 
 def arguments(tokens):
@@ -34,6 +37,9 @@ def declarations(tokens, file, result, local):
         tokens = tokens[2:]
     if tokens[0][2:] in (("SYMBOL_FUNCTION_CALL", "list"), ("SYMBOL_FUNCTION_CALL", "c")):
         expressions = arguments(tokens)
+        if not expressions or tokens[0][3] in local:
+            result.warn(file, tokens[0][0], "unsupported targets wrapper")
+            return
     else:
         expressions = [tokens]
     for expr in expressions:
@@ -70,9 +76,9 @@ def declarations(tokens, file, result, local):
             or name[0][3] == "-"
             or not command
             or any(
-                t[2] in ("FUNCTION", "LEFT_ASSIGN", "RIGHT_ASSIGN", "EQ_ASSIGN", "FOR", "'~'")
-                or t[2:]
-                in (("SYMBOL_FUNCTION_CALL", "quote"), ("SYMBOL_FUNCTION_CALL", "expression"))
+                ":" in t[3]  # The R parser gives both function spellings an end position.
+                or t[2] in ("LEFT_ASSIGN", "RIGHT_ASSIGN", "EQ_ASSIGN", "FOR", "'~'")
+                or (t[2] == "SYMBOL_FUNCTION_CALL" and t[3] in QUOTING)
                 for t in command
             )
         ):
@@ -81,6 +87,8 @@ def declarations(tokens, file, result, local):
         owner = Definition("r", file, name[0][3], expr[0][0], "target", expr[0][1])
         result.definitions.append(owner)
         result.ends[owner] = expr[-1][0]
+        if "pattern" in fields or positional:
+            result.warn(file, owner.line, "unsupported targets pattern", owner.name)
         yield owner, command
 
 
@@ -103,8 +111,10 @@ def drivers(files, expressions):
             match = re.match(
                 r"""(['"])([a-zA-Z0-9_./ -]+)\1""", lines[line - 1].expandtabs(8)[col - 1 :]
             )
-            if match and match[2] in files:
-                selected.add(match[2])
+            if match:
+                path = str(PurePosixPath(match[2]))
+                if path in files:
+                    selected.add(path)
     return selected
 
 

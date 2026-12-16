@@ -236,6 +236,17 @@ class StataTests(unittest.TestCase):
         self.assertIn("x v2", graph["mermaid"])
         self.assertIn("x v3", graph["mermaid"])
         self.assertIn("graph", query(self.db, "search", name="x")["expand"])
+        # Both cached includes now reference a changed script. Replay each occurrence.
+        (self.root / "clean.do").write_bytes(b"replace x=x+c\n")
+        store.run(self.db, reconcile=True)
+        changed = store.run(self.db, trace="z")
+        self.assertEqual(changed["external"], ["a", "c"])
+        self.assertEqual(
+            [r["input_version"] for r in changed["lineage"] if r["input"] == "x"], [1, 2, 3]
+        )
+        clean = self.db.with_name("rebuilt")
+        store.run(clean, self.root)
+        self.assertEqual(changed, store.run(clean, trace="z"))
 
     @unittest.skipUnless(REGISTRY, "needs registry")
     def test_mixed_project_graph(self):

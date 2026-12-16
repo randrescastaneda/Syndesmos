@@ -23,7 +23,7 @@ def encode(facts):
     calls = [
         (
             indexes[r.owner],
-            r.target,
+            (r.target, r.target_file) if r.kind == "EXECUTES_FILE" else r.target,
             r.line,
             r.scope,
             r.package,
@@ -51,6 +51,9 @@ def decode(raw, language, path):
         if parameters is not None:
             result.metadata[owner] = {"parameters": parameters}
     for i, target, line, scope, package, reason, kind, target_kind in calls:
+        target_file = ""
+        if kind == "EXECUTES_FILE":
+            target, target_file = target
         result.references.append(
             Reference(
                 result.definitions[i],
@@ -61,6 +64,7 @@ def decode(raw, language, path):
                 package,
                 reason=reason,
                 target_kind=target_kind,
+                target_file=target_file,
                 candidate_packages=(package,) if package else (),
             )
         )

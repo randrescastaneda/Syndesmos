@@ -46,8 +46,9 @@ syndesmos search "deflate CPI real income" --db MAP --json
   Test suggestions use caller paths and filenames. Context only lists current
   observations. History remains in runs and events.
 - Relationship, graph and search queries still read all eligible contents. Changed maps still relink all
-  sites and rewrite snapshot-bound rows. Ordinary R files reuse local facts. R pipelines and
-  Stata still use full analysis on changes. There is no incremental linking or model service.
+  sites and rewrite snapshot-bound rows. Ordinary R files and Stata programs reuse
+  local facts. R pipelines and ordered Stata variable histories still use
+  full analysis on changes. There is no incremental linking or model service.
 - Search uses words only. The small expansion trial reached all four expected
   targets. No separate held-out semantic advantage was established. No model,
   semantic mode or model cache was implemented.

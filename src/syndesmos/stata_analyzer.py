@@ -1,10 +1,11 @@
 """Conservative, line-oriented Stata program and source-driver extraction."""
 
 import re
+from dataclasses import replace
 from importlib.metadata import version
 from pathlib import PurePosixPath
 
-from .model import Definition, Reference
+from .model import Analysis, Definition, Reference, identity
 
 
 def registry_version():
@@ -69,7 +70,7 @@ def unprefix(line, registry, *, program_calls=False):
     return line
 
 
-def collect(files, result):
+def collect(files, result, batch=None):
     sources = {p: b for p, b in files.items() if p.lower().endswith((".ado", ".do"))}
     if not sources:
         return
@@ -77,12 +78,37 @@ def collect(files, result):
         result.missing.add("stata")
         result.warn(min(sources), None, "requires stata-registry 0.6.0")
         return
+    parts = batch("stata", sources, extract) if batch else extract(sources)
+    available = {identity(path): path for path in sources}
+    for path in sources:
+        facts = parts[path]
+        result.definitions.extend(facts.definitions)
+        result.ends.update(facts.ends)
+        result.diagnostics.extend(facts.diagnostics)
+        for ref in facts.references:
+            if ref.kind == "EXECUTES_FILE":
+                choices = {available[key] for key in (ref.target, ref.target_file) if key in available}
+                if len(choices) != 1:
+                    reason = (
+                        "ambiguous source driver"
+                        if choices
+                        else "missing or excluded source driver"
+                    )
+                    result.warn(path, ref.line, reason, ref.owner.name)
+                    continue
+                ref = replace(ref, target=choices.pop(), target_file="")
+            result.references.append(ref)
+
+
+def extract(sources):
     import stata_registry as registry
 
+    parts = {}
     for path, data in sources.items():
+        result = parts[path] = Analysis()
         script = Definition("stata", path, path, 1, "file")
         result.definitions.append(script)
-        result.ends[script]=max(1,len(data.splitlines()))
+        result.ends[script] = max(1, len(data.splitlines()))
         owner = script
         for number, line in statements(data):
             if line is None:
@@ -125,8 +151,8 @@ def collect(files, result):
                     else:
                         result.warn(path, number, "dynamic program name")
             elif command == "end":
-                if owner!=script:
-                    result.ends[owner]=number
+                if owner != script:
+                    result.ends[owner] = number
                 owner = script
             elif registry.is_include(command):
                 match = re.match(r'(?:"([^"]+)"|([^\s,]+))', " ".join(words))
@@ -144,25 +170,19 @@ def collect(files, result):
                 if not target.suffix:
                     target = target.with_suffix(".do")
                 local = PurePosixPath(path).parent / target
-                choices = {str(local), str(target)}.intersection(sources)
-                if len(choices) != 1:
-                    reason = (
-                        "ambiguous source driver"
-                        if choices
-                        else "missing or excluded source driver"
-                    )
-                    result.warn(path, number, reason, owner.name)
-                    continue
-                target = choices.pop()
+                # Either interpretation may match a newly added file. Only store
+                # fingerprints until a path is in the approved inventory.
                 result.references.append(
                     Reference(
                         owner,
-                        str(target),
+                        identity(str(target)),
                         number,
                         "EXECUTES_FILE",
                         scope="project",
                         target_kind="file",
+                        target_file=identity(str(local)),
                     )
                 )
         if owner != script:
             result.warn(path, owner.line, "unterminated program")
+    return parts

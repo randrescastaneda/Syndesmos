@@ -33,12 +33,14 @@ keep their spelling at the call site and link to the final definition
 when each import step is unambiguous.
 Use `@ID` for a precise selection within a snapshot. Stata variable IDs
 distinguish versions even when the same statement appears twice in the
-declared order. A script keeps its relative path as its qualified name. Search ranks evidence
+declared order. A changed snapshot always rebuilds these versions from
+the current script order and file links, including repeated visits to a file.
+A script keeps its relative path as its qualified name. Search ranks evidence
 for navigation. It never creates a relationship.
 
-Only a bounded first nonempty Python docstring line, the first adjacent R
-roxygen2 line or a contiguous Stata `///` header above a program contributes
-summary words. The index records the location and word hashes. Missing,
+An [attached description](docs/DEVELOPMENT.md#search-attached-descriptions)
+can supply a short summary from a Python docstring, adjacent R roxygen2
+comments or a Stata program header. The index records the location and word hashes. Missing,
 filtered, disabled and attached documentation are distinct. Parameters omit
 defaults and values. Nested R functions keep their own parameters.
 The summary filter skips likely credentials, including authorization lines.

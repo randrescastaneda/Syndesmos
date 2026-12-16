@@ -377,3 +377,37 @@ diagnostics, context, search and graph. The 53 explicit sites, 45 pairs,
 13 targets and the reverse call at `R/load_pip_deflated_data.R:165` remain
 covered. The [small tests](tests/test_native_reuse.py) also check recovery
 after invalid syntax, concurrent edits, damaged data and a missing Rscript.
+
+## Stata file reuse
+
+The [strict audit](#recheck-93-public-call-sites) counts Stata program file
+analysis separately from staging do-files for variable tracing. It also
+records reads, linked sites and bytes. Run `syndesmos doctor --json` to
+verify registry 0.6.0 and do2screen-py 1.1.0. No Stata runtime is used.
+
+| cacheit | Build / unchanged / edit ms | Program files in those steps | Build / edited bytes |
+|---|---:|---:|---:|
+| Through #46 | 160 / 97 / 156 | 13 / 0 / 13 | 299008 / 303104 |
+| With reuse | 141 / 103 / 136 | 13 / 0 / 1 | 368640 / 372736 |
+
+The #16 baseline also processed all 13 after an edit. This one Mac run
+includes command startup. Treat timings as illustrative. Each operation
+read 26 inputs across two freshness passes. The build checked 323 sites,
+the unchanged refresh zero and the edit 324. The edit passed 2758 bytes
+to program analysis. All 39 programs, ten reference calls and seven file
+links matched. The project supplies no order manifest, so no variable
+sequence was replayed.
+
+In [the ordered example](examples/stata/manifest.json), the build checked
+five program files and staged four do-files for one replay. An unchanged
+refresh did neither. A one-file program edit checked one program file.
+Changing the order checked zero program files. Each change replayed the
+ordered analysis once across the four staged do-files. The map used 90112
+bytes. Separate processes took 213 ms to build, 126 ms for an unchanged
+refresh, 191 ms after a program edit and 182 ms after reordering.
+
+The direct inputs to `real_welfare` are `welfare` and `cpi`. External inputs
+are `labor`, `transfers` and `cpi`. Reversing the order made `welfare`
+unbound at the point of use. Restoring the order recovered the original
+answers. [Repeated file references](tests/test_stata.py) preserve separate
+variable versions even after editing just the included script.

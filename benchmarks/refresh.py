@@ -14,6 +14,7 @@ from pathlib import Path
 def instrument(args):
     from syndesmos import (
         cli,
+        lineage,
         python_analyzer,
         r_analyzer,
         sources,
@@ -30,6 +31,9 @@ def instrument(args):
         "r_bytes": 0,
         "r_batches": 0,
         "stata_files": 0,
+        "stata_bytes": 0,
+        "lineage_files": 0,
+        "lineage_replays": 0,
     }
     parse_r, statements = r_analyzer.parse, stata_analyzer.statements
 
@@ -41,8 +45,20 @@ def instrument(args):
 
     def stata_input(data):
         counts["stata_files"] += 1
+        counts["stata_bytes"] += len(data)
         return statements(data)
 
+    ordered_input, stage = lineage.statements, lineage.project
+
+    def scan_ordered(data):
+        counts["lineage_files"] += 1
+        return ordered_input(data)
+
+    def replay(*args):
+        counts["lineage_replays"] += 1
+        return stage(*args)
+
+    lineage.statements, lineage.project = scan_ordered, replay
     r_analyzer.parse, stata_analyzer.statements = r_inputs, stata_input
     sources_original, parse, resolve = (
         sources.sources,

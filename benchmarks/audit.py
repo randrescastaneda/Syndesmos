@@ -543,6 +543,51 @@ def stage(source, root, revision):
     check_pin(source, revision)
 
 
+def ordered_stata(temp):
+    """Replay declared order in a disposable copy of the shipped example."""
+    from syndesmos.sources import sources
+
+    root = temp / "ordered"
+    for relative, data in sources(HERE.parent / "examples" / "stata"):
+        path = root / relative
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(data)
+    db = temp / "ordered.sqlite"
+    manifest = root / "manifest.json"
+    original = manifest.read_bytes()
+    changed = json.loads(original)
+    changed["files"].reverse()
+    results = {}
+    for step, parses, replays in (
+        ("cold", 5, 1), ("unchanged", 0, 0), ("reorder", 0, 1),
+        ("restore", 0, 1), ("edit", 1, 1),
+    ):
+        if step == "reorder":
+            manifest.write_text(json.dumps(changed), encoding="utf8")
+        elif step == "restore":
+            manifest.write_bytes(original)
+        elif step == "edit":
+            with (root / "price_report.ado").open("ab") as stream:
+                stream.write(b"\n* Extra comment\n")
+        args = ("index", root) if step == "cold" else ("refresh",)
+        _, counts = measured(db, *args)
+        if (counts["stata_files"], counts["lineage_replays"], counts["lineage_files"]) != (
+            parses, replays, 4 * replays
+        ):
+            raise ValueError(f"Unexpected ordered file counts after {step}")
+        trace = cli(db, "trace", "real_welfare")
+        inputs = {r["input"]: r for r in trace["lineage"] if r["variable"] == "real_welfare"}
+        if set(inputs) != {"welfare", "cpi"}:
+            raise ValueError(f"Unexpected direct inputs after {step}")
+        if step == "reorder":
+            if inputs["welfare"]["reason"] != "unbound" or trace["external"] != ["cpi"]:
+                raise ValueError("Reused a future definition after reordering scripts")
+        elif trace["external"] != ["cpi", "labor", "transfers"]:
+            raise ValueError(f"Wrong external inputs after {step}")
+        results[step] = dict(counts, external=trace["external"])
+    return results
+
+
 def audit(parent, temp, strict=False):
     if (
         not r_analyzer.version()
@@ -609,7 +654,14 @@ def audit(parent, temp, strict=False):
         if strict and project in ("pipload", "pipdata"):
             if (edits[project]["r_files"], edits[project]["r_batches"]) != (1, 1):
                 raise ValueError("Expected exactly one changed R file")
+    if strict:
+        phases = [builds["cacheit"]["cold"], builds["cacheit"]["unchanged"], edits["cacheit"]]
+        if [c["stata_files"] for c in phases] != [13, 0, 1] or any(
+            c["lineage_replays"] for c in phases
+        ):
+            raise ValueError("Unexpected parsing or ordered replay on cacheit")
     return {
+        "ordered": ordered_stata(temp) if strict else None,
         "builds": builds,
         "export": export,
         "pins": PINS,

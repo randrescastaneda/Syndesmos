@@ -180,6 +180,306 @@ def integrations(python, args):
     return result["clients"]
 
 
+REPO = "randrescastaneda/Syndesmos"
+
+
+def download(url):
+    from urllib.request import urlopen
+    from urllib.parse import urlsplit
+
+    with urlopen(url, timeout=45) as response:
+        final = urlsplit(response.url)
+        if final.scheme != "https" or final.hostname not in {
+            "api.github.com",
+            "codeload.github.com",
+        }:
+            raise ValueError("Unexpected release host")
+        data = response.read(32_000_001)
+        if len(data) > 32_000_000:
+            raise ValueError("Release response too large")
+        return data
+
+
+def github(path):
+    return json.loads(download(f"https://api.github.com/repos/{REPO}/{path}"))
+
+
+def resolve_source(selector):
+    if selector == "latest":
+        release = github("releases/latest")
+        if release.get("draft") or release.get("prerelease"):
+            raise ValueError("Expected a stable release")
+        selector = release["tag_name"]
+        if selector == "main":
+            raise ValueError("A release must point to a version tag")
+    if selector != "main" and not re.fullmatch(r"v\d+\.\d+\.\d+", selector):
+        raise ValueError("Choose latest, an exact vX.Y.Z tag or explicit main")
+    ref = "heads/main" if selector == "main" else "tags/" + selector
+    obj = github("git/ref/" + ref)["object"]
+    if obj["type"] == "tag" and re.fullmatch("[a-f0-9]{40}", obj["sha"]):
+        obj = github("git/tags/" + obj["sha"])["object"]
+    if obj["type"] != "commit" or not re.fullmatch("[a-f0-9]{40}", obj["sha"]):
+        raise ValueError("Cannot establish the official revision")
+    return selector, obj["sha"]
+
+
+def unpack(archive, stage, sha):
+    with ZipFile(archive) as z:
+        if (
+            z.comment != sha.encode()
+            or sum(entry.file_size for entry in z.infolist()) > 100_000_000
+        ):
+            raise ValueError("Release size or commit mismatch")
+        for entry in z.infolist():
+            parts = entry.filename.rstrip("/").split("/")
+            if (
+                parts[0] != "Syndesmos-" + sha
+                or "\\" in entry.filename
+                or ":" in entry.filename
+                or any(
+                    p in ("", ".", "..")
+                    or p.endswith((" ", "."))
+                    or re.fullmatch(r"(?i)(con|prn|aux|nul|com\d|lpt\d)(\..*)?", p)
+                    for p in parts
+                )
+                or (entry.external_attr >> 16) & 0o170000 not in (0, 0o100000, 0o040000)
+            ):
+                raise ValueError("Unsafe release entry")
+            if entry.is_dir():
+                continue
+            target = stage.joinpath(*parts[1:])
+            target.parent.mkdir(parents=True, exist_ok=True)
+            with target.open("xb") as stream:
+                stream.write(z.read(entry))
+
+
+def skill_files(records):
+    for client, record in records.items():
+        home = Path.home().resolve()
+        folder = (
+            home / ".agents"
+            if client == "codex"
+            else Path(os.getenv("CLAUDE_CONFIG_DIR", home / ".claude")).expanduser()
+        )
+        path = folder / "skills/syndesmos/SKILL.md"
+        if (
+            path.resolve() != path
+            or path.is_symlink()
+            or record.get("locations") != [str(path)]
+        ):
+            raise ValueError("Check original managed skill locations")
+        if path.exists() and hashlib.sha256(
+            path.read_bytes()
+        ).hexdigest() != record.get("digest"):
+            raise ValueError(f"Preserving modified skill at {path}")
+        yield client, path
+
+
+def preserve(app, records, new_skill):
+    backup = app.parent / "agent-rollback"
+    skills = list(skill_files(records))
+    backup.mkdir(mode=0o700)
+    for name in ("owner", "clients.json", "stata", "source.json"):
+        if (app / name).is_file():
+            shutil.copyfile(app / name, backup / name)
+    for client, path in skills:
+        if path.is_file():
+            shutil.copyfile(path, backup / client)
+    (backup / "new-skill").write_bytes(new_skill)
+    (app / "venv").rename(backup / "venv")
+
+
+def restore(app):
+    backup = app.parent / "agent-rollback"
+    if (
+        backup.resolve() != backup
+        or (backup / "owner").read_text(encoding="utf8") != MARKER
+    ):
+        raise ValueError("Check rollback folder")
+    old = backup / "venv"
+    if not old.is_dir() or old.is_symlink():
+        raise ValueError("Previous environment unavailable")
+    records = json.loads((backup / "clients.json").read_bytes())
+    for client, record in records.items():
+        if client not in ("codex", "claude"):
+            raise ValueError("Unexpected client")
+        path = Path(record["locations"][0])
+        if (
+            path.resolve() != path
+            or path.is_symlink()
+            or path.parts[-3:] != ("skills", "syndesmos", "SKILL.md")
+        ):
+            raise ValueError("Check rollback skill path")
+        # An edit during installation belongs to the user.
+        if path.is_file() and path.read_bytes() == (backup / "new-skill").read_bytes():
+            if (backup / client).exists():
+                path.write_bytes((backup / client).read_bytes())
+            else:
+                path.unlink()
+    for name in ("clients.json", "stata", "source.json"):
+        if (backup / name).is_file():
+            shutil.copyfile(backup / name, app / name)
+        else:
+            (app / name).unlink(missing_ok=True)
+    if (app / "venv").exists():
+        (app / "venv").rename(backup / "failed")
+    old.rename(app / "venv")
+    shutil.rmtree(backup)
+
+
+def verify_install(python, report):
+    cli = [python, "-I", "-m", "syndesmos"]
+    hint = "Installed dependency or client verification failed"
+    invoke([python, "-I", "-m", "pip", "--isolated", "check"], hint)
+    with tempfile.TemporaryDirectory() as tmp:
+        demo = json.loads(invoke([*cli, "demo", "--json"], hint, cwd=tmp))
+        doctor = json.loads(
+            invoke(
+                [*cli, "doctor", "--json"],
+                hint,
+                cwd=tmp,
+                env=dict(os.environ, HOME=tmp, USERPROFILE=tmp),
+            )
+        )
+        if [c["caller"] for c in demo["callers"]] != ["report", "baseline"] or doctor[
+            "status"
+        ] != "ok":
+            raise ValueError(hint)
+        for client in report["managed_clients"]:
+            state = json.loads(
+                invoke(
+                    [*cli, "skill", "status", "--client", client, "--json"],
+                    hint,
+                    cwd=tmp,
+                )
+            )
+            if state["skills"][client]["state"] != "installed":
+                raise ValueError(hint)
+    if report["stata_requested"]:
+        pins = report.get("requirements", report["provenance"].get("requirements", []))
+        if not pins:
+            raise ValueError(hint)
+        for requirement in pins:
+            name, _, revision = requirement.partition(" @ git+")
+            commit = revision.rpartition("@")[2]
+            if not re.fullmatch("[a-f0-9]{40}", commit):
+                raise ValueError("Unsupported dependency pin")
+            code = """import importlib.metadata as md,json,sys
+d=md.distribution(sys.argv[1])
+print(json.dumps([d.version,json.loads(d.read_text("direct_url.json"))["vcs_info"]["commit_id"]]))"""
+            version, actual = json.loads(invoke([python, "-I", "-c", code, name], hint))
+            option = {"stata-registry": "stata", "do2screen-py": "lineage"}.get(name)
+            if actual != commit or doctor["optional"].get(option) != version:
+                raise ValueError(hint)
+    return doctor["optional"]
+
+
+def update(args, app, records, report, python):
+    import tomllib
+
+    if not (app / "venv").is_dir():
+        raise ValueError(
+            "A managed installation is required. Keep standalone upgrades in the original environment"
+        )
+    skills = list(skill_files(records))
+    selector, sha = resolve_source(args.source or "latest")
+    if args.apply and args.apply != sha:
+        raise ValueError("The source changed. Preview again")
+    base = app.parent
+    report.update(
+        selected=selector,
+        commit=sha,
+        changed=False,
+        maps=sorted(
+            str(path)
+            for pattern in ("*.sqlite", "workspaces/map-*.sqlite")
+            for path in base.glob(pattern)
+        ),
+        skills=[str(path) for _, path in skills],
+    )
+    previous = report["provenance"]
+    if (
+        report["installed"]
+        and previous.get("commit") == sha
+        and previous.get("version") == report["version"]
+    ):
+        try:
+            report["optional"] = verify_install(python, report)
+            report["plan"] = "Already current"
+            return report
+        except ValueError:
+            pass
+    with tempfile.TemporaryDirectory(dir=base) as tmp:
+        archive = Path(tmp) / "source.zip"
+        source = Path(tmp) / "source"
+        archive.write_bytes(download(f"https://codeload.github.com/{REPO}/zip/{sha}"))
+        unpack(archive, source, sha)
+        project = tomllib.loads((source / "pyproject.toml").read_text(encoding="utf8"))[
+            "project"
+        ]
+        version = project["version"]
+        if project["name"] != "syndesmos" or (
+            selector != "main" and selector != "v" + version
+        ):
+            raise ValueError("Release metadata mismatch")
+        if report["version"] and tuple(map(int, version.split("."))) < tuple(
+            map(int, report["version"].split("."))
+        ):
+            raise ValueError("Downgrade requires manual rollback")
+        new_skill = (source / "src/syndesmos/SKILL.md").read_bytes()
+        installer = source / "scripts/setup_agent.py"
+        if not installer.is_file():
+            raise ValueError("Missing installer")
+        if report["stata_requested"] and not report["tools"]["git"]:
+            raise ValueError("Git is required for the selected Stata extras")
+        report.update(
+            plan="Replace managed environment and reconcile managed skills",
+            target_version=version,
+            requirements=project.get("optional-dependencies", {}).get("stata", [])
+            if report["stata_requested"]
+            else [],
+        )
+        if not args.apply:
+            return report
+        preserve(app, records, new_skill)
+        try:
+            result = json.loads(
+                invoke(
+                    [sys.executable, "-I", installer, "upgrade", "--json"],
+                    "Upgrade failed. Check build tools and selected requirements",
+                    900,
+                    cwd=source,
+                )
+            )
+            if (
+                result["version"] != version
+                or runtime_version(python, Path(report["executable"])) != version
+            ):
+                raise ValueError("Upgrade version mismatch")
+            optional = verify_install(python, report)
+            provenance = dict(
+                commit=sha,
+                selector=selector,
+                version=version,
+                repository=REPO,
+                requirements=report["requirements"],
+            )
+            (app / "source.json").write_text(json.dumps(provenance), encoding="utf8")
+            report.update(
+                provenance=provenance,
+                version=version,
+                changed=True,
+                optional=optional,
+                demo="passed",
+                next="Restart clients. Check affected maps and refresh only when authorized.",
+            )
+        except BaseException:
+            restore(app)
+            raise
+        shutil.rmtree(base / "agent-rollback")
+        return report
+
+
 def setup(args):
     if sys.version_info < (3, 11):
         raise ValueError("Use Python 3.11 or later")
@@ -205,6 +505,7 @@ def setup(args):
     for path in (
         app,
         marker,
+        app / "source.json",
         env,
         bin_dir,
         env / "pyvenv.cfg",
@@ -218,6 +519,19 @@ def setup(args):
         not marker.is_file() or marker.read_text(encoding="utf8") != MARKER
     ):
         raise ValueError("Refusing to change an unmanaged installation directory")
+    if args.action == "recover":
+        if not app.exists():
+            raise ValueError("No managed installation")
+        restore(app)
+        args.action = "check"
+    # Only the verified staged child is allowed to populate an empty environment during update.
+    staged = (
+        args.action == "upgrade" and ROOT.parent.parent == base and not env.exists()
+    )
+    if (base / "agent-rollback").exists() and args.action != "check" and not staged:
+        raise ValueError(
+            "Interrupted update. Inspect the rollback folder and use recover first"
+        )
     if app.exists() and not receipt.is_file():
         raise ValueError(
             f"Restore the missing installation record {receipt} before continuing"
@@ -247,6 +561,11 @@ def setup(args):
         raise ValueError(f"Check the installation record {receipt}")
     legacy = {key: r["maps"] for key, r in records.items() if r.get("maps")}
     report.update(managed_clients=sorted(records), legacy_connections=legacy)
+    provenance = app / "source.json"
+    report["provenance"] = (
+        json.loads(provenance.read_bytes()) if provenance.exists() else {}
+    )
+    report["recovery_available"] = (base / "agent-rollback/venv").is_dir()
     if args.action == "check":
         return report
     if legacy:
@@ -254,8 +573,16 @@ def setup(args):
             "With the old executable run disconnect --workspace NAME --client CLIENT "
             "for each legacy connection listed by check. See docs/MIGRATION.md"
         )
+    if args.action == "update":
+        return update(args, app, records, report, python)
     if args.action == "uninstall":
-        if app.exists() and set(app.iterdir()) - {marker, receipt, env, extra}:
+        if app.exists() and set(app.iterdir()) - {
+            marker,
+            receipt,
+            env,
+            extra,
+            provenance,
+        }:
             raise ValueError(f"Review extra files in {app} before removal")
         if records:
             if not healthy:
@@ -264,6 +591,7 @@ def setup(args):
         if env.exists():
             shutil.rmtree(env)
         if app.exists():
+            provenance.unlink(missing_ok=True)
             receipt.unlink(missing_ok=True)
             extra.unlink(missing_ok=True)
             if set(app.iterdir()) != {marker}:
@@ -323,6 +651,7 @@ def setup(args):
         or args.stata
         or args.wheel
     ):
+        provenance.unlink(missing_ok=True)
         source = (
             ["--no-index", "--no-deps", wheel]
             if args.wheel
@@ -394,6 +723,24 @@ def display(report):
     if "error" in report:
         print("Setup stopped.", report["error"])
         return
+    if "plan" in report:
+        print(report["plan"], report["selected"], report["commit"])
+        print(
+            "Current",
+            report["version"],
+            "target",
+            report.get("target_version", report["version"]),
+        )
+        print(
+            "Managed skills",
+            report["skills"],
+            "requirements",
+            report.get("requirements", []),
+        )
+        print("Check these maps after updating", report["maps"])
+        if not report["changed"] and report["plan"] != "Already current":
+            print("Repeat with --apply", report["commit"])
+        return
     if "retained" in report:
         print(
             "Managed installation removed. Workspace data retained in",
@@ -450,7 +797,16 @@ class Parser(argparse.ArgumentParser):
 def make_parser():
     parser = Parser(description=__doc__, allow_abbrev=False)
     parser.add_argument(
-        "action", choices=("check", "install", "upgrade", "repair", "uninstall")
+        "action",
+        choices=(
+            "check",
+            "install",
+            "upgrade",
+            "repair",
+            "uninstall",
+            "update",
+            "recover",
+        ),
     )
     parser.add_argument(
         "--client",
@@ -474,6 +830,14 @@ def make_parser():
     parser.add_argument(
         "--stata", action="store_true", help="Install the pinned Stata analyzers"
     )
+    parser.add_argument(
+        "--source", help="Update from latest stable (default), vX.Y.Z or main"
+    )
+    parser.add_argument(
+        "--apply",
+        metavar="SHA",
+        help="Apply a previewed update only at this exact commit",
+    )
     parser.add_argument("--json", action="store_true")
     return parser
 
@@ -489,7 +853,9 @@ def main():
             raise ValueError(
                 "Use a workspace name starting with a lowercase letter and up to 40 letters, digits, _ or -"
             )
-        if args.action in ("check", "uninstall") and any(
+        if args.action != "update" and (args.source or args.apply):
+            raise ValueError("--source and --apply require update")
+        if args.action in ("check", "uninstall", "update", "recover") and any(
             (args.client, args.workspace, args.project, args.wheel, args.stata)
         ):
             raise ValueError("Use setup options with install, upgrade or repair")
@@ -498,7 +864,15 @@ def main():
         if args.workspace and not (args.project or args.sample):
             raise ValueError("Choose --sample or --project for this workspace")
         result = setup(args)
-    except (OSError, ValueError, RuntimeError, IndexError) as exc:
+    except (
+        OSError,
+        ValueError,
+        RuntimeError,
+        IndexError,
+        BadZipFile,
+        KeyError,
+        TypeError,
+    ) as exc:
         result = dict(status="error", error=str(exc))
     if args.json:
         print(json.dumps(result))

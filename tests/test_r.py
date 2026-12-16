@@ -6,12 +6,41 @@ from pathlib import Path
 from unittest.mock import patch
 
 from syndesmos import store
+from syndesmos.query import query
 from syndesmos.sources import Failure
 
 FIXTURE = Path(__file__).resolve().parents[1] / "examples/r"
 
 
 class RTests(unittest.TestCase):
+    @unittest.skipUnless(shutil.which("Rscript"), "Rscript unavailable")
+    def test_standalone_and_grouped_callers(self):
+        (self.a / "NAMESPACE").write_bytes(b"export(report)\n")
+        (self.b / "R/reverse.R").write_bytes(b"back <- function() surveyfixture::report(1,2)\n")
+        (self.b / "R/other.R").write_bytes(b"other <- function() elsewhere::deflate(1,2)\n")
+        single = self.db.with_name("standalone")
+        store.run(single, self.b)
+        self.assertEqual(store.run(single, name="deflate")["callers"], [])
+        self.build()
+        self.assertEqual(store.run(self.db, name="report")["callers"][0]["caller"], "back")
+        for exported in (True, False, True):
+            (self.b / "NAMESPACE").write_bytes(b"export(deflate)\n" if exported else b"")
+            store.run(self.db, reconcile=True)
+            page = query(self.db, "context", name="deflate")
+            self.assertEqual(len(page["callers"]), int(exported))
+            self.assertEqual(len(page["uncertain_callers"]), int(not exported))
+            if not exported:
+                item = page["uncertain_callers"][0]
+                self.assertEqual(
+                    (item["file"], item["line"], item["reason"]),
+                    ("R/report.R", 4, "target not exported"),
+                )
+                self.assertNotEqual(item["project_id"], page["definition"]["project_id"])
+                self.assertEqual(
+                    query(self.db, "callers", name="deflate")["relevant_gaps"]["uncertain_callers"],
+                    1,
+                )
+
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)

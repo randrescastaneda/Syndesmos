@@ -8,6 +8,73 @@ from pathlib import Path
 
 
 class FirstUse(unittest.TestCase):
+    def test_uncertain_pages_keep_the_selected_map_and_snapshot(self):
+        fixture = Path(__file__).resolve().parents[1] / "examples/caller-review"
+        self.source.write_bytes((fixture / "calls.py").read_bytes())
+        (self.root / "other.py").write_bytes((fixture / "other.py").read_bytes())
+        self.cli("register", "focused", ".")
+        self.cli("register", "duplicate", ".")
+        self.assertEqual(
+            json.loads(self.cli("context", "api", "--json", success=False))["status"],
+            "ambiguous_workspace",
+        )
+        base = [
+            "--workspace",
+            "focused",
+            "--language",
+            "python",
+            "--depth",
+            "2",
+            "--limit",
+            "3",
+        ]
+        first = json.loads(self.cli("context", "api", *base, "--json"))
+        symbol = "@" + first["definition"]["id"]
+        base.extend(["--project-id", first["definition"]["project_id"]])
+        matches = json.loads(
+            self.cli("context", "preview", *base, "--json", success=False)
+        )
+        self.assertEqual(matches["status"], "ambiguous")
+        self.assertEqual(len(matches["matches"]), 2)
+        selected = next(m for m in matches["matches"] if m["file"] == self.source.name)
+        unsupported = json.loads(
+            self.cli("context", "@" + selected["id"], *base, "--json")
+        )
+        self.assertEqual(unsupported["diagnostics"][0]["reason"], "unsupported scope")
+        self.assertEqual(
+            json.loads(
+                self.cli("callers", "linked", "--workspace", "focused", "--json")
+            )["callers"],
+            [],
+        )
+        pages = []
+        for offset, size, left in ((0, 3, 4), (3, 3, 1), (6, 1, 0)):
+            page = json.loads(
+                self.cli("context", symbol, *base, "--offset", str(offset), "--json")
+            )
+            self.assertEqual(page["snapshot"], first["snapshot"])
+            self.assertEqual(page["returned"]["uncertain_callers"], size)
+            self.assertEqual(page["omitted"].get("uncertain_callers", 0), left)
+            self.assertEqual(len(page["callers"]), int(offset == 0))
+            if left:
+                self.assertIn("context", page["expand"])
+                self.assertIn("--offset " + str(offset + 3), page["expand"])
+                self.assertEqual(page["next_offset"], offset + 3)
+            else:
+                self.assertNotIn("next_offset", page)
+            pages.extend(r["line"] for r in page["uncertain_callers"])
+        self.assertEqual(pages, list(range(13, 38, 4)))
+        self.assertIn("--offset 3", self.cli("context", symbol, *base))
+        self.source.write_bytes(self.source.read_bytes() + b"def added(api): api()\n")
+        stale = json.loads(
+            self.cli("context", symbol, *base, "--offset", "3", "--json", success=False)
+        )
+        self.assertEqual(stale["status"], "stale")
+        self.cli("refresh", "--workspace", "focused")
+        latest = json.loads(self.cli("context", "api", *base, "--json"))
+        self.assertNotEqual(latest["snapshot"], first["snapshot"])
+        self.assertEqual(latest["omitted"]["uncertain_callers"], 5)
+
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)

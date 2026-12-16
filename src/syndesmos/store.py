@@ -630,9 +630,10 @@ def run(
             result.update(
                 overview=rows(
                     db,
-                    """SELECT member AS project_id,language,file,count(*) AS definitions
+                    """SELECT member AS project_id,language,file,count(*) AS definitions,
+                     count(*) OVER () AS total_groups
               FROM definitions WHERE (? IS NULL OR member=?) AND (? IS NULL OR language=?)
-              GROUP BY member,language,file ORDER BY definitions DESC,member,file LIMIT ? OFFSET ?""",
+              GROUP BY member,language,file ORDER BY definitions DESC,member,file,language LIMIT ? OFFSET ?""",
                     project_id,
                     project_id,
                     language,
@@ -641,6 +642,8 @@ def run(
                 ),
                 expand="Use symbols, then context NAME",
             )
+            for group in result["overview"]:
+                result["overview_total"] = group.pop("total_groups")
         elif direction == "symbols":
             check_scope(members, project_id, language)
             result["symbols"] = rows(
@@ -831,9 +834,6 @@ def context(db, definition, depth):
           GROUP BY e.run_id ORDER BY e.run_id""",
             definition["id"],
         )
-    result["expand"] = (
-        "Use callers, callees, impact, explain or events for detail. Check status for other gaps."
-    )
     return result
 
 
@@ -841,16 +841,24 @@ def uncertain_callers(db, definition, *, count=False):
     source = """FROM sites s JOIN definitions d ON d.id=s.owner
         LEFT JOIN candidate_names c ON c.occurrence=s.occurrence
         WHERE s.target IS NULL AND s.kind='CALLS'
-        AND (s.spelling=? OR c.name=?) AND d.member=? AND d.language=?"""
+        AND (s.spelling=? OR c.name=?) AND d.language=?
+        AND ((s.package='' AND d.member=?) OR (s.package<>'' AND s.package=?))"""
     name = definition["name"]
-    params = (name, name, definition["project_id"], definition["language"])
+    # Qualified R calls can come from other members. Plain folders use the
+    # filename as a prefix, which is not evidence of a package.
+    package = ""
+    if definition["language"] == "r" and definition["kind"] == "function":
+        prefix = definition["qualified_name"].removesuffix("." + name)
+        if prefix != definition["file"]:
+            package = prefix
+    params = (name, name, definition["language"], definition["project_id"], package)
     if count:
         return db.execute("SELECT count(*) " + source, params).fetchone()[0]
     return rows(
         db,
         """SELECT d.member AS project_id,d.file,s.line,d.name AS caller,s.reason,s.spelling AS target """
         + source
-        + " ORDER BY d.file,s.line,s.occurrence",
+        + " ORDER BY d.file,s.line,d.member,s.occurrence",
         *params,
     )
 

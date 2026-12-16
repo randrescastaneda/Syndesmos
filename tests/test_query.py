@@ -70,6 +70,33 @@ class QueryTests(unittest.TestCase):
                 self.assertEqual(page["next_offset"], len(warnings))
             self.assertEqual(warnings, original)
 
+    def test_context_pages_are_read_only_and_keep_lookup_failures(self):
+        from syndesmos.query import query
+
+        self.file.write_bytes(b"def repeated(): pass\ndef idle(): pass\n")
+        for i in range(3):
+            (self.file.parent / f"user{i}.py").write_bytes(b"def repeated(): pass\n")
+        store.run(self.db, self.file.parent)
+        before = self.db.read_bytes()
+        overview = query(self.db, "context", limit=1)
+        self.assertEqual(overview["omitted"]["overview"], 3)
+        self.assertNotIn("@ID", overview["expand"])
+        page = query(self.db, "context", name="repeated", limit=2)
+        self.assertEqual(page["status"], "ambiguous")
+        self.assertEqual(page["returned"]["matches"], 2)
+        self.assertEqual(page["omitted"]["matches"], 2)
+        self.assertIn("--offset 2", page["expand"])
+        self.assertEqual(
+            query(self.db, "context", name="@" + page["matches"][0]["id"])["status"], "ok"
+        )
+        self.assertEqual(
+            query(self.db, "context", name="repeated", language="stata")["status"], "unknown"
+        )
+        idle = query(self.db, "context", name="idle")
+        self.assertEqual(idle["returned"]["callers"], 0)
+        self.assertNotIn("next_offset", idle)
+        self.assertEqual(self.db.read_bytes(), before)
+
     def test_material_warnings_have_a_focused_route(self):
         self.file.write_bytes(
             b"def api(): pass\ndef use(api): api()\ndef outside(): [api() for i in a]\n"

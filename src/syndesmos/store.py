@@ -112,7 +112,7 @@ def refresh(db, roots, previous=None, documentation=None):
     db.execute("""CREATE TABLE IF NOT EXISTS python_facts (
         member TEXT, file TEXT, fingerprint TEXT, payload TEXT, PRIMARY KEY(member,file))""")
     keys = {
-        (pid, path): identity(digest, config["python"], documentation)
+        (pid, path): identity(pid, path, digest, config["python"], documentation)
         for pid, path, digest in hashes
         if path.endswith(".py")
     }
@@ -129,16 +129,18 @@ def refresh(db, roots, previous=None, documentation=None):
 
     def extract(member, path, data):
         key = keys[member, path]
-        if prior_keys.get((member, path)) == key:
+        if (member, path) in prior_keys:
             raw = db.execute(
                 "SELECT payload FROM python_facts WHERE member=? AND file=?",
                 (member, path),
             ).fetchone()[0]
-            return adapters.python_analyzer.Facts(**json.loads(raw))
+            if isinstance(raw, str) and prior_keys[member, path] == identity(key, raw):
+                return adapters.python_analyzer.Facts(**json.loads(raw))
         facts = adapters.python_analyzer.analyze(path, data, documentation)
+        raw = json.dumps(asdict(facts), separators=(",", ":"))
         db.execute(
             "INSERT OR REPLACE INTO python_facts VALUES (?,?,?,?)",
-            (member, path, key, json.dumps(asdict(facts), separators=(",", ":"))),
+            (member, path, identity(key, raw), raw),
         )
         return facts
 

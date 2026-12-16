@@ -10,7 +10,7 @@ from .model import Definition, Reference
 from .sources import Failure
 from .search import summary
 
-VERSION = "python-ast/7"
+VERSION = "python-ast/8"
 FUNCTIONS = (ast.FunctionDef, ast.AsyncFunctionDef)
 
 
@@ -223,6 +223,9 @@ def extract(tree, module, documentation):
                 if documentation == "hash"
                 else {"documentation": "off"}
             )
+            if meta.get("doc_line", 0) > node.body[0].end_lineno:
+                # Escaped newlines need not correspond to physical source lines.
+                meta["doc_line"] = node.body[0].lineno
             if not is_class:
                 args = node.args
                 meta["parameters"] = [

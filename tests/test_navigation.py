@@ -344,3 +344,56 @@ class Two:
             len(query(self.db, "callers", name="One.helper")["callers"]), 1
         )
         self.assertFalse(query(self.db, "callers", name="Two.helper")["callers"])
+
+    def test_damaged_cache_is_rebuilt(self):
+        import sqlite3
+        from contextlib import closing
+
+        store.run(self.db, self.root)
+        for i, payload in enumerate(("{}", "[]", "invalid")):
+            with closing(sqlite3.connect(self.db)) as db, db:
+                db.execute(
+                    "UPDATE python_facts SET payload=? WHERE file=?",
+                    (payload, "pkg/store.py"),
+                )
+            self.put(f"added{i}.py", "")
+            store.run(self.db, reconcile=True)
+            self.assertEqual(
+                query(self.db, "callers", name="resolve")["callers"][0]["caller"],
+                "refresh",
+            )
+
+    def test_documentation_privacy_and_citations(self):
+        self.put(
+            "summary.py",
+            'def a(): """Bearer abcdefghijklmnop"""\ndef b(): """\\n\\nAdjusted income"""',
+        )
+        store.run(self.db, self.root)
+        self.assertFalse(query(self.db, "search", name="abcdefghijklmnop")["results"])
+        self.assertEqual(
+            query(self.db, "context", name="a")["definition"]["documentation"],
+            "filtered",
+        )
+        self.assertEqual(
+            query(self.db, "search", name="adjusted")["results"][0]["doc_line"], 2
+        )
+
+    def test_r_documentation_and_arguments_do_not_bleed(self):
+        self.put(
+            "report.R",
+            """#' Purchasing adjustments
+f <- function(x, transform=function(secretDefault) secretDefault, z=0) lapply(x, function(hiddenArg) hiddenArg); g <- function(y) y
+""",
+        )
+        result = store.run(self.db, self.root)
+        if "r" in result["missing"]:
+            self.assertTrue(result["diagnostics"])
+            return
+        self.assertEqual(
+            query(self.db, "context", name="f")["definition"]["parameters"],
+            ["x", "transform", "z"],
+        )
+        self.assertEqual(
+            [r["name"] for r in query(self.db, "search", name="purchasing")["results"]],
+            ["f"],
+        )

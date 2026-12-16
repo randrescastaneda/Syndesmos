@@ -18,7 +18,8 @@ def summary(text, line):
         if not raw.strip():
             continue
         if (
-            PRIVATE.search(raw.replace(" ", "-"))
+            PRIVATE.search(re.sub(r"[^\w]+", "-", raw))
+            or re.search(r"(?i)\b(?:bearer|authorization)\b", raw)
             or not re.fullmatch(r"[\w .,?!()'-]{1,200}", raw)
             or any(c.isdigit() for c in raw)
         ):
@@ -36,6 +37,8 @@ def summary(text, line):
 def attached(symbol, lines):
     marker = "#'" if symbol.language == "r" else "///"
     start = symbol.line - 1
+    if symbol.language == "r" and lines[start][: symbol.ordinal - 1].strip():
+        return {"documentation": "missing"}
     while start and lines[start - 1].strip().startswith(marker):
         start -= 1
     if start == symbol.line - 1:

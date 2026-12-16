@@ -168,3 +168,32 @@ reports file reads, Python files parsed (`parses`), R inputs and batches,
 Stata program files, sites checked for links, final database bytes and
 one elapsed time per refresh including startup. Treat times as descriptive.
 Regular tests use [small local examples](tests/test_audit.py).
+
+## Focused answers and warning cost
+
+These are default `callers NAME --json` answers on four separate maps of
+the full [reviewed checkouts](#recheck-93-public-call-sites). The small Python
+example defines `target`, two functions that call it once each and a separate
+function with 300 lines calling an unknown name. The first comparison uses
+3f7cc3d. The second includes the caller fixes through 8ede4bf. The last
+changes the answers without changing those caller counts.
+
+Each size is **UTF-8 bytes / tokens**. Tokens are units of text measured
+with the optional tiktoken 0.14.0 o200k_base encoding. Total size includes
+the closing newline. Warning size is measured separately on
+`json.dumps(response["diagnostics"])`. Local project IDs can change token counts.
+
+| Project and name | Calls at 3f7cc3d → now | 3f7cc3d total | Its warnings | Before shortening | Its warnings | Focused total |
+|---|---:|---:|---:|---:|---:|---:|
+| pipdata · pd_deflation | 2 → 2 | 10674 / 4054 | 9176 / 3458 | 10675 / 4063 | 9176 / 3458 | 1565 / 616 |
+| pipload · load_gmd_valid_inv | 0 → 0 | 10338 / 4325 | 9269 / 3880 | 10339 / 4327 | 9269 / 3880 | 1136 / 464 |
+| cacheit · cacheit | 2 → 10 | 10860 / 4315 | 9307 / 3696 | 12604 / 5012 | 9296 / 3694 | 3374 / 1334 |
+| do2screen-py · trace | 1 → 26 | 10236 / 4286 | 9011 / 3794 | 13995 / 5361 | 9011 / 3794 | 5050 / 1583 |
+| Small example · target | 2 → 2 | 9780 / 3822 | 8595 / 3352 | 9781 / 3875 | 8595 / 3402 | 1252 / 482 |
+
+Each answer previously repeated 50 workspace warnings. The focused
+answers return zero unrelated rows, with the empty list taking 2 bytes
+and 1 token. The two longer answers retain all 10 and 26 sites.
+[Automated checks](tests/test_query.py) bound bytes, verify row counts and
+recover all warnings through status, including duplicates. They require
+no tokenizer or external project.

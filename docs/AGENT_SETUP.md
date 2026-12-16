@@ -2,7 +2,7 @@
 
 Paste the prompt below into **local Codex or Claude Code** with terminal access. Start in any folder. The agent downloads the source, installs the engine, adds the skill and connects the sample through a read-only MCP server. You can also use another coding agent for the CLI alone.
 
-The private preview requires GitHub access to [randrescastaneda/Syndesmos](https://github.com/randrescastaneda/Syndesmos). Sign in through GitHub if prompted. A cloud session installs on the cloud machine. Close other client sessions that may write settings. The MCP server is user-scoped and results can reach your agent's provider.
+The private release requires GitHub access to [randrescastaneda/Syndesmos](https://github.com/randrescastaneda/Syndesmos). Sign in through GitHub if prompted. A cloud session installs on the cloud machine. Close other client sessions that may write settings. The MCP server is user-scoped and results can reach your agent's provider.
 
 ## Copy this prompt
 
@@ -11,38 +11,41 @@ The private preview requires GitHub access to [randrescastaneda/Syndesmos](https
 Install Syndesmos locally from https://github.com/randrescastaneda/Syndesmos
 using my GitHub access. Handle the download and setup. Never request tokens in chat.
 Use the latest stable GitHub Release unless I specify an exact tag.
-Only for the default request, if GitHub confirms no published releases, use commit
-896f2924afb90f4bcf8f1e3771693fcf03730957. Stop on access errors or missing tags.
-Resolve the version to a commit. Download its GitHub ZIP, check the ZIP comment
+Stop on access errors or missing releases. Never substitute a branch.
+Resolve the tag to a commit. Download its GitHub ZIP, check the ZIP comment
 matches that commit and extract safely to a new folder under ~/.syndesmos/sources.
 From the extracted root use Python 3.11+ with -I to run scripts/setup_agent.py check --json.
-If already installed, report the version and stop. Otherwise run with the same Python and -I
-scripts/setup_agent.py install --workspace survey --project examples/python --json
+If a different version is installed, report it and stop. Otherwise run
+scripts/setup_agent.py install --sample --json with the same Python and -I.
 Add --client codex in Codex or --client claude in Claude Code. Configure only this client.
-Leave my projects, PATH, hooks and trust settings alone.
-Use the returned executable to run callers total --workspace survey.
-Verify report at survey.py:13 and baseline at survey.py:20.
+Leave my projects, PATH, hooks and trust settings alone. Preserve conflicting settings.
+Verify the installed version matches the release. Use the returned executable to run
+callers total --workspace survey. Expect report at survey.py:13 and baseline at survey.py:20.
 Report version, commit, paths, test results and any restart or trust step.
 ```
 
-**For a specific version**, add `Use exact tag vX.Y.Z. Stop if it is unavailable.` Substitute a real tag from [GitHub Releases](https://github.com/randrescastaneda/Syndesmos/releases). The preview commit is only for the default request before the first release. It is a tested snapshot from PR #6.
+**For a specific version**, add `Use exact tag v0.1.0. Stop if it is unavailable.` You can select another tag from [GitHub Releases](https://github.com/randrescastaneda/Syndesmos/releases).
 
-**For the engine alone**, add “Omit the client, workspace and project options. Verify with the built-in demo and leave client settings untouched.”
+**For the engine alone**, add “Omit --client and --sample. Verify with the built-in demo and leave client settings untouched.”
 
 ## After installation
 
 Restart the client and review its trust prompts. Ask “Use the syndesmos skill and the survey workspace. Check status, then find callers of total with file and line.” Expect **report** at `survey.py:13` and **baseline** at `survey.py:20`. If tools are missing, check `codex mcp get syndesmos-survey` or `claude mcp get syndesmos-survey` and confirm the client home and folder trust.
 
-Keep the source folder. It contains the maintenance script and the files backing the sample. The managed executable lives separately under `~/.syndesmos/agent`. To add your own project later, follow [Register projects once](#register-projects-once). Choose a new workspace name.
+Keep the extracted folder for maintenance. The installer copies the example to `~/.syndesmos/samples/survey` so reinstalling from another ZIP keeps the same project path. If an existing project already uses the name `survey`, add `--workspace survey_test` to the sample install and use that new name for the query. Never attach a personal project to test the connection.
+
+The `installed` flag from `check` covers the engine. The `managed_clients` list shows which clients the installer tracks. If a client conflict interrupted setup, review the conflicting file and repeat the same install command after resolving it. A development build may also report 0.1.0. For a pre-release checkout, use `upgrade` from the release folder before adding integrations.
+
+The managed executable lives separately under `~/.syndesmos/agent`. To add your own project later, follow [Register projects once](#register-projects-once). Choose a new workspace name.
 
 ## How an agent retrieves a private ZIP
 
 A GitHub connector with file download access or an authenticated GitHub CLI can do this. No Git checkout is required. Here is the equivalent CLI procedure for an agent using `gh`.
 
 1. Confirm repository access with `gh repo view randrescastaneda/Syndesmos`. If needed, let the user sign in via the official GitHub flow. Keep credentials out of commands, URLs and chat.
-2. For the default request, read GitHub's designated latest stable release with `gh api repos/randrescastaneda/Syndesmos/releases/latest --jq .tag_name`. If GitHub returns 404, check `gh api --paginate repos/randrescastaneda/Syndesmos/releases`. Use the preview commit only after a successful listing with no published releases. If only prereleases exist, request an explicit tag. Stop on other errors.
+2. For the default request, read GitHub's designated latest stable release with `gh api repos/randrescastaneda/Syndesmos/releases/latest --jq .tag_name`. Stop if access fails or no stable release is available. An explicit tag skips this step.
 3. For a release or an explicit tag, resolve the tag through `gh api repos/randrescastaneda/Syndesmos/commits/refs/tags/TAG --jq .sha` using the exact tag with URL encoding as needed. Check that its tag reference exists with `gh api repos/randrescastaneda/Syndesmos/git/ref/tags/TAG`. Never fall back from a specific version.
-4. Download by the full 40-character commit ID. Use a binary-safe stream, especially in Windows PowerShell. The following Python snippet runs with Python 3.11+ in isolated mode. Save it as `fetch.py` in a temporary directory and run `python3 -I fetch.py COMMIT_ID` with the resolved commit or preview ID. On Windows use `py -3`. It prints the directory to use for setup.
+4. Download by the full 40-character commit ID. Use a binary-safe stream, especially in Windows PowerShell. The following Python snippet runs with Python 3.11+ in isolated mode. Save it as `fetch.py` in a temporary directory and run `python3 -I fetch.py COMMIT_ID` with the resolved commit. On Windows use `py -3`. It prints the directory to use for setup.
 
 ```python
 import io
@@ -84,14 +87,14 @@ The ZIP comment checks which revision GitHub supplied. Authentication and the of
 If you already have a trusted copy, open its root and use the command for your platform. These commands configure Codex and the bundled sample. Replace `codex` with `claude` for Claude Code or `both` for both clients.
 
 ```sh
-python3 -I scripts/setup_agent.py install --client codex --workspace survey --project examples/python
+python3 -I scripts/setup_agent.py install --client codex --sample
 ```
 
 ```powershell
-py -3 -I scripts/setup_agent.py install --client codex --workspace survey --project examples/python
+py -3 -I scripts/setup_agent.py install --client codex --sample
 ```
 
-Replace the sample path with a quoted project path and use a new name for your own workspace. Repeat `--project` for each sibling. Omit the project flag for a previously registered name. Use `--client` alone for skill guidance without connecting a project.
+For your own project replace `--sample` with `--workspace research --project "/path/to/project"`. Repeat `--project` for each sibling. Omit the project flag for a previously registered name. Use `--client` alone for skill guidance without connecting a project.
 
 ## Where it lives
 
@@ -110,7 +113,7 @@ Close the clients and run from the source folder the agent kept. For an upgrade,
 | Reinstall and restore missing managed files | `python3 -I scripts/setup_agent.py repair` |
 | Remove managed client entries, skill and Python environment | `python3 -I scripts/setup_agent.py uninstall` |
 
-The managed folder is reserved for this installer. Keep its `clients.json` ownership record intact. Upgrade and repair use the original client locations and remember the Stata option. For an offline core install give them the new or original `--wheel PATH`. Review an edited file and move your copy somewhere safe before retrying a conflict. If the runtime is damaged, repair it before removing managed integrations. Existing workspaces, observations and notes stay in `~/.syndesmos`. They can be used again after reinstalling.
+An ordinary install updates only the selected client and map. Use the managed executable for `disconnect` or `skill remove` so repair honors that choice. The managed folder is reserved for this installer. Keep its `clients.json` ownership record intact. Upgrade and repair use the original client locations and remember the Stata option. For an offline core install give them the new or original `--wheel PATH`. Review an edited file and move your copy somewhere safe before retrying a conflict. If the runtime is damaged, repair it before removing managed integrations. Existing workspaces, observations and notes stay in `~/.syndesmos`. They can be used again after reinstalling.
 
 The remaining sections cover **manual options**. Skip these after the one-command setup. Remove any manually installed plugins, standalone integrations and [optional hooks](DEVELOPMENT.md) separately before uninstalling their runtime. Avoid connecting the same map twice. If Codex reformats a generated block, review it and use `codex mcp remove syndesmos-research` for the example below.
 

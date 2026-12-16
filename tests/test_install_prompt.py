@@ -1,6 +1,5 @@
 """Keep the copyable first-use instructions in sync with the website."""
 
-import re
 import unittest
 from pathlib import Path
 
@@ -25,11 +24,11 @@ class AgentPrompt(unittest.TestCase):
             "scripts/setup_agent.py",
             "check --json",
             "install",
-            "examples/python",
-            "--workspace survey",
+            "--sample",
             "survey.py:13",
             "survey.py:20",
         ):
             self.assertIn(item, text)
-        self.assertEqual(len(re.findall(r"\b[0-9a-f]{40}\b", text)), 1)
+        self.assertNotRegex(text, r"\b[0-9a-f]{40}\b")
+        self.assertNotIn("preview commit", text)
         self.assertNotIn("/heads/main", text)

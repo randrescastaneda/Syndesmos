@@ -2,31 +2,30 @@ Get started
 Map a folder of scripts, find the two callers of a survey calculation, then try the same query on your own project.
 
 ## agent-install Install with a coding agent
-Paste this into local Codex or Claude Code from any folder. Your agent handles the download, installs the skill and connects the sample through a read-only MCP server. A cloud agent installs on its cloud machine. The private preview requires access to <a href="@@repo">the GitHub repository</a>. Results from connected workspaces can reach your agent provider.
+Paste this into local Codex or Claude Code from any folder. Your agent handles the download, installs the skill and connects the sample through a read-only MCP server. A cloud agent installs on its cloud machine. The private release requires access to <a href="@@repo">the GitHub repository</a>. Results from connected workspaces can reach your agent provider.
 
 :::Copy into your local agent
 Install Syndesmos locally from https://github.com/randrescastaneda/Syndesmos
 using my GitHub access. Handle the download and setup. Never request tokens in chat.
 Use the latest stable GitHub Release unless I specify an exact tag.
-Only for the default request, if GitHub confirms no published releases, use commit
-896f2924afb90f4bcf8f1e3771693fcf03730957. Stop on access errors or missing tags.
-Resolve the version to a commit. Download its GitHub ZIP, check the ZIP comment
+Stop on access errors or missing releases. Never substitute a branch.
+Resolve the tag to a commit. Download its GitHub ZIP, check the ZIP comment
 matches that commit and extract safely to a new folder under ~/.syndesmos/sources.
 From the extracted root use Python 3.11+ with -I to run scripts/setup_agent.py check --json.
-If already installed, report the version and stop. Otherwise run with the same Python and -I
-scripts/setup_agent.py install --workspace survey --project examples/python --json
+If a different version is installed, report it and stop. Otherwise run
+scripts/setup_agent.py install --sample --json with the same Python and -I.
 Add --client codex in Codex or --client claude in Claude Code. Configure only this client.
-Leave my projects, PATH, hooks and trust settings alone.
-Use the returned executable to run callers total --workspace survey.
-Verify report at survey.py:13 and baseline at survey.py:20.
+Leave my projects, PATH, hooks and trust settings alone. Preserve conflicting settings.
+Verify the installed version matches the release. Use the returned executable to run
+callers total --workspace survey. Expect report at survey.py:13 and baseline at survey.py:20.
 Report version, commit, paths, test results and any restart or trust step.
 
-For a specific version, add `Use exact tag vX.Y.Z` using a real <a href="@@repo/releases">release tag</a>. The preview commit applies only to the default request before the first release.
+For a specific version, add `Use exact tag v0.1.0` or choose another <a href="@@repo/releases">release tag</a>.
 
-Restart your client, review its trust prompts and ask “Use Syndesmos in the survey workspace to find callers of total with file and line.” Expect `report` at `survey.py:13` and `baseline` at `survey.py:20`. Keep the downloaded folder for the sample and <a href="#update">maintenance</a>.
+Restart your client, review its trust prompts and ask “Use Syndesmos in the survey workspace to find callers of total with file and line.” Expect `report` at `survey.py:13` and `baseline` at `survey.py:20`. Keep the downloaded folder for <a href="#update">maintenance</a>.
 
 ## access Manual download
-Syndesmos is in private preview. Anyone can explore the <a href="index.html#explore">interactive maps</a> and read the <a href="examples.html">worked examples</a>. Installation requires a trusted copy of the project. If you have access, sign in to <a href="@@repo">GitHub</a>, download the ZIP under Code, and extract it.
+Syndesmos is available as a private release. Anyone can explore the <a href="index.html#explore">interactive maps</a> and read the <a href="examples.html">worked examples</a>. Installation requires a trusted copy of the project. If you have access, sign in to <a href="@@repo">GitHub</a>, download Source code (zip) from the <a href="@@repo/releases/latest">latest release</a>, and extract it.
 
 Open a terminal in the extracted folder containing `pyproject.toml` and `examples`. You need <a href="https://www.python.org/downloads/">Python 3.11 or later</a> with SQLite. The core works locally without Git, R, Stata, an API key, or an agent.
 

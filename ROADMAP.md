@@ -23,7 +23,11 @@ The [workspace guide](docs/DEVELOPMENT.md) describes the private preview through
 | SYN-016 | **Complete** · Automatic MCP configuration | 015 | [MCP checks](tests/test_integrations.py) exercise the configured stdio command, settings preservation and disconnect. Codex exposed eight tools and Claude Code connected in a trusted temporary folder. |
 | SYN-017 | **Complete** · Native plugin packaging | 016 | [Private marketplace tests](tests/test_integrations.py) cover generation, path boundaries and conflicts. Codex 0.177.4 and Claude Code 2.1.347 both installed, queried and removed a local plugin on Linux. |
 | SYN-018 | **Complete** · Unified maintenance | 017 | [Lifecycle test](tests/test_agent_setup.py) uses the CI wheel to install, repair missing files, upgrade, refuse modified settings and uninstall while retaining the database. See [agent setup](docs/AGENT_SETUP.md). |
-| SYN-019 | **Complete** · Agent installation without a local checkout | 018 | [Prompt checks](tests/test_install_prompt.py) and [site validation](website/README.md) cover the copyable instructions. In separate clean Linux homes, the private ZIP download, revision check, Codex and Claude Code setup and both caller checks passed. [Release selection](docs/RELEASE.md#version-selection-for-agent-installs) awaits the first private release. |
+| SYN-019 | **Complete** · Agent installation without a local checkout | 018 | [Prompt checks](tests/test_install_prompt.py) and [site validation](website/README.md) cover the copyable instructions. In separate clean Linux homes, the private ZIP download, revision check, Codex and Claude Code setup and both caller checks passed. The [release procedure](docs/RELEASE.md#version-selection-for-agent-installs) covers latest and pinned installs. |
+
+## Private release v0.1.0
+
+The first private release covers SYN-001 through SYN-019. [Installer tests](tests/test_agent_setup.py) cover fresh ZIP reinstallation, partial failures and explicit client removals. [Integration tests](tests/test_integrations.py) verify named refresh guidance, rejected database redirection and removal after Codex reformats its settings. The [agent prompt](docs/AGENT_SETUP.md#copy-this-prompt) selects the latest stable GitHub release or an exact tag.
 
 ## Delivery gates
 

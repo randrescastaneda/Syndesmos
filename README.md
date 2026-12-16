@@ -4,7 +4,7 @@
 
 Syndesmos gives Codex and Claude Code a current, source-linked map of functions and selected data transformations across Python, R and Stata projects. A folder of scripts is enough.
 
-**Stage · Private agent preview.** The [workspace guide](docs/DEVELOPMENT.md) covers Python, native R package analysis, Stata programs and ordered variable lineage, polling refresh, read-only MCP tools and opt-in hooks for both clients. See [decision and run evidence](docs/EVIDENCE.md) to review attributed assumptions and compare scenario-specific events separately from static predictions. See the [private pilot](docs/PRIVATE_PILOT.md) for results on four pinned projects.
+**[Private release v0.1.0](https://github.com/randrescastaneda/Syndesmos/releases/tag/v0.1.0).** The [workspace guide](docs/DEVELOPMENT.md) covers Python, native R package analysis, Stata programs and ordered variable lineage, polling refresh, read-only MCP tools and opt-in hooks for both clients. See [decision and run evidence](docs/EVIDENCE.md) to review attributed assumptions and compare scenario-specific events separately from static predictions. See the [private pilot](docs/PRIVATE_PILOT.md) for results on four pinned projects.
 
 [Website and documentation](https://randrescastaneda.github.io/Syndesmos/) · [Worked examples](https://randrescastaneda.github.io/Syndesmos/examples.html) · [CLI reference](https://randrescastaneda.github.io/Syndesmos/reference.html)
 
@@ -19,21 +19,20 @@ Start in any folder with GitHub access to this private repository. Your agent do
 Install Syndesmos locally from https://github.com/randrescastaneda/Syndesmos
 using my GitHub access. Handle the download and setup. Never request tokens in chat.
 Use the latest stable GitHub Release unless I specify an exact tag.
-Only for the default request, if GitHub confirms no published releases, use commit
-896f2924afb90f4bcf8f1e3771693fcf03730957. Stop on access errors or missing tags.
-Resolve the version to a commit. Download its GitHub ZIP, check the ZIP comment
+Stop on access errors or missing releases. Never substitute a branch.
+Resolve the tag to a commit. Download its GitHub ZIP, check the ZIP comment
 matches that commit and extract safely to a new folder under ~/.syndesmos/sources.
 From the extracted root use Python 3.11+ with -I to run scripts/setup_agent.py check --json.
-If already installed, report the version and stop. Otherwise run with the same Python and -I
-scripts/setup_agent.py install --workspace survey --project examples/python --json
+If a different version is installed, report it and stop. Otherwise run
+scripts/setup_agent.py install --sample --json with the same Python and -I.
 Add --client codex in Codex or --client claude in Claude Code. Configure only this client.
-Leave my projects, PATH, hooks and trust settings alone.
-Use the returned executable to run callers total --workspace survey.
-Verify report at survey.py:13 and baseline at survey.py:20.
+Leave my projects, PATH, hooks and trust settings alone. Preserve conflicting settings.
+Verify the installed version matches the release. Use the returned executable to run
+callers total --workspace survey. Expect report at survey.py:13 and baseline at survey.py:20.
 Report version, commit, paths, test results and any restart or trust step.
 ```
 
-To pin a version, add `Use exact tag vX.Y.Z` using a real [release tag](https://github.com/randrescastaneda/Syndesmos/releases). See the [agent guide](docs/AGENT_SETUP.md) for private GitHub access, client settings and maintenance.
+To pin a version, add `Use exact tag v0.1.0` or choose another [release tag](https://github.com/randrescastaneda/Syndesmos/releases). See the [agent guide](docs/AGENT_SETUP.md) for private GitHub access, client settings and maintenance.
 
 ### Install manually
 

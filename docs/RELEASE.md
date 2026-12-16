@@ -59,8 +59,8 @@ These samples meet the [proposed budgets](../BENCHMARKS.md) on the tiny fixture.
 
 ## Version selection for agent installs
 
-The [copyable prompt](AGENT_SETUP.md#copy-this-prompt) starts from an authenticated GitHub download. Before any release exists it uses the tested PR #6 revision. This fallback is specific to the default request. A missing tag, denied access or a failed API request must stop the install. A release marked as a prerelease requires an explicit tag.
+The [copyable prompt](AGENT_SETUP.md#copy-this-prompt) starts from an authenticated GitHub download. The default selects GitHub’s latest stable release. To reproduce the first private release, request `v0.1.0` explicitly. A missing tag, denied access or a failed API request must stop the install. A release marked as a prerelease requires an explicit tag.
 
-For the first private release, choose a reviewed commit after the platform and client checks pass. Match the tag `vX.Y.Z` to the package version in `pyproject.toml`. Create an annotated tag and publish a GitHub Release inside the private repository when authorized. Mark the preferred stable version as latest. GitHub generates its source ZIP automatically. Keep existing tags fixed and issue a new version for changes.
+For each private release, choose a reviewed commit after the platform and client checks pass. Match the tag `vX.Y.Z` to the package version in `pyproject.toml`. Create an annotated tag and publish a GitHub Release inside the private repository when authorized. Mark the preferred stable version as latest. GitHub generates its source ZIP automatically. Keep existing tags fixed and issue a new version for changes.
 
-Repeat the [agent setup](AGENT_SETUP.md) from empty directories with both the default request and the exact tag. Check the resolved commit, installed `--version`, both survey callers and client discovery. Remove the preview exception from the prompts after the first stable release. A private GitHub Release retains repository access controls.
+Repeat the [agent setup](AGENT_SETUP.md) from empty directories with both the default request and the exact tag. Check the resolved commit, installed `--version`, both survey callers and client discovery. A private GitHub Release retains repository access controls.

@@ -155,6 +155,8 @@ def collect(files, result):
             continue
         definition = Definition("r", file, tokens[0][3], tokens[0][0], ordinal=tokens[0][1])
         result.definitions.append(definition)
+        result.ends[definition]=int(tokens[2][3].split(":")[0])
+        result.metadata[definition]={"parameters":[t[3] for t in tokens if t[2]=="SYMBOL_FORMALS"][:32]}
         functions.append((definition, tokens))
 
     local = {d.name for d, _ in functions}

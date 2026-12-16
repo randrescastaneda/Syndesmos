@@ -8,8 +8,9 @@ from dataclasses import dataclass, field
 
 from .model import Definition, Reference
 from .sources import Failure
+from .search import summary
 
-VERSION = "python-ast/4"
+VERSION = "python-ast/5"
 FUNCTIONS = (ast.FunctionDef, ast.AsyncFunctionDef)
 
 
@@ -126,7 +127,7 @@ class Body(ast.NodeVisitor):
         self.generic_visit(node)
 
 
-def analyze(path, data):
+def analyze(path, data, documentation="hash"):
     try:
         # Do not let parser warnings echo lines from a private project.
         with warnings.catch_warnings():
@@ -136,7 +137,7 @@ def analyze(path, data):
             # Discard the code object without executing any project code.
             compile(tree, path, "exec", dont_inherit=True)
             module = symtable.symtable(data, path, "exec")
-            return extract(tree, module)
+            return extract(tree, module, documentation)
     except RecursionError as error:
         raise Failure(
             "parse_error", "Python source too deeply nested", file=path
@@ -150,7 +151,7 @@ def analyze(path, data):
         ) from error
 
 
-def extract(tree, module):
+def extract(tree, module, documentation):
     facts = Facts()
     bindings = ModuleBindings()
     bindings.visit(tree)
@@ -182,7 +183,26 @@ def extract(tree, module):
             scope = scopes.get((node.name, node.lineno))
             is_class = isinstance(node, ast.ClassDef)
             kind = "class" if is_class else "method" if prefix else "function"
-            facts.definitions.append((name, node.lineno, kind, node.end_lineno))
+            doc = ast.get_docstring(node, clean=False)
+            meta = (
+                summary(doc or "", node.body[0].lineno)
+                if documentation == "hash"
+                else {"documentation": "off"}
+            )
+            if not is_class:
+                args = node.args
+                meta["parameters"] = [
+                    a.arg
+                    for a in (
+                        *args.posonlyargs,
+                        *args.args,
+                        args.vararg,
+                        *args.kwonlyargs,
+                        args.kwarg,
+                    )
+                    if a
+                ][:32]
+            facts.definitions.append((name, node.lineno, kind, node.end_lineno, meta))
             headers = [*node.decorator_list]
             if is_class:
                 headers.extend([*node.bases, *node.keywords])
@@ -234,9 +254,10 @@ def collect(files, result, extract_file=None):
         modules.setdefault(".".join(path), set()).add(file)
         if path[:1] == ["src"]:
             modules.setdefault(".".join(path[1:]), set()).add(file)
-        for name, line, kind, end in facts.definitions:
+        for name, line, kind, end, meta in facts.definitions:
             definition = Definition("python", file, name, line, kind)
             result.definitions.append(definition)
+            result.metadata[definition] = meta
             result.ends[definition] = end
             definitions[file, name, line] = definition
         for caller, line, reason in facts.unresolved:

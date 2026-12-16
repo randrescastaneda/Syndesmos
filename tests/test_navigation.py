@@ -90,3 +90,44 @@ class Suite:
         self.assertEqual(result["callers"][0]["caller"], "refresh")
         self.assertFalse(result["diagnostics"])
         self.assertTrue(query(self.db, "context")["overview"])
+
+    def test_lexical(self):
+        file = self.put(
+            "prices.py",
+            '''def realIncome(priceIndex="PRIVATE_MARKER"):
+    """Household purchasing power.
+    password=PRIVATE_MARKER"""
+    return 1
+''',
+        )
+        store.run(self.db, self.root)
+
+        def find(words):
+            return query(self.db, "search", name=words)["results"]
+
+        self.assertEqual(find("household purchasing power")[0]["name"], "realIncome")
+        self.assertEqual(
+            find("income index")[0]["why"],
+            {"identifier": ["income"], "signature": ["index"]},
+        )
+        self.assertEqual(find("deflate CPI"), [])
+        self.assertNotIn(b"PRIVATE_MARKER", self.db.read_bytes())
+        self.assertNotIn(b"purchasing", self.db.read_bytes())
+        file.write_bytes(file.read_bytes().replace(b"purchasing", b"spending"))
+        self.assertEqual(query(self.db, "search", name="spending")["status"], "stale")
+        store.run(self.db, reconcile=True)
+        self.assertFalse(find("purchasing"))
+        self.assertTrue(find("spending"))
+        store.run(self.db, reconcile=True, documentation="off")
+        self.assertFalse(find("spending"))
+        self.assertTrue(find("income"))
+
+    def test_optional_docs(self):
+        self.put("cost.R", "#' Household consumption\ncost <- function(x) x")
+        self.put("cost.ado", "/// Household spending\nprogram define budget\nend")
+        index = store.run(self.db, self.root)
+        matches = query(self.db, "search", name="household")["results"]
+        for lang in ("r", "stata"):
+            if lang not in index["missing"]:
+                self.assertIn(lang, [item["language"] for item in matches])
+        self.assertTrue(all(item["doc_line"] == 1 for item in matches))

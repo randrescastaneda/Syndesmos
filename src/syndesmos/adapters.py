@@ -23,9 +23,9 @@ def versions(paths):
     return result
 
 
-def analyze(files):
+def analyze(files, extract_file=None):
     result = Analysis()
-    python_analyzer.collect(files, result)
+    python_analyzer.collect(files, result, extract_file)
     r_analyzer.collect(files, result)
     stata_analyzer.collect(files, result)
     lineage.collect(files, result)

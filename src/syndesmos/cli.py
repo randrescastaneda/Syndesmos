@@ -18,6 +18,7 @@ COMMANDS = {
     "demo": "Find two callers in a temporary Python example",
     "doctor": "Check runtimes, workspace freshness and optional analyzers",
     "index": "Build or refresh a map of a project directory",
+    "search": "Rank names, parameters and attached documentation by matching words",
     "context": "Summarize a project or a name, possible calls, affected tests and gaps",
     "symbols": "List mapped names, kinds and source locations",
     "status": "Check freshness, counts and analyzer coverage",
@@ -58,6 +59,12 @@ def parse(argv):
             argument_default=argparse.SUPPRESS,
             allow_abbrev=False,
         )
+        if command in ("register", "index", "refresh"):
+            sub.add_argument(
+                "--documentation",
+                choices=("hash", "off"),
+                help="Keep word hashes only (default hash). Remembered on refresh",
+            )
         if command == "register":
             sub.add_argument("workspace", metavar="NAME")
             sub.add_argument("root", type=Path)
@@ -114,7 +121,7 @@ def parse(argv):
                     type=int if field in BOUNDS else str,
                     help=(
                         "Page size (default 3)"
-                        if command == "context" and field == "limit"
+                        if command in ("context", "search") and field == "limit"
                         else help_text[field]
                     ),
                     **(
@@ -177,7 +184,7 @@ def main():
                 raise Failure("invalid_path", "Choose an existing project directory")
             db, workspace, reuse = select(root, args.get("projects", ()))
             if command == "index" and reuse:
-                args.clear()
+                args = {k: v for k, v in args.items() if k == "documentation"}
         if command == "watch":
             from .watch import watch
 
@@ -376,6 +383,8 @@ def main():
         print(result["status"], result["digest"] or "")
         for key in (
             "definition",
+            "results",
+            "retrieval",
             "overview",
             "tests",
             "intent",

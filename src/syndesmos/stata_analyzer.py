@@ -60,6 +60,7 @@ def collect(files, result):
     for path, data in sources.items():
         script = Definition("stata", path, path, 1, "file")
         result.definitions.append(script)
+        result.ends[script]=max(1,len(data.splitlines()))
         owner = script
         for number, line in statements(data):
             if line is None:
@@ -91,6 +92,8 @@ def collect(files, result):
                     else:
                         result.warn(path, number, "dynamic program name")
             elif command == "end":
+                if owner!=script:
+                    result.ends[owner]=number
                 owner = script
             elif registry.is_include(command):
                 match = re.match(r'(?:"([^"]+)"|([^\s,]+))', " ".join(words))

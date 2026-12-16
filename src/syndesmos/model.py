@@ -42,6 +42,7 @@ class Analysis:
     diagnostics: list[dict] = field(default_factory=list)
     packages: dict[str, set[str]] = field(default_factory=dict)
     imports: set[str] = field(default_factory=set)
+    metadata: dict = field(default_factory=dict)
     ends: dict = field(default_factory=dict)
     missing: set[str] = field(default_factory=set)
 

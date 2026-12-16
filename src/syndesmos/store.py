@@ -8,7 +8,7 @@ from contextlib import closing
 from dataclasses import astuple
 from pathlib import Path
 
-from . import adapters
+from . import adapters, search
 from .model import identity, resolve
 from .sources import Failure, fingerprint, validate
 
@@ -27,8 +27,10 @@ TABLES = {
 }
 
 
-def versions(db):
-    return adapters.versions(row[0] for row in db.execute("SELECT file FROM files"))
+def versions(db, config):
+    current = adapters.versions(row[0] for row in db.execute("SELECT file FROM files"))
+    current["documentation"] = config.get("documentation", "hash")
+    return current
 
 
 def member_id(path):
@@ -74,7 +76,7 @@ def inventory(roots, ingest=None):
     return identity(hashes)
 
 
-def refresh(db, roots, previous=None):
+def refresh(db, roots, previous=None, documentation=None):
     hashes = []
     files = {member_id(root): {} for root in roots}
 
@@ -87,6 +89,9 @@ def refresh(db, roots, previous=None):
 
     digest = inventory(roots, ingest)
     config = adapters.versions(path for _, path, _ in hashes)
+    prior = json.loads(previous["analyzer"]) if previous else {}
+    documentation = documentation or prior.get("documentation", "hash")
+    config["documentation"] = documentation
     if (
         previous
         and previous["digest"] == digest
@@ -94,16 +99,20 @@ def refresh(db, roots, previous=None):
     ):
         verify_inputs(db, roots, digest, config)
         return
+    db.execute("DROP TABLE IF EXISTS details")
     db.execute(
-        "CREATE TABLE IF NOT EXISTS details (id TEXT PRIMARY KEY, qualified_name TEXT, end_line INTEGER)"
+        "CREATE TABLE details (id TEXT PRIMARY KEY, qualified_name TEXT, end_line INTEGER, metadata TEXT)"
     )
-    db.execute("DELETE FROM details")
     for table in TABLES:
         db.execute(f"DELETE FROM {table}")
     db.executemany("INSERT INTO files VALUES (?, ?, ?)", hashes)
     workspace = identity(sorted(files))
     snapshot = identity(workspace, digest, config, DB_VERSION)
-    graph = {pid: adapters.analyze(data) for pid, data in files.items()}
+
+    def extract(path, data):
+        return adapters.python_analyzer.analyze(path, data, documentation)
+
+    graph = {pid: adapters.analyze(data, extract) for pid, data in files.items()}
     ids = {}
     for root in roots:
         pid = member_id(root)
@@ -112,6 +121,7 @@ def refresh(db, roots, previous=None):
             "INSERT INTO members VALUES (?, ?, ?)",
             (pid, str(root), json.dumps(sorted(facts.missing))),
         )
+        lines = {}
         for symbol in facts.definitions:
             key = identity(snapshot, pid, astuple(symbol))
             ids[pid, symbol] = key
@@ -119,9 +129,28 @@ def refresh(db, roots, previous=None):
                 prefix = symbol.file[:-3].removesuffix("/__init__").replace("/", ".")
             else:
                 prefix = next(iter(facts.packages), symbol.file)
+            meta = facts.metadata.get(symbol, {})
+            if (
+                documentation == "hash"
+                and symbol.kind in ("function", "program")
+                and symbol.language != "python"
+            ):
+                if symbol.file not in lines:
+                    lines[symbol.file] = (
+                        files[pid][symbol.file].decode("utf8", "replace").splitlines()
+                    )
+                meta.update(search.attached(symbol, lines[symbol.file]))
+            meta.setdefault(
+                "documentation", "off" if documentation == "off" else "missing"
+            )
             db.execute(
-                "INSERT INTO details VALUES (?,?,?)",
-                (key, prefix + "." + symbol.name, facts.ends.get(symbol, symbol.line)),
+                "INSERT INTO details VALUES (?,?,?,?)",
+                (
+                    key,
+                    prefix + "." + symbol.name,
+                    facts.ends.get(symbol, symbol.line),
+                    json.dumps(meta),
+                ),
             )
             db.execute(
                 "INSERT INTO definitions VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
@@ -161,7 +190,7 @@ def refresh(db, roots, previous=None):
 
 
 def verify_inputs(db, roots, digest, config):
-    if digest != inventory(roots) or versions(db) != config:
+    if digest != inventory(roots) or versions(db, config) != config:
         raise Failure(
             "stale", "Sources or analyzers changed during indexing. Retry index"
         )
@@ -370,6 +399,7 @@ def run(
     trace=None,
     scenario=None,
     reconcile=False,
+    documentation=None,
     write=None,
     direction="callers",
     depth=3,
@@ -415,7 +445,7 @@ def run(
                 )
             if direction == "refresh":
                 before = file_hashes(db)
-            refresh(db, roots, previous)
+            refresh(db, roots, previous, documentation)
             snapshot = open_snapshot(db, False, expected)
         else:
             snapshot = previous
@@ -424,7 +454,8 @@ def run(
                     return stale(snapshot)
                 validate(path, database)
             if (
-                json.loads(snapshot["analyzer"]) != versions(db)
+                json.loads(snapshot["analyzer"])
+                != versions(db, json.loads(snapshot["analyzer"]))
                 or inventory(stored) != snapshot["digest"]
             ):
                 return stale(snapshot)
@@ -477,6 +508,21 @@ def run(
             result.update(write(db, snapshot))
             if inventory(stored) != snapshot["digest"]:
                 raise Failure("stale", "Workspace changed while recording evidence")
+        elif direction == "search":
+            check_scope(members, project_id, language)
+            records = rows(
+                db,
+                SYMBOL.replace("m.end_line", "m.end_line,m.metadata")
+                + """
+              WHERE (? IS NULL OR member=?) AND (? IS NULL OR language=?)
+              ORDER BY member,file,line,d.id""",
+                project_id,
+                project_id,
+                language,
+                language,
+            )
+            result.update(search.rank(records, name))
+            result["diagnostics"] = []
         elif direction == "context" and name is None:
             check_scope(members, project_id, language)
             result.update(

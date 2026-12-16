@@ -61,6 +61,7 @@ def query(db, command, **arguments):
         result.setdefault("expand", "Use --offset for more or status for coverage")
         result["omitted"] = {}
         for k in (
+            "uncertain_callers",
             "callers",
             "callees",
             "impact",
@@ -82,6 +83,7 @@ def query(db, command, **arguments):
         "notes",
         "matches",
         "symbols",
+        "uncertain_callers",
         "callers",
         "callees",
         "impact",
@@ -93,18 +95,16 @@ def query(db, command, **arguments):
         if key not in result:
             continue
         values = result[key]
+        focused = (
+            key == "diagnostics" and command == "context" and "definition" in result
+        )
         pageable = (
-            (key == "diagnostics" and command == "context" and "definition" in result)
-            or key not in ("diagnostics", "projects")
-            or command == "status"
+            focused or key not in ("diagnostics", "projects") or command == "status"
         )
-        start = (
-            offset
-            if pageable and key not in ("diagnostics", "symbols", "overview")
-            else 0
+        already_paged = key in ("symbols", "overview") or (
+            key == "diagnostics" and not focused
         )
-        if pageable and command == "context" and key == "diagnostics":
-            start = offset
+        start = offset if pageable and not already_paged else 0
         if len(values) > start + limit:
             if pageable:
                 result["next_offset"] = offset + limit

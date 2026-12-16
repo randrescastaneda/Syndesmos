@@ -247,3 +247,47 @@ class Suite:
         self.assertEqual(len(normal), 3)
         with patch.object(sources, "DIRECTORY_READS", False):
             self.assertEqual(normal, list(sources.sources(self.root)))
+
+    def test_focused_uncertainty(self):
+        self.put("dependent.py", "def check(resolve): resolve()")
+        store.run(self.db, self.root)
+        result = query(self.db, "context", name="resolve")
+        self.assertEqual(result["uncertain_callers"][0]["file"], "dependent.py")
+        self.assertEqual(result["uncertain_callers"][0]["reason"], "local binding")
+        self.assertEqual(len(result["callers"]), 1)
+
+    def test_cli_navigation(self):
+        import json
+        import subprocess
+        import sys
+
+        store.run(self.db, self.root)
+
+        def cli(*args):
+            return subprocess.check_output(
+                [sys.executable, "-I", "-m", "syndesmos", *args, "--db", self.db],
+                text=True,
+            )
+
+        overview = json.loads(cli("context", "--json"))
+        found = json.loads(cli("search", "resolve", "--json"))
+        graph = json.loads(
+            cli(
+                "graph",
+                "refresh",
+                "resolve",
+                "--direction",
+                "both",
+                "--depth",
+                "2",
+                "--json",
+            )
+        )
+        self.assertEqual(graph["snapshot"], overview["snapshot"])
+        self.assertEqual(found["results"][0]["id"], graph["nodes"][1]["id"])
+        self.assertEqual(
+            cli(
+                "graph", "refresh", "resolve", "--depth", "2", "--format", "mermaid"
+            ).strip(),
+            graph["mermaid"],
+        )

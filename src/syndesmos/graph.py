@@ -68,11 +68,18 @@ def project(db, members, names, flow, depth, limit, project_id, language):
     ids = {k: f"n{i}" for i, k in enumerate(nodes)}
     grouped = {}
     unresolved = defaultdict(int)
-    for row in db.execute("""SELECT s.owner,s.target,s.kind,s.origin,s.line,
+    params = tuple(nodes) if names else ()
+    selected = (
+        "WHERE s.owner IN (" + ",".join("?" for _ in params) + ")" if names else ""
+    )
+    for row in db.execute(
+        f"""SELECT s.owner,s.target,s.kind,s.origin,s.line,
              a.member AS owner_member,a.file AS owner_file,
              b.member AS target_member,b.file AS target_file
              FROM sites s JOIN definitions a ON a.id=s.owner
-             LEFT JOIN definitions b ON b.id=s.target ORDER BY s.occurrence"""):
+             LEFT JOIN definitions b ON b.id=s.target {selected} ORDER BY s.occurrence""",
+        params,
+    ):
         a, b = key(row, "owner"), key(row, "target")
         if a not in nodes:
             continue

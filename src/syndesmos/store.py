@@ -258,9 +258,10 @@ def lookup(db, name, members, project_id, language, direction, depth):
         db,
         SYMBOL
         + f"""
-        WHERE {column}=? AND d.kind!='variable' AND (? IS NULL OR member=?)
+        WHERE {column}=? AND (d.kind!='variable' OR ? ) AND (? IS NULL OR member=?)
         AND (? IS NULL OR language=?) ORDER BY file,line,member,d.id""",
         name[1:] if by_id else name,
+        direction == "definition",
         project_id,
         project_id,
         language,
@@ -753,13 +754,24 @@ def context(db, definition, depth):
         or Path(item["file"]).stem.endswith("_test")
     ]
     pid, name = definition["project_id"], definition["name"]
+    result["uncertain_callers"] = rows(
+        db,
+        """SELECT d.file,s.line,d.name AS caller,s.reason
+        FROM sites s JOIN definitions d ON d.id=s.owner WHERE s.target IS NULL AND s.kind='CALLS'
+        AND s.spelling=? AND d.member=? AND d.language=? ORDER BY d.file,s.line,s.occurrence""",
+        name,
+        pid,
+        definition["language"],
+    )
     result["diagnostics"] = rows(
         db,
         """SELECT file,line,caller,reason FROM unresolved
-        WHERE member=? AND file=? AND caller=? ORDER BY line,reason""",
+        WHERE member=? AND file=? AND caller=? AND line BETWEEN ? AND ? ORDER BY line,reason""",
         pid,
         definition["file"],
         name,
+        definition["line"],
+        definition["end_line"],
     )
     result["intent"] = [
         {k: n[k] for k in ("id", "state", "stale")}

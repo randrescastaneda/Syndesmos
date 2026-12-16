@@ -139,7 +139,9 @@ def parse(argv):
                     flag,
                     type=int if field in BOUNDS else str,
                     help=(
-                        "Page size (default 3)"
+                        "Search words"
+                        if command == "search" and field == "name"
+                        else "Page size (default 3)"
                         if command in ("context", "search") and field == "limit"
                         else help_text[field]
                     ),
@@ -424,6 +426,7 @@ def main():
             "projects",
             "missing",
             "matches",
+            "uncertain_callers",
             "callers",
             "callees",
             "impact",

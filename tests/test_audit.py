@@ -1,9 +1,11 @@
 """Offline checks for the optional public project comparison."""
 
+import subprocess
 import unittest
 from collections import Counter
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from unittest.mock import patch
 
 from benchmarks import audit
 from syndesmos import store
@@ -33,7 +35,7 @@ class Audit(unittest.TestCase):
             path = root / "file.py"
             db = root.parent / "map"
             path.write_bytes(
-                b"def f(): pass\ndef use(): f(); f()\ndef unsure(f): f()\n"
+                b"def f(): pass\ndef use(): f(); f()\ndef unsure(f): f()\n\ndef other(f): f()\n"
             )
             store.run(db, root)
             expected = [
@@ -52,12 +54,95 @@ class Audit(unittest.TestCase):
                 "wrong-target",
             )
             audit.check_queries(db, ["f"])
-            audit.check_candidates(db, "f", results)
-            with self.assertRaisesRegex(ValueError, "candidate"):
-                audit.check_candidates(db, "f", [])
+            audit.check_candidates(db, "f")
             audit.check_graph(db, "f")
             with self.assertRaises(ValueError):
                 audit.require_progress(results)
+
+    def test_reject_inaccurate_output(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve() / "example"
+            root.mkdir()
+            db = root.parent / "map"
+            (root / "file.py").write_bytes(
+                b"def f(): pass\ndef use(): f()\ndef maybe(f): f()\n"
+            )
+            store.run(db, root)
+            for cmd, field, check in (
+                ("callers", "file", lambda: audit.check_queries(db, ["f"])),
+                ("callers", "target", lambda: audit.check_queries(db, ["f"])),
+                ("context", "caller", lambda: audit.check_candidates(db, "f")),
+                ("graph", "node", lambda: audit.check_graph(db, "f")),
+                ("graph", "warning", lambda: audit.check_graph(db, "f")),
+                ("graph", "label", lambda: audit.check_graph(db, "f")),
+            ):
+                page = audit.cli(
+                    db,
+                    cmd,
+                    "f",
+                    *(
+                        ["--direction", "upstream", "--depth", "1"]
+                        if cmd == "graph"
+                        else []
+                    ),
+                )
+                if field == "file":
+                    page["definition"]["file"] = "wrong.py"
+                elif field == "target":
+                    page["callers"][0]["target"] = "wrong"
+                elif field == "caller":
+                    page["uncertain_callers"][0]["caller"] = "wrong"
+                elif field == "node":
+                    page["nodes"][0]["unresolved"] = 999
+                elif field == "warning":
+                    page["counts"]["unresolved"] = 999
+                else:
+                    page["mermaid"] = page["mermaid"].replace("file.py", "wrong.py")
+                with (
+                    self.subTest(field=field),
+                    patch.object(audit, "cli", return_value=page),
+                    self.assertRaisesRegex(
+                        ValueError, "Definition|Caller|candidate|node warnings|Diagram"
+                    ),
+                ):
+                    check()
+
+    def test_untracked_file_with_custom_git_status(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+
+            def git(*args):
+                return (
+                    subprocess.check_output(["git", "-C", root, *args]).strip().decode()
+                )
+
+            git("init", "-q")
+            (root / "sample.py").touch()
+            git("add", "sample.py")
+            git(
+                "-c",
+                "user.name=Tester",
+                "-c",
+                "user.email=test@example.org",
+                "commit",
+                "--no-gpg-sign",
+                "--allow-empty",
+                "-qm",
+                "example",
+            )
+            rev = git("rev-parse", "HEAD")
+            git("config", "status.showUntrackedFiles", "no")
+            audit.check_pin(root, rev)
+            git("update-index", "--assume-unchanged", "sample.py")
+            (root / "sample.py").write_bytes(b"other")
+            with self.assertRaisesRegex(ValueError, "clean"):
+                audit.check_pin(root, rev)
+            (root / "sample.py").write_bytes(b"")
+            git("update-index", "--no-assume-unchanged", "sample.py")
+            audit.check_pin(root, rev)
+            (root / "extra.py").touch()
+            with self.assertRaisesRegex(ValueError, "clean"):
+                audit.check_pin(root, rev)
 
     def test_change_and_rebuild(self):
         with TemporaryDirectory() as tmp:

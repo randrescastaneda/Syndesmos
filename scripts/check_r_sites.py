@@ -7,6 +7,7 @@ import sqlite3
 import subprocess
 import tempfile
 from collections import Counter
+from contextlib import closing
 from pathlib import Path
 
 from syndesmos.store import run
@@ -42,7 +43,7 @@ def main():
                 shutil.copyfile(source / file, dest / file, follow_symlinks=False)
         database = root / "map"
         run(database, root / "pipdata", projects=[root / "pipload"])
-        with sqlite3.connect(database) as db:
+        with closing(sqlite3.connect(database)) as db:
             actual = Counter(
                 db.execute("""
                 SELECT 'pipdata::'||a.name, 'pipload::'||b.name, a.file, s.line FROM sites s

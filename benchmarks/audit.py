@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import NamedTuple
 
 from syndesmos import lineage, r_analyzer, stata_analyzer, store
+from syndesmos.graph import label
 
 HERE = Path(__file__).resolve().parent
 PINS = {
@@ -179,96 +180,141 @@ def cli(db, *args):
     return reply
 
 
+def check_definition(conn, item):
+    stored = conn.execute(
+        "SELECT member,language,file,line,name,kind FROM definitions WHERE id=?",
+        (item["id"],),
+    ).fetchone()
+    if stored != tuple(
+        item[k] for k in ("project_id", "language", "file", "line", "name", "kind")
+    ):
+        raise ValueError("Definition disagrees with the map")
+
+
+def pages(conn, db, command, name, section):
+    snapshot = conn.execute("SELECT id FROM snapshot").fetchone()[0]
+    offset = 0
+    while True:
+        page = cli(db, command, name, "--limit", "10", "--offset", str(offset))
+        if page["snapshot"] != snapshot or page["definition"]["name"] != name:
+            raise ValueError("Changed snapshot or wrong selection")
+        check_definition(conn, page["definition"])
+        yield page
+        if command == "context" and not page["omitted"].get(section):
+            return
+        if command == "callers" and "next_offset" not in page:
+            return
+        if page.get("next_offset", 0) <= offset:
+            raise ValueError("Missing or repeated page")
+        offset = page["next_offset"]
+
+
 def check_queries(db, names):
     with closing(sqlite3.connect(db)) as conn:
-        snapshot = conn.execute("SELECT id FROM snapshot").fetchone()[0]
         for name in names:
-            offset = 0
-            sites = []
-            while True:
-                page = cli(
-                    db, "callers", name, "--limit", "10", "--offset", str(offset)
-                )
-                if page["snapshot"] != snapshot:
-                    raise ValueError("Changed snapshot")
+            sites = Counter()
+            for page in pages(conn, db, "callers", name, "callers"):
                 target = page["definition"]
-                if target["name"] != name:
-                    raise ValueError(f"Wrong definition for {name}")
-                sites.extend(
+                sites.update(
                     (
                         r.get("project_id", target["project_id"]),
                         r["file"],
                         r["line"],
                         r["caller"],
+                        r["target"],
+                        r["origin"],
                     )
                     for r in page["callers"]
                 )
-                if "next_offset" not in page:
-                    break
-                if page["next_offset"] <= offset:
-                    raise ValueError("Repeated page")
-                offset = page["next_offset"]
             stored = conn.execute(
-                """SELECT d.member,d.file,s.line,d.name FROM sites s
+                """SELECT d.member,d.file,s.line,d.name,s.spelling,s.origin FROM sites s
                 JOIN definitions d ON d.id=s.owner WHERE s.target=? AND s.kind='CALLS'""",
                 (target["id"],),
             )
-            if Counter(sites) != Counter(stored):
+            if sites != Counter(stored):
                 raise ValueError(f"Caller mismatch for {name}")
 
 
-def check_candidates(db, name, results):
-    """Check named leads across every page of a standalone map."""
-    expected = Counter(
-        (r["file"], r["line"], r["actual"][-1])
-        for r in results
-        if r["status"] == "uncertain"
-    )
-    actual = Counter()
-    offset = 0
+def check_candidates(db, name):
+    """Check every named lead in this standalone map, even outside the reviewed set."""
     with closing(sqlite3.connect(db)) as conn:
-        snapshot = conn.execute("SELECT id FROM snapshot").fetchone()[0]
-    while True:
-        page = cli(db, "context", name, "--limit", "10", "--offset", str(offset))
-        if page["snapshot"] != snapshot:
-            raise ValueError("Changed snapshot")
-        actual.update(
-            (r["file"], r["line"], r["reason"]) for r in page["uncertain_callers"]
+        actual = Counter()
+        for page in pages(conn, db, "context", name, "uncertain_callers"):
+            actual.update(
+                (r["file"], r["line"], r["caller"], r["reason"])
+                for r in page["uncertain_callers"]
+            )
+        expected = conn.execute(
+            """SELECT d.file,s.line,d.name,s.reason FROM sites s JOIN definitions d ON d.id=s.owner
+            WHERE s.target IS NULL AND s.kind='CALLS' AND s.spelling=? AND d.language=?""",
+            (name, page["definition"]["language"]),
         )
-        if not page["omitted"].get("uncertain_callers"):
-            break
-        if page.get("next_offset", 0) <= offset:
-            raise ValueError("Missing candidate page")
-        offset = page["next_offset"]
-    if expected != actual:
-        raise ValueError(f"Named candidate mismatch for {name}")
+        if Counter(expected) != actual:
+            raise ValueError(f"Named candidate mismatch for {name}")
 
 
 def check_graph(db, name):
+    with closing(sqlite3.connect(db)) as conn:
+        full = check_projection(conn, db, name, 100)
+        check_projection(conn, db, name, 1)
+        return full
+
+
+def check_projection(conn, db, name, limit):
     graph = cli(
-        db, "graph", name, "--direction", "upstream", "--depth", "1", "--limit", "100"
+        db,
+        "graph",
+        name,
+        "--direction",
+        "upstream",
+        "--depth",
+        "1",
+        "--limit",
+        str(limit),
     )
-    diagram = graph["mermaid"].splitlines()
     nodes = {node["id"]: node["node"] for node in graph["nodes"]}
     start = graph["nodes"][0]["id"]
-    if graph["nodes"][0]["name"] != name or graph["direction"] != "upstream":
+    if (
+        graph["nodes"][0]["name"] != name
+        or graph["direction"] != "upstream"
+        or graph["depth"] != 1
+    ):
         raise ValueError(f"Wrong graph selection for {name}")
+    snapshot = conn.execute("SELECT id FROM snapshot").fetchone()[0]
+    incoming = {
+        r[0] for r in conn.execute("SELECT owner FROM sites WHERE target=?", (start,))
+    }
+    visible = {start} if limit == 1 else incoming | {start}
+    truncated = len(incoming | {start}) > limit
+    if (
+        set(nodes) != visible
+        or len(nodes) != len(graph["nodes"])
+        or graph["truncated"] != truncated
+        or graph["snapshot"] != snapshot
+    ):
+        raise ValueError(f"Incomplete graph for {name}")
+    lines = ["flowchart LR", f"  %% snapshot {snapshot}"]
+    for node in graph["nodes"]:
+        check_definition(conn, node)
+        gaps = conn.execute(
+            """SELECT count(*) FROM unresolved u JOIN definitions d ON
+            u.member=d.member AND u.file=d.file JOIN details m ON d.id=m.id
+            WHERE d.id=? AND (u.caller=d.name OR (d.kind='file' AND u.caller IS NULL))
+            AND u.line BETWEEN d.line AND m.end_line""",
+            (node["id"],),
+        ).fetchone()[0]
+        if node["unresolved"] != gaps:
+            raise ValueError("Wrong node warnings")
+        title = f"{node['project_id'][:8]} {node['file']}:{node['line']} {node['name']}"
+        if gaps:
+            title += f" unresolved {gaps}"
+        lines.append(f'  {node["node"]}["{label(title)}"]')
     expected = defaultdict(list)
-    with closing(sqlite3.connect(db)) as conn:
-        if graph["snapshot"] != conn.execute("SELECT id FROM snapshot").fetchone()[0]:
-            raise ValueError("Graph snapshot changed")
-        incoming = {
-            r[0]
-            for r in conn.execute("SELECT owner FROM sites WHERE target=?", (start,))
-        }
-        if set(nodes) != incoming | {start} or graph["truncated"]:
-            raise ValueError(f"Incomplete graph for {name}")
-        for a, b, kind, origin, line in conn.execute(
-            "SELECT owner,target,kind,origin,line FROM sites ORDER BY occurrence"
-        ):
-            if a in nodes and b in nodes:
-                expected[nodes[a], nodes[b], kind, origin].append(line)
-        warnings = conn.execute("SELECT count(*) FROM unresolved").fetchone()[0]
+    for a, b, kind, origin, line in conn.execute(
+        "SELECT owner,target,kind,origin,line FROM sites ORDER BY occurrence"
+    ):
+        if a in nodes and b in nodes:
+            expected[nodes[a], nodes[b], kind, origin].append(line)
     actual = {
         (e["source"], e["target"], e["kind"], e["origin"]): (e["count"], e["lines"])
         for e in graph["edges"]
@@ -277,27 +323,20 @@ def check_graph(db, name):
         k: (len(v), v[:5]) for k, v in expected.items()
     }:
         raise ValueError(f"Graph disagrees with sites for {name}")
-    arrows = Counter(
-        f"  {a} -->|{origin} {kind} x{len(lines)}| {b}"
-        for (a, b, kind, origin), lines in expected.items()
-    )
-    warning = f"Workspace unresolved {warnings}" + (
-        " - partial coverage" if graph["missing"] else ""
-    )
+    for (a, b, kind, origin), occurrences in expected.items():
+        lines.append(f"  {a} -->|{origin} {kind} x{len(occurrences)}| {b}")
+    warnings = conn.execute("SELECT count(*) FROM unresolved").fetchone()[0]
+    warning = f"Workspace unresolved {warnings}"
+    if graph["missing"]:
+        warning += " - partial coverage"
+    if truncated:
+        warning += " - truncated"
+    lines.append(f'  coverage["{warning}"]')
     if (
-        arrows != Counter(s for s in diagram if " -->|" in s)
-        or diagram[-1] != f'  coverage["{warning}"]'
+        graph["counts"]["unresolved"] != warnings
+        or graph["mermaid"].splitlines() != lines
     ):
         raise ValueError(f"Diagram disagrees with graph for {name}")
-    small = cli(
-        db, "graph", name, "--direction", "upstream", "--depth", "1", "--limit", "1"
-    )
-    if (
-        small["snapshot"] != graph["snapshot"]
-        or small["truncated"] != (len(nodes) > 1)
-        or (" - truncated" in small["mermaid"]) != small["truncated"]
-    ):
-        raise ValueError(f"Wrong truncation warning for {name}")
     return {
         "nodes": len(nodes),
         "groups": len(expected),
@@ -390,7 +429,11 @@ def check_pin(root, revision):
         not root.is_dir()
         or git("rev-parse", "HEAD") != revision.encode()
         or git("rev-parse", "--show-prefix")
-        or git("status", "--porcelain", "--ignored")
+        or git("status", "--porcelain", "--ignored", "--untracked-files=all")
+        or any(
+            entry and entry[:1] != b"H"
+            for entry in git("ls-files", "-v", "-z").split(b"\0")
+        )
     ):
         raise ValueError(f"Need a clean {root.name} at {revision}")
 
@@ -414,13 +457,14 @@ def audit(parent, temp):
     if restricted.returncode:
         raise ValueError("Restricted pipdata/pipload reference check failed")
     graphs, edits, sites = {}, {}, []
-    for project in PINS:
+    for project, rev in PINS.items():
         # Copy only eligible inputs. The index never reads Git metadata or datasets.
         root = temp / project
         for relative, data in sources(parent / project):
             dest = root / relative
             dest.parent.mkdir(exist_ok=True, parents=True)
             dest.write_bytes(data)
+        check_pin(parent / project, rev)
         db = temp / (project + ".sqlite")
         cli(db, "index", root)
         name = EDITS[project][1]
@@ -428,7 +472,7 @@ def audit(parent, temp):
         graphs[project] = check_graph(db, name)
         if project in ("cacheit", "do2screen-py"):
             results = classify(db, [s for s in reference() if s.project == project])
-            check_candidates(db, name, results)
+            check_candidates(db, name)
             sites.extend(results)
     pair = temp / "paired.sqlite"
     cli(pair, "index", temp / "pipdata", "--project", temp / "pipload")

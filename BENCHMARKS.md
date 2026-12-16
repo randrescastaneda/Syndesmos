@@ -125,12 +125,16 @@ The command uses the installed registry 0.6.0 and do2screen-py 1.1.0.
 The separate do2screen-py 1.2.0 folder is read as text only. Missing tools,
 unexpected versions and edited folders stop the check. Temporary copies
 contain only eligible files. The check runs offline.
+Use fresh, complete folders. The check refuses even ignored files and
+files that Git has been told to omit from normal change checks.
 
 Read the JSON summary and the individual sites. The [reference](benchmarks/audit.py)
 uses file, line, project and expected definition independently of the map.
 Extra occurrences are checked at reviewed names and locations only. Strict
 mode rejects wrong targets, duplicates and losses from the reviewed baseline.
 An uncertain name is a lead for inspection. It counts separately from a link.
+The command also checks all pages of the named Python and Stata leads
+against the saved map, including any outside the 93 reviewed locations.
 
 Two installations reproduced these results on the code from 3f7cc3d.
 

@@ -10,6 +10,7 @@ from pathlib import Path
 from functools import partial
 
 from . import adapters, lineage, search
+from .file_facts import FileCache
 from .model import identity, resolve
 from .sources import Failure, fingerprint, validate
 
@@ -153,10 +154,13 @@ def refresh(db, roots, previous=None, documentation=None):
         )
         return facts
 
-    graph = {
-        pid: adapters.analyze(data, partial(extract, pid))
-        for pid, data in files.items()
-    }
+    cache = FileCache(db, hashes, config) if "r" in config or "r" in prior else None
+    graph = {}
+    for pid, data in files.items():
+        batch = partial(cache.batch, pid) if cache else None
+        graph[pid] = adapters.analyze(data, partial(extract, pid), batch)
+    if cache:
+        cache.prune()
     ids = {}
     for root in roots:
         pid = member_id(root)

@@ -3,6 +3,7 @@
 import argparse
 import csv
 import json
+import os
 import sqlite3
 import subprocess
 import sys
@@ -381,21 +382,7 @@ def edit(root, db, file, name, addition):
         stream.write(("\n" + addition + "\n").encode())
     if store.run(db, name=name)["status"] != "stale":
         raise ValueError(f"Missed edit to {file}")
-    start = time.perf_counter()
-    output = subprocess.check_output(
-        [
-            sys.executable,
-            "-I",
-            HERE / "refresh.py",
-            "child",
-            "refresh",
-            "--db",
-            db,
-            "--json",
-        ]
-    )
-    elapsed = round((time.perf_counter() - start) * 1000, 2)
-    updated, counts = map(json.loads, output.splitlines())
+    updated, counts = measured(db, "refresh")
     changes = updated["changes"]
     if (changes["added"], changes["modified"], changes["removed"]) != (
         0,
@@ -408,8 +395,26 @@ def edit(root, db, file, name, addition):
         r["caller"] == "audit_probe" and r["file"] == file for r in after
     ):
         raise ValueError(f"Missing new caller of {name}")
+    compare_clean(db, root, name)
+    return {**counts, "modified": file}
+
+
+def measured(db, *args):
+    start = time.perf_counter()
+    output = subprocess.check_output(
+        [sys.executable, "-I", HERE / "refresh.py", "child", *args, "--db", db, "--json"]
+    )
+    elapsed = round((time.perf_counter() - start) * 1000, 2)
+    reply, counts = map(json.loads, output.splitlines())
+    counts["refresh_ms" if args[0] == "refresh" else "index_ms"] = elapsed
+    counts["size"] = db.stat().st_size
+    return reply, counts
+
+
+def compare_clean(db, root, name, projects=()):
     clean = db.with_suffix(".rebuilt")
-    store.run(clean, root)
+    clean.unlink(missing_ok=True)
+    store.run(clean, root, projects=projects)
     with (
         closing(sqlite3.connect(db)) as actual,
         closing(sqlite3.connect(clean)) as fresh,
@@ -422,12 +427,39 @@ def edit(root, db, file, name, addition):
             statement = f"SELECT * FROM {table}"
             if Counter(actual.execute(statement)) != Counter(fresh.execute(statement)):
                 raise ValueError(f"Rebuild differs in {table} for {name}")
-    return {
-        **counts,
-        "modified": file,
-        "refresh_ms": elapsed,
-        "size": db.stat().st_size,
-    }
+    for cmd in ("context", "search", "graph"):
+        if cli(db, cmd, name) != cli(clean, cmd, name):
+            raise ValueError(f"Rebuild differs for {cmd} {name}")
+
+
+def check_export(temp, pair):
+    name = "load_gmd_valid_inv"
+    namespace = temp / "pipload" / "NAMESPACE"
+    original = namespace.read_bytes()
+    changed = original.replace(b"export(load_gmd_valid_inv)", b"export(load_gmd_valid_XYZ)")
+    stat = namespace.stat()
+    before = cli(pair, "context", name)
+    if changed == original or len(before["callers"]) != 3:
+        raise ValueError("Expected three consumers of the exported function")
+    stages = []
+    for data, expected in ((changed, 0), (original, 3)):
+        namespace.write_bytes(data)
+        os.utime(namespace, ns=(stat.st_atime_ns, stat.st_mtime_ns))
+        if store.run(pair, name=name)["status"] != "stale":
+            raise ValueError("Missed a same-size NAMESPACE change")
+        _, counts = measured(pair, "refresh")
+        page = cli(pair, "context", name, "--limit", "100")
+        if len(page["callers"]) != expected or counts["r_files"]:
+            raise ValueError("Wrong exported caller count or unnecessary R parse")
+        if not expected:
+            warnings = [r for r in page["uncertain_callers"] if r["reason"] == "target not exported"]
+            if len(warnings) != 3:
+                raise ValueError("Missing export diagnostics")
+        elif cli(pair, "context", name) != before:
+            raise ValueError("Restoring the export changed the original snapshot")
+        compare_clean(pair, temp / "pipdata", name, [temp / "pipload"])
+        stages.append(dict(counts, callers=expected))
+    return stages
 
 
 EDITS = {
@@ -528,11 +560,14 @@ def audit(parent, temp, strict=False):
     if restricted.returncode:
         raise ValueError("Restricted pipdata/pipload reference check failed")
     graphs, edits, sites = {}, {}, []
+    builds = {}
     stata = None
     for project in PINS:
         root = temp / project
         db = temp / (project + ".sqlite")
-        cli(db, "index", root)
+        _, cold = measured(db, "index", root)
+        _, unchanged = measured(db, "refresh")
+        builds[project] = dict(cold=cold, unchanged=unchanged)
         name = EDITS[project][1]
         check_queries(db, [name])
         graphs[project] = check_graph(db, name)
@@ -568,9 +603,15 @@ def audit(parent, temp, strict=False):
     if pairs != reference_pairs:
         raise ValueError("Full paired checkout disagrees with the 53 explicit R sites")
     graphs["paired"] = check_graph(pair, "load_gmd_valid_inv")
+    export = check_export(temp, pair) if strict else None
     for project, spec in EDITS.items():
         edits[project] = edit(temp / project, temp / (project + ".sqlite"), *spec)
+        if strict and project in ("pipload", "pipdata"):
+            if (edits[project]["r_files"], edits[project]["r_batches"]) != (1, 1):
+                raise ValueError("Expected exactly one changed R file")
     return {
+        "builds": builds,
+        "export": export,
         "pins": PINS,
         "stata": stata,
         "restricted": restricted.stdout.decode().strip(),

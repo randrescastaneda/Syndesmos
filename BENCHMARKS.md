@@ -341,3 +341,39 @@ that measurement continues unchanged.
 These timings are descriptive. The retrieval threshold failed independently
 of cost. No project code was executed. Missing Stata order manifests limit
 variable tracing in two trees and do not prevent definition search.
+
+## R file reuse
+
+Run the [strict audit](#recheck-93-public-call-sites). It measures a new
+map, an unchanged refresh and one appended caller in separate processes.
+`builds` and `edits` include startup, source reads, actual R inputs, bytes,
+parser batches, sites checked and map size. Runtime version checks are
+excluded from parser counts. Times below are one observation each in
+milliseconds on a Mac with Python 3.14.4 and R 4.6.2. Compare file counts
+across machines. The earlier `3f7cc3d` also parsed 42 and 30 R files on edits.
+
+| Map and version | Build / unchanged / edit ms | R files in those steps | Bytes sent to R on edit | Edited map bytes |
+|---|---:|---:|---:|---:|
+| pipdata through #45 | 2262 / 233 / 2218 | 42 / 0 / 42 | 765735 | 4026368 |
+| pipdata with reuse | 2015 / 196 / 476 | 42 / 0 / 1 | 46737 | 4689920 |
+| pipload through #45 | 639 / 189 / 642 | 30 / 0 / 30 | 176007 | 675840 |
+| pipload with reuse | 597 / 145 / 316 | 30 / 0 / 1 | 11342 | 811008 |
+
+Each build and edit used one R batch. Unchanged refreshes used none.
+Every step read 232 files for pipdata or 92 for pipload, counting the
+final consistency check. The respective maps checked 9503 and 1405 sites
+at creation, zero on unchanged refresh, and 9504 and 1406 after the edit.
+Larger maps store names, arguments, source locations and unlinked calls.
+They exclude raw R expressions and literal values. Projects with a
+`_targets.R` driver still parse all eligible R files on changed snapshots.
+
+On the full paired map the audit changed only the export of
+`load_gmd_valid_inv` in pipload, keeping length and modification time.
+The map detected both changes. Three callers became three “target not
+exported” warnings. Restoring the file recovered all three callers and the
+original snapshot. Each refresh parsed zero R files, read 324 inputs
+and checked 10908 sites. Both matched fresh builds for stored relationships,
+diagnostics, context, search and graph. The 53 explicit sites, 45 pairs,
+13 targets and the reverse call at `R/load_pip_deflated_data.R:165` remain
+covered. The [small tests](tests/test_native_reuse.py) also check recovery
+after invalid syntax, concurrent edits, damaged data and a missing Rscript.

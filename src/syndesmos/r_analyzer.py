@@ -5,11 +5,13 @@ import re
 import shutil
 import subprocess
 import tempfile
+from dataclasses import replace
 from functools import lru_cache
+from itertools import groupby
 from pathlib import Path
 
 from . import r_targets
-from .model import Definition, Reference
+from .model import Analysis, Definition, Reference
 from .sources import Failure
 
 # Protocol contains identifiers and token locations only. Never evaluate expressions.
@@ -58,7 +60,7 @@ def runtime(executable, modified):
                 stderr=subprocess.DEVNULL,
                 text=True,
             )
-        return "r-parse/10-" + version if version else None
+        return "r-parse/11-" + version if version else None
     except (OSError, subprocess.SubprocessError):
         return None
 
@@ -117,7 +119,7 @@ def parse(files):
             tokens[path].append((int(line), int(col), kind, text))
 
 
-def collect(files, result):
+def collect(files, result, batch=None):
     inputs = {p: data for p, data in files.items() if p.lower().endswith(".r")}
     if not inputs:
         return
@@ -145,11 +147,53 @@ def collect(files, result):
 
         inputs = {p: data for p, data in inputs.items() if p.startswith("R/") or p == "_targets.R"}
 
+    if "_targets.R" in inputs:
+        # Source directives, declarations and shadowing span pipeline files.
+        # Keep the existing full parse here instead of storing parsed expressions.
+        expressions = list(parse(inputs))
+        drivers = r_targets.drivers(inputs, expressions)
+        pipeline = Analysis()
+        syntax(expressions, pipeline, package, drivers)
+        parts = [pipeline]
+    else:
+        saved = batch("r", inputs, extract) if batch else extract(inputs)
+        parts = [saved[path] for path in sorted(inputs)]
+
+    local = {d.name for part in parts for d in part.definitions if d.kind == "function"}
+    for facts in parts:
+        result.r_base_names.update(facts.r_base_names)
+        result.definitions.extend(facts.definitions)
+        result.metadata.update(facts.metadata)
+        result.ends.update(facts.ends)
+        result.diagnostics.extend(facts.diagnostics)
+        for ref in facts.references:
+            if ref.scope == "unbound":
+                packages = () if ref.target in local else tuple(sorted(imports.get(ref.target, ())))
+                use_imports = ref.target not in local and not packages and result.imports
+                ref = replace(
+                    ref,
+                    scope="imports" if use_imports else "project",
+                    package=packages[0] if len(packages) == 1 else "",
+                    candidate_packages=packages,
+                    reason=ref.reason or ("ambiguous import" if len(packages) > 1 else ""),
+                )
+            result.references.append(ref)
+
+
+def extract(inputs):
+    # The R helper emits all expressions for a file together, including
+    # no expressions at all for empty or comment-only files.
+    parts = {path: Analysis() for path in inputs}
+    if inputs:
+        for path, expressions in groupby(parse(inputs), key=lambda item: item[0]):
+            syntax(expressions, parts[path])
+    return parts
+
+
+def syntax(expressions, result, package=None, drivers=()):
     functions = []
     declarations = []
     bindings = set()
-    expressions = list(parse(inputs)) if "_targets.R" in inputs else parse(inputs)
-    drivers = r_targets.drivers(inputs, expressions)
     for file, tokens, names_in_base in expressions:
         result.r_base_names.update(names_in_base)
         if not tokens:
@@ -182,8 +226,7 @@ def collect(files, result):
         result.metadata[definition] = {"parameters": []}
         functions.append((definition, tokens))
 
-    local = {d.name for d, _ in functions}
-    bindings.update(local)
+    bindings.update(d.name for d, _ in functions)
     steps = [
         step
         for file, tokens in declarations
@@ -246,12 +289,8 @@ def collect(files, result):
                 reason = "callback scope"
             elif target in bound:
                 reason = "local binding"
-            elif target not in local:
-                packages = imports.get(target, set())
-                if not packages and result.imports:
-                    scope = "imports"
-                if len(packages) > 1:
-                    reason = "ambiguous import"
+            else:
+                scope = "unbound"
             if quoted:
                 reason = "quoted R expression"
             result.references.append(

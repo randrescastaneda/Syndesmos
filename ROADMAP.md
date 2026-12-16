@@ -21,6 +21,7 @@
 | SYN-030 · Exact definitions and search | [Duplicate names and filtered pages](tests/test_navigation.py), [four public targets](BENCHMARKS.md#exact-definitions), [questions for later evaluation](benchmarks/discovery-protocol.md) |
 | SYN-031 · Attached descriptions | [Formats and limits](docs/DEVELOPMENT.md#search-attached-descriptions), [privacy and refresh tests](tests/test_documentation.py), [coverage](BENCHMARKS.md#attached-descriptions) |
 | SYN-032 · Purpose-based search evaluation | [Decision and measurements](BENCHMARKS.md#search-decision), [questions](benchmarks/discovery.csv), [offline scoring checks](tests/test_discovery.py) |
+| SYN-033 · R file reuse | [Rebuild and rollback checks](tests/test_native_reuse.py), [export changes and costs](BENCHMARKS.md#r-file-reuse), [pipeline limits](docs/DEVELOPMENT.md#check-missing-coverage) |
 
 ## Release verification
 
@@ -30,4 +31,4 @@ Follow the [release checklist](docs/RELEASE.md) for each version. Keep natural-l
 
 ## Next priorities
 
-Measure R and Stata reuse and complete authenticated client trials. Keep ordinary search until broader evidence justifies a change.
+Measure Stata reuse and remaining refresh costs and complete authenticated client trials. Keep ordinary search until broader evidence justifies a change.

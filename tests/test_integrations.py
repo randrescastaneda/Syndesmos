@@ -105,6 +105,6 @@ class Integrations(unittest.TestCase):
         for phrase in (
             "ordinary coding", "before broad", "code question", "after edits",
             "context NAME --depth 2 --limit 10 --json", "uncertain_callers",
-            "search once", "Stop when", "next_offset",
+            "search the source files once", "Stop when", "next_offset",
         ):
             self.assertIn(phrase, guide)

@@ -63,7 +63,8 @@ that could change the answer. Inspect uncertain matches in source and explain
 what you could verify. Verify behavior with short reads around cited lines.
 Check tests when they bear on a requested claim.
 
-When asked for every explicit use, search once for the name in each requested scope.
+When asked for every explicit use, search the source files once for the name
+in each requested scope.
 Reuse the matches for citations and distinguish literal calls from comments,
 documentation and dynamically constructed commands. Include runnable
 examples and tests when in scope. Stop when the evidence supports each

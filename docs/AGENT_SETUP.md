@@ -22,7 +22,7 @@ For agent downloads resolve the official release tag to a commit, download GitHu
 
 Version 0.3.0 adds managed update preview. The v0.2.0 installer
 does not have that command. See [how to obtain a newer installer](MIGRATION.md#managed-updates-after-v020).
-Only `update` saves the previous installation for automatic recovery.
+Managed `update` or `automatic` saves the previous installation for automatic recovery.
 For a direct `upgrade`, back up first and extract the new release. Installing
 from the local folder or a wheel clears the recorded commit and requires
 manual recovery if it fails. Use the same version for repair. Use [migration](MIGRATION.md) for v0.1.0 before any changes.

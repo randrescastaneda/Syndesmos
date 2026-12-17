@@ -20,7 +20,8 @@ class Update(unittest.TestCase):
             setup,
             "github",
             side_effect=[
-                {"tag_name": "v0.2.0"},
+                {"tag_name": "v0.2.0", "draft": False, "prerelease": False,
+                 "published_at": "2026-12-17T00:00:00Z"},
                 {"object": {"sha": self.sha, "type": "commit"}},
             ],
         ):
@@ -401,3 +402,68 @@ class Update(unittest.TestCase):
             with self.assertRaises(ValueError):
                 setup.restore(app)
             self.assertEqual(skill.read_bytes(), b"new")
+
+    def test_automatic_installer_blocks_undeclared_paths_before_replacement(self):
+        import tomllib
+        from types import SimpleNamespace
+
+        app = self.managed()
+        baseline = (setup.ROOT / "pyproject.toml").read_text(encoding="utf8")
+        version = tomllib.loads(baseline)["project"]["version"]
+        parts = [int(v) for v in version.split(".")]
+        parts[-1] += 1
+        new = ".".join(map(str, parts))
+        tag = "v" + new
+        args = SimpleNamespace(action="automatic", source=tag, apply=None)
+        report = dict(
+            version=version,
+            installed=True,
+            provenance={},
+            stata_requested=False,
+            executable="exe",
+            status="ok",
+        )
+        declaration = ""
+
+        def stage(archive, source, sha):
+            (source / "scripts").mkdir(parents=True)
+            (source / "scripts/setup_agent.py").touch()
+            (source / "src/syndesmos").mkdir(parents=True)
+            (source / "src/syndesmos/SKILL.md").write_bytes(b"changed")
+            (source / "pyproject.toml").write_text(
+                baseline.replace(f'version = "{version}"', f'version = "{new}"')
+                + declaration,
+                encoding="utf8",
+            )
+
+        def install(*command, **kwargs):
+            (app / "venv").mkdir()
+            return json.dumps({"version": new})
+
+        with (
+            patch.object(setup, "github") as release,
+            patch.object(setup, "resolve_source", return_value=(tag, self.sha)),
+            patch.object(setup, "download", return_value=b""),
+            patch.object(setup, "unpack", stage),
+            patch.object(setup, "invoke", side_effect=install) as installer,
+            patch.object(setup, "runtime_version", return_value=new),
+            patch.object(setup, "verify_install", return_value={}),
+        ):
+
+            def run():
+                return setup.update(args, app, {}, report.copy(), app / "venv/python")
+
+            release.return_value = dict(
+                tag_name=tag,
+                draft=False,
+                prerelease=True,
+                published_at="2026-12-17T00:00:00Z",
+            )
+            with self.assertRaises(ValueError):
+                run()
+            release.return_value["prerelease"] = False
+            self.assertEqual(run()["status"], "blocked")
+            installer.assert_not_called()
+            declaration = f'\n[tool.syndesmos]\nmaintenance-from = ["{version}"]\n'
+            self.assertTrue(run()["changed"])
+            self.assertEqual(installer.call_count, 1)

@@ -3,7 +3,7 @@ import json
 import sqlite3
 import sys
 from functools import partial
-from importlib.metadata import version
+from importlib.metadata import version as installed_version
 from pathlib import Path
 
 from .query import BOUNDS, OPTIONS, query
@@ -11,6 +11,8 @@ from .sources import Failure
 from .store import SCHEMA_VERSION, run
 
 COMMANDS = {
+    "updates": "Show or change shared update preferences, check stable releases or manage notices",
+    "projects": "Preview updates to existing maps and agent instructions. Use --apply to write",
     "init": "Set up a project map and portable agent guidance in this folder",
     "register": "Name and index one or more folders, including separate Git worktrees",
     "refresh": "Refresh a map and summarize changed files",
@@ -50,7 +52,7 @@ def parse(argv):
         epilog="Try syndesmos demo, then run syndesmos index . from a project directory.",
     )
     parser.add_argument(
-        "--version", action="version", version="%(prog)s " + version("syndesmos")
+        "--version", action="version", version="%(prog)s " + installed_version("syndesmos")
     )
     commands = parser.add_subparsers(required=True, dest="command", metavar="COMMAND")
     for command, description in COMMANDS.items():
@@ -67,7 +69,17 @@ def parse(argv):
                 choices=("hash", "off"),
                 help="Keep word hashes only (default hash). Remembered on refresh",
             )
-        if command == "init":
+        if command == "updates":
+            from .updates import ACTIONS
+
+            sub.add_argument("action", choices=ACTIONS, nargs="?", default="status",
+                             help="check now, poll when due, postpone one day, dismiss or set mode")
+        elif command == "projects":
+            sub.add_argument("--all", dest="every", action="store_true", help="All registered maps")
+            sub.add_argument("--client", choices=("codex", "claude", "both"),
+                             help="Also add missing guidance for selected clients")
+            sub.add_argument("--apply", dest="write", action="store_true", help="Apply changes and refresh stale maps")
+        elif command == "init":
             sub.add_argument("root", type=Path, help="Explicit project directory, such as .")
             sub.add_argument(
                 "--client", choices=("codex", "claude", "both"), default="codex",
@@ -171,6 +183,7 @@ def parse(argv):
                 )
         if command not in (
             "demo",
+            "updates",
             "skill",
             "register",
             "workspaces",
@@ -220,7 +233,7 @@ def main():
         args.pop("format", None)
         as_json = args.pop("json", False)
         reuse = False
-        if not explicit and command not in ("demo", "skill", "workspaces", "init"):
+        if not explicit and command not in ("demo", "skill", "workspaces", "init", "projects", "updates"):
             root = args.get("root", Path.cwd()).expanduser().resolve()
             from .workspaces import select
 
@@ -233,7 +246,18 @@ def main():
             from .watch import watch
 
             watch(db, args["interval"], as_json)
-        if command == "init":
+        if command == "updates":
+            from .updates import manage
+
+            try:
+                result.update(manage(args["action"], installed_version("syndesmos")))
+            except (ValueError, RecursionError) as exc:
+                raise Failure("error", str(exc)) from exc
+        elif command == "projects":
+            from .project import maintain
+
+            result.update(maintain(db=db, **args))
+        elif command == "init":
             from .project import initialize
 
             result.update(initialize(db=db, **args))
@@ -299,7 +323,7 @@ def main():
             detail["reason"] = detail["reason"].replace(
                 "Run index", "Run syndesmos refresh" + selector
             )
-    if result["status"] == "missing":
+    if result["status"] == "missing" and command != "projects":
         reason = (
             f"Check syndesmos workspaces or run syndesmos register {workspace} PATH"
             if workspace

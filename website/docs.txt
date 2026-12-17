@@ -218,6 +218,52 @@ syndesmos skill remove --client codex
 
 Use the managed command so future repairs honor your choice. Modified files are preserved. Keep skill locations outside mapped projects.
 
+## preferences Choose how to hear about releases
+Install once per computer and user environment. Codex and Claude Code can share the same program and maps. Any agent with terminal access can use the <a href="@@repo/blob/main/src/syndesmos/SKILL.md">portable guide</a>.
+
+:::Agent
+Use your terminal to install the latest stable release of https://github.com/randrescastaneda/Syndesmos. Verify the download and follow the packaged guide without adding a skill.
+
+Off is the default. Notify is recommended. Your agent checks GitHub at most once a day when you use the tool. No service runs between sessions. Ordinary analysis stays offline. Explicit checks work at any time.
+
+:::Agent
+Show me my Syndesmos update preferences and check whether Syndesmos is up to date.
+
+:::Terminal
+syndesmos updates status
+syndesmos updates check
+
+:::Agent
+Choose Notify for Syndesmos. Ask me before installing updates.
+
+:::Terminal
+syndesmos updates notify
+
+Ask to postpone a notice for one day or dismiss that release. Use <code>updates off</code> to stop automatic checks. Automatic gives standing permission for approved maintenance updates within the same minor version. Other changes need review. See the <a href="@@repo/blob/main/docs/MIGRATION.md#update-preferences">safeguards</a>.
+
+:::Agent
+Allow Automatic for approved Syndesmos maintenance updates only.
+
+:::Terminal
+syndesmos updates automatic
+
+## existing Update project instructions
+Set up reminders separately in each project. Preview changes before applying them. Existing sections are checked in both instruction files. Manual edits and missing sections stay untouched. A stale group is refreshed once. A custom map needs its path.
+
+:::Agent
+Update this project's Syndesmos setup. Keep my edits and verify coverage.
+
+:::Terminal
+syndesmos projects
+syndesmos projects --apply
+
+:::Agent
+Preview and update all my registered Syndesmos projects. Report skipped projects and conflicts.
+
+:::Terminal
+syndesmos projects --all
+syndesmos projects --all --apply
+
 ## update Upgrade, repair or remove
 Use the trusted source folder for each action. Check first. For old connections follow the <a href="@@repo/blob/main/docs/MIGRATION.md">migration guide</a> before upgrading.
 
@@ -229,6 +275,12 @@ python3 -I scripts/setup_agent.py check
 
 ### Preview a managed update
 
+:::Agent
+Update Syndesmos to the latest official stable release and verify my installation. Leave projects unchanged.
+
+:::Agent
+Recover my interrupted Syndesmos update. Verify the restored version and both skills.
+
 The v0.2.0 installer lacks update. Download and extract the complete official ZIP for v@@version or newer outside your project. Run the new installer from that folder. The preview resolves the official stable release. To choose an exact published tag, use --source v@@version on both commands. Choose --source main only for an explicit development update. Repeat with --apply and the displayed commit to proceed. A healthy repeat skips installation. If interrupted, check recovery_available and follow the migration guide before retrying. Keep any modified skills.
 
 :::Setup
@@ -236,7 +288,7 @@ python3 -I scripts/setup_agent.py update --json
 
 ### Upgrade from a downloaded release
 
-Download the <a href="@@repo/releases/latest">new release ZIP</a>, extract it and open its folder before running upgrade. The installer uses the local source. An offline wheel must match that version. Back up first. Direct upgrade clears the recorded commit and requires manual recovery if it fails. Only update can restore the previous installation automatically.
+Download the <a href="@@repo/releases/latest">new release ZIP</a>, extract it and open its folder before running upgrade. The installer uses the local source. An offline wheel must match that version. Back up first. Direct upgrade clears the recorded commit and requires manual recovery if it fails. Managed update and automatic can restore the previous installation after failure.
 
 :::Agent
 Upgrade Syndesmos to the latest stable release. Verify the version and my maps.

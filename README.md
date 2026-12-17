@@ -4,7 +4,7 @@ See which reports depend on a calculation, trace a Stata variable to its inputs 
 
 [Website](https://randrescastaneda.github.io/Syndesmos/) · [First project](docs/GETTING_STARTED.md) · [Working across projects](docs/DEVELOPMENT.md) · [Evidence](docs/EVIDENCE.md) · [Migration from v0.1](docs/MIGRATION.md)
 
-**[Syndesmos v0.3.1](docs/RELEASE.md#v031-release-notes)** gives agents clearer instructions for checking a map and verifying answers.
+**[Syndesmos v0.3.2](docs/RELEASE.md#v032-release-notes)** adds optional update notices and previews for existing projects.
 The steps below install the [latest stable release](https://github.com/randrescastaneda/Syndesmos/releases/latest).
 See [how to upgrade](docs/MIGRATION.md#managed-updates-after-v020).
 For v0.1.0, check existing connections before upgrading.
@@ -16,7 +16,7 @@ In local Codex or Claude Code with terminal access, ask “Install Syndesmos on 
 <!-- install-prompt -->
 ```text
 Install Syndesmos on my computer from https://github.com/randrescastaneda/Syndesmos.
-Use the latest stable release (v0.3.1 or newer). Never substitute main.
+Use the latest stable release (v0.3.2 or newer). Never substitute main.
 Verify the release and follow its packaged skill. Install the skill for this agent.
 Report the installed version, run the demo and check which commands are available.
 Stop if unavailable. Leave my projects and other settings alone.
@@ -25,6 +25,31 @@ Stop if unavailable. Leave my projects and other settings alone.
 Restart your agent if needed. Open your project and ask “Use Syndesmos to map my current project.” Then ask “Explain how this project works. Cite files and lines and tell me what you couldn't check.”
 
 A skill is a guide an agent follows. Other agents with terminal access can read the [same guide](src/syndesmos/SKILL.md). A cloud session installs on the cloud machine. Results shared with an agent may reach its provider.
+
+### Manage updates by asking your agent
+
+**Once per computer and user environment**, install one copy. Codex, Claude Code
+and other agents can share the same maps, decisions and preferences. A separate
+cloud machine has its own copy. Copy any request below.
+
+- “Check whether Syndesmos is up to date.”
+- “Update Syndesmos to the latest stable version. Keep both skills and verify the result.”
+- “Show me my Syndesmos update preferences.”
+- “Choose Notify for Syndesmos. Tell me when a stable release is available.”
+- “Postpone this notice for one day.” Or “Dismiss this version.”
+- “Allow Automatic for approved maintenance updates only.” Or “Turn off automatic checks.”
+- “Recover my interrupted Syndesmos update and verify the previous version.”
+- “Use your terminal to install Syndesmos from the latest stable release of https://github.com/randrescastaneda/Syndesmos. Verify the download and follow src/syndesmos/SKILL.md from that release without adding a client skill.”
+
+Off is the default, including after an upgrade. We recommend Notify. It lets
+your agent check GitHub at most daily when you use Syndesmos. Automatic also
+permits eligible maintenance installs. Both require your choice. No service runs
+between sessions. See [preferences and safeguards](docs/MIGRATION.md#update-preferences).
+
+**Once per project**, choose which agent reminders to add. Later you can ask
+“Update this project's Syndesmos setup” or “Preview and update all my registered
+Syndesmos projects. Refresh stale maps and report conflicts.” Changing the
+software alone leaves projects untouched. For a custom map, supply its path.
 
 ### Ask ordinary questions
 

@@ -149,6 +149,8 @@ class Setup(unittest.TestCase):
         checkout = self.home / "fresh ZIP"
         (checkout / "scripts").mkdir(parents=True)
         shutil.copy2(SCRIPT, checkout / "scripts")
+        (checkout / "src/syndesmos").mkdir(parents=True)
+        shutil.copy2(SCRIPT.parents[1] / "src/syndesmos/updates.py", checkout / "src/syndesmos")
         shutil.copy2(SCRIPT.parents[1] / "pyproject.toml", checkout)
         shutil.copytree(
             SCRIPT.parents[1] / "examples/python", checkout / "examples/python"

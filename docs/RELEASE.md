@@ -1,5 +1,34 @@
 # Release checklist
 
+## v0.3.2 release notes
+
+- Ask your agent to check for a stable update or show local preferences.
+  Existing and new installations start with automatic checks off. Notify
+  is recommended. Checks are shared across agents and limited to once per
+  day unless explicitly requested. Postpone or dismiss a notice.
+- Automatic requires explicit standing authorization and publisher approval
+  for the exact maintenance upgrade. The installer checks requirements,
+  protects edited skills and keeps recovery available. No background service.
+- Preview one project or all registered projects. Apply updates separately
+  to keep manual text and refresh each stale group once. Custom maps stay
+  at their original locations. No changes to map format, R or Stata requirements.
+- No commands were removed. See the [upgrade and recovery guide](MIGRATION.md)
+  and [natural-language requests](../README.md#manage-updates-by-asking-your-agent).
+
+## Maintenance eligibility for future releases
+
+Omit the declaration by default. Under `[tool.syndesmos]` in pyproject.toml,
+`maintenance-from = ["0.3.2"]` in a later patch attests that upgrading from
+exactly 0.3.2 is compatible and needs no new permissions, dependencies, manual
+migration or expense. Review the full change since **each** listed version,
+including installer, skills, build and indirect dependencies. Test each path.
+Never carry the list forward without a fresh review. No earlier version
+supports this authorization, so v0.3.2 makes no such declaration.
+
+Run `python -m scripts.check_upgrade` and repeat with `--stata` from the clean
+candidate. These use local commit archives for the update and real installs
+in temporary homes. After publication use `--published` for GitHub downloads.
+
 ## v0.3.1 release notes
 
 Syndesmos v0.3.1 helps agents decide when to consult a project map,

@@ -4,9 +4,9 @@ See which reports depend on a calculation, trace a Stata variable to its inputs 
 
 [Website](https://randrescastaneda.github.io/Syndesmos/) · [First project](docs/GETTING_STARTED.md) · [Working across projects](docs/DEVELOPMENT.md) · [Evidence](docs/EVIDENCE.md) · [Migration from v0.1](docs/MIGRATION.md)
 
-**[Syndesmos v0.3.0](https://github.com/randrescastaneda/Syndesmos/releases/tag/v0.3.0) is available.**
-The steps below install the [latest stable release](https://github.com/randrescastaneda/Syndesmos/releases/latest). See [what changed](docs/RELEASE.md)
-and [how to upgrade](docs/MIGRATION.md#managed-updates-after-v020).
+**[Syndesmos v0.3.1](docs/RELEASE.md#v031-release-notes)** gives agents clearer instructions for checking a map and verifying answers.
+The steps below install the [latest stable release](https://github.com/randrescastaneda/Syndesmos/releases/latest).
+See [how to upgrade](docs/MIGRATION.md#managed-updates-after-v020).
 For v0.1.0, check existing connections before upgrading.
 
 ## Use an AI agent
@@ -16,7 +16,7 @@ In local Codex or Claude Code with terminal access, ask “Install Syndesmos on 
 <!-- install-prompt -->
 ```text
 Install Syndesmos on my computer from https://github.com/randrescastaneda/Syndesmos.
-Use the latest stable release (v0.3.0 or newer). Never substitute main.
+Use the latest stable release (v0.3.1 or newer). Never substitute main.
 Verify the release and follow its packaged skill. Install the skill for this agent.
 Report the installed version, run the demo and check which commands are available.
 Stop if unavailable. Leave my projects and other settings alone.
@@ -29,17 +29,17 @@ A skill is a guide an agent follows. Other agents with terminal access can read 
 ### Ask ordinary questions
 
 With a current map, try “What breaks if I change resolve?” or “Where do we
-adjust household income for inflation?” The v0.3.0 skill asks agents
+adjust household income for inflation?” The packaged skill asks agents
 to check for a matching map first. The skill explains how to use the map.
 Project instructions remind the agent when to consult it. To save that
 reminder for later sessions,
 ask “Set up this project with Syndesmos for Codex” or use
-`syndesmos init . --preview` and then `syndesmos init .` with v0.3.0. For Claude Code add `--client claude`. See [project setup and
+`syndesmos init . --preview` and then `syndesmos init .`. For Claude Code add `--client claude`. See [project setup and
 removal](docs/DEVELOPMENT.md#optional-project-guidance).
 Only this explicit setup edits project instructions. Clients decide whether
 to follow them. Each checkout needs its own local map outside the project.
 
-With v0.3.0, try the [new queries and diagram](docs/DEVELOPMENT.md#find-evidence)
+With v0.3.0 or newer, try the [new queries and diagram](docs/DEVELOPMENT.md#find-evidence)
 and [managed update preview](docs/MIGRATION.md#managed-updates-after-v020).
 These additions are unavailable in v0.2.0. See the [verification checklist](docs/MAP_FIRST.md).
 
@@ -75,7 +75,7 @@ syndesmos status
 syndesmos symbols
 ```
 
-Expect a map outside the project, counts, any missing language tools and a list of names. Replace NAME with one of those names. The first four questions below require v0.3.0. With v0.2.0, start with callers, callees or impact.
+Expect a map outside the project, counts, any missing language tools and a list of names. Replace NAME with one of those names. The first four questions below require v0.3.0 or newer. With v0.2.0, start with callers, callees or impact.
 
 | Ask your agent | Terminal |
 |---|---|

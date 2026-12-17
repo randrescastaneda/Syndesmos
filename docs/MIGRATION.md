@@ -24,6 +24,18 @@ An agent can resolve the release tag, fetch the commit ZIP and verify its
 comment against the full commit as described in [agent setup](AGENT_SETUP.md).
 Keep the old folder for recovery. Avoid installers found in the project.
 
+Updating to v0.3.1 refreshes managed skills and leaves project instructions
+alone. To adopt the reminder, run `syndesmos workspaces` in the project
+first and check the matching roots. Preview with
+`syndesmos init . --client codex --preview`. For Claude Code select
+`--client claude`. If several maps match, add `--workspace NAME`. For a
+custom map use `--db PATH`. The preview shows the map action. Check the
+proposed changes, then repeat without `--preview`, keeping the same map
+selection. An unchanged v0.3.0 section shows `update`.
+Setup stops for edited or duplicate sections. Use v0.3.1 or newer to
+manage the new reminder. [Project setup and removal](DEVELOPMENT.md#optional-project-guidance)
+describe how to keep the map when removing instructions.
+
 A direct `upgrade` installs from the local folder. A managed `update` fetches
 the selected official source. Neither action refreshes project maps.
 After upgrading, `doctor` can report a stale map because the analysis tools
@@ -42,7 +54,7 @@ python3 -I scripts/setup_agent.py update --apply SHA --json
 ```
 
 Replace SHA with the full commit printed by the preview. Latest means the
-official stable release. For a published exact tag repeat `--source v0.3.0`
+official stable release. For a published exact tag repeat `--source v0.3.1`
 on preview and apply. Use
 `--source main` on both commands only by explicit choice. Downgrades
 are blocked. The updater checks GitHub's tag or branch and commit ZIP comment

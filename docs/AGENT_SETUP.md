@@ -12,7 +12,7 @@ The managed environment lives under `~/.syndesmos/agent`. Keep its ownership rec
 
 ## Choose a version or work offline
 
-**Agent** — “Install the latest stable Syndesmos release. Verify the download and tell me the version.” To pin a version add “Use exact tag v0.3.0. Stop if unavailable.” For offline use ask “Install from this local core wheel and matching extracted source.”
+**Agent** — “Install the latest stable Syndesmos release. Verify the download and tell me the version.” To pin a version add “Use exact tag v0.3.1. Stop if unavailable.” For offline use ask “Install from this local core wheel and matching extracted source.”
 
 **Terminal** — Choose a matching [release ZIP](https://github.com/randrescastaneda/Syndesmos/releases). For offline setup obtain the wheel (a ready-to-install Python package) from a reviewed main or tag [Tests run](https://github.com/randrescastaneda/Syndesmos/actions/workflows/tests.yml). Sign in to download the syndesmos-wheel artifact within seven days. Extract it and use `python3 -I scripts/setup_agent.py install --wheel "PATH.whl"`. This option covers the core only. Setup checks that both the package name and its internal version match the extracted source. Never install an unreviewed pull request artifact as a release.
 

@@ -33,7 +33,7 @@ syndesmos status --json
 no machine paths. Share those instructions in version control if desired.
 Installation and ordinary `index` leave these files alone.
 
-The development version keeps the procedure in the [packaged skill](../src/syndesmos/SKILL.md).
+Starting with v0.3.1, Syndesmos keeps the procedure in the [packaged skill](../src/syndesmos/SKILL.md).
 The project reminder asks agents to load it when available and check the
 matching map before broad searches. Project setup does not install a skill.
 A checkout with an unchanged v0.3.0 block shows `update` in the setup preview.

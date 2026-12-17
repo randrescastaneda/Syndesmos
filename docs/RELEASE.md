@@ -1,5 +1,20 @@
 # Release checklist
 
+## v0.3.1 release notes
+
+Syndesmos v0.3.1 helps agents decide when to consult a project map,
+when to check more source files and when they have enough evidence to answer.
+
+- The packaged skill asks agents to verify cited lines, follow missing pages
+  and investigate uncertain calls. For a request for every explicit use, it
+  asks for one source search per scope and further checks if gaps remain.
+- Optional project setup adds a shorter reminder. Preview with
+  `syndesmos init . --preview`. Repeating setup updates an unchanged v0.3.0
+  section while preserving surrounding notes. Edited sections require review.
+- Installation alone leaves project instructions untouched. Existing maps
+  and the optional Stata requirements are unchanged. No commands were removed.
+  See the [upgrade guide](MIGRATION.md#managed-updates-after-v020).
+
 ## v0.3.0 release notes
 
 [Version 0.3.0](https://github.com/randrescastaneda/Syndesmos/releases/tag/v0.3.0)
@@ -37,15 +52,15 @@ Check the installed package records against both hashes and run
 
 ## Candidate verification
 
-Use the full reviewed commit and check results recorded in the preparation
-pull request linked to [issue 34](https://github.com/randrescastaneda/Syndesmos/issues/34).
+Use the full reviewed commit and check results recorded in the release
+preparation pull request.
 Repeat verification if the source changes. Build the source archive and wheel
 from a clean copy with `python -m build` and run `python -m twine check --strict dist/*`.
 Check the installed version, `context --help`, `demo`, `doctor`, and both
 client skills in disposable homes. Generate and check the website. Verify
 that the command reference includes context, search and graph.
 
-Exercise a managed upgrade from the authentic v0.2.0 source with both
+Exercise managed upgrades from v0.2.0 and the previous stable release with both
 skills, then separately with Stata support. Before publication, substitute
 a local archive of the reviewed commit for the release download only in
 the test. Check moved-source rejection, edited skills, interruption recovery

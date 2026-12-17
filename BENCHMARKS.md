@@ -502,7 +502,7 @@ Live compliance, correctness, token use, tool counts, latency and savings
 are unknown. Installation and login checks cannot establish any of these.
 The offline preparation on `cea2c10` matched source fingerprints across
 all three conditions for each of the eight tasks, using the pinned public
-copies and the survey example. This includes a missing R analyzer,
+copies and the invoice example. This includes a missing R analyzer,
 overlapping maps and a stale handoff.
 
 For comparison, running `benchmarks/questions.py --tokens` against a fresh

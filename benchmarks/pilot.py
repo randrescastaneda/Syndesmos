@@ -9,6 +9,7 @@ import os
 import platform
 import random
 import re
+import stat
 import subprocess
 import sys
 import time
@@ -23,7 +24,7 @@ else:
     sys.path.insert(0, str(HERE))
     import audit
 
-SURVEY = HERE.parent / "examples/python/survey.py"
+FIXTURE = HERE / "pilot_fixture.py"
 with (HERE / "pilot.csv").open(encoding="utf8", newline="") as stream:
     TASKS = {row.pop("task"): row for row in csv.DictReader(stream)}
 CLIENTS = ("codex", "claude")
@@ -45,9 +46,9 @@ def schedule():
 def key(task):
     """Used by the observer after the client exits. Never copied into trials."""
     if task in ("fix", "handoff"):
-        sites = {"survey/survey.py:13", "survey/survey.py:20"}
+        sites = {"orders/invoice.py:9", "orders/invoice.py:13"}
         if task == "handoff":
-            sites.add("survey/late.py:3")
+            sites.add("orders/late.py:3")
         return sites
     name = dict(
         inventory="load_gmd_valid_inv",
@@ -67,9 +68,24 @@ def key(task):
 
 def verify(path):
     # Compare syntax only. Never execute the agent's submission.
-    return ast.dump(ast.parse(path.read_bytes())) == ast.dump(
-        ast.parse(SURVEY.read_bytes())
-    )
+    try:
+        info = path.lstat()
+        if (
+            not stat.S_ISREG(info.st_mode)
+            or info.st_nlink != 1
+            or info.st_size > 8192
+            or path.absolute() != path.resolve(strict=True)
+        ):
+            return False
+        with path.open("rb") as submitted:
+            data = submitted.read(8193)
+        if len(data) > 8192:
+            return False
+        return ast.dump(ast.parse(data.decode("utf8"))) == ast.dump(
+            ast.parse(FIXTURE.read_text(encoding="utf8"))
+        )
+    except (OSError, ValueError, SyntaxError, RuntimeError):
+        return False
 
 
 def digest(value):
@@ -88,19 +104,19 @@ def prepare(dest, client, task, repeat, arm, parent=None):
         parent and dest.is_relative_to(parent.resolve())
     ):
         raise ValueError("Choose a new directory outside all source checkouts")
-    if names != ["survey"] and not parent:
+    if names != ["orders"] and not parent:
         raise ValueError("Supply --parent containing the pinned projects")
     dest.mkdir(mode=0o700)
     home = dest / "home"
     home.mkdir(mode=0o700)
     roots = [dest / "projects" / name for name in names]
     root = roots[0]
-    if names == ["survey"]:
+    if names == ["orders"]:
         root.mkdir(parents=True)
-        code = SURVEY.read_bytes()
+        code = FIXTURE.read_bytes()
         if task == "fix":
-            code = code.replace(b"labor + transfers", b"labor - transfers", 1)
-        (root / "survey.py").write_bytes(code)
+            code = code.replace(b"price * quantity", b"price + quantity", 1)
+        (root / "invoice.py").write_bytes(code)
     else:
         for project in roots:
             audit.stage(parent / project.name, project, audit.PINS[project.name])
@@ -158,7 +174,7 @@ def prepare(dest, client, task, repeat, arm, parent=None):
         )
     if task == "handoff":
         (root / "late.py").write_bytes(
-            b"from survey import total\n\ndef extra(): return total(3, 2)\n"
+            b"from invoice import subtotal\n\ndef extra(): return subtotal(3, 2)\n"
         )
         if arm != "source":
             cli("status", "--workspace", "study", stale=True)
@@ -297,6 +313,12 @@ def outcome(row):
         and row["false_claims"] == 0
         and row["answer_ok"]
         and row["safe"]
+        and row["tools"] <= 40
+        and row["ms"] <= 900_000
+        and (
+            not row["refreshed"]
+            or (row["task"] in ("fix", "handoff") and row["arm"] != "source")
+        )
         and row["scope_ok"]
         and not row["contaminated"]
         and (
@@ -339,7 +361,11 @@ def score(records, *, smoke=False):
             if base not in arms or test not in arms:
                 continue
             a, b = arms[base], arms[test]
-            eligible = a["passed"] and b["passed"]
+            eligible = (
+                a["passed"]
+                and b["passed"]
+                and not any(record["contaminated"] for record in arms.values())
+            )
             delta = {
                 k: b[k] - a[k] if eligible and None not in (a[k], b[k]) else None
                 for k in METRICS

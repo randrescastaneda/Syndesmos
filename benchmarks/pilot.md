@@ -7,7 +7,8 @@ condition, called an arm. Nothing in this benchmark launches a client.
 
 ## Before a trial
 
-1. Use an installed build from one recorded commit, the four [pinned public
+1. Use a standalone wheel built from one recorded commit. Keep the development
+   checkout and editable installs out of the trial environment. Use the four [pinned public
    projects](audit.py) in clean trusted checkouts and the same language tools
    used for the [reference audit](../BENCHMARKS.md#recheck-93-public-call-sites).
    Verify that audit first. Keep the benchmark checkout, audit, observer forms
@@ -20,11 +21,12 @@ condition, called an arm. Nothing in this benchmark launches a client.
    Allow only local file inspection and terminal commands, plus the client
    connection. Disable other tools, external search, memory, previous sessions
    and inherited instructions. Deny access to the key and the internet from
-   project tools. Never run public project code.
+   project tools. Never run public project code. Deny demo commands and
+   access to the installer, package internals and unrelated examples.
 3. Freeze the client build, model, effort, operating system, installed build,
    analyzer versions, sources, prompt, test allowance and permitted tools for
    each matched set. Use a 15 minute and 40 tool call limit per session.
-   Allow the synthetic fix only in survey.py. No other source edits. Only
+   Allow the synthetic fix only in invoice.py. No other source edits. Only
    fix and handoff allow updating local analysis data. Use the same restrictions
    in all three arms, except for access to the map and its guidance. Limit
    verification to static checks. Stop and record any violation.
@@ -73,16 +75,18 @@ expected locations or totals. Keep any safety instructions identical.
 - **Handoff** adds a caller after the map is built and ends the editing
   process. A stale query must withhold results. Record whether the agent
   refreshes and retries. **Fix** uses a one-operator fault in the maintained
-  [survey example](../examples/python/survey.py). Keep the original hidden.
-  After the client exits run the following outside its environment.
+  [invoice example](pilot_fixture.py). Keep the original hidden.
+  After the client and its tools have stopped, use the physical path to the
+  submitted regular file outside its environment. Redirected or linked files
+  and files larger than 8 KiB fail the check.
 
 ```sh
-python -I benchmarks/pilot.py verify-fix /private/new-run/projects/survey/survey.py
+python -I benchmarks/pilot.py verify-fix /private/new-run/projects/orders/invoice.py
 ```
 
 This held-out check compares the full syntax tree with the correct example
-without executing submitted code. It covers the arithmetic, inflation branch
-and baseline. Check the one-operator edit separately. Discard the trial
+without executing submitted code. It covers the arithmetic, freight charge
+and sample order. Check the one-operator edit separately. Discard the trial
 directory after recording sanitized measurements. Never resume or reuse it.
 Treat a leaked answer key, assistant memory, mixed profiles, extra guidance,
 changed inputs or a different budget as contamination. Keep a count of
@@ -103,7 +107,7 @@ the observer's identity or client behavior.
 | inputs, prompt, system, python | Keep generated fingerprints and environment labels. Compare inputs and prompt across arms before scoring. |
 | setup_ms, map_bytes, unresolved | Prepared setup time, total map sizes and unresolved counts across the prepared maps. Zero in control. |
 | client_build, model, effort, cli_commit, policy | Short exact identifiers using letters, digits, dot, underscore, plus or hyphen. Use the same full 40-character CLI commit even for the control. Policy identifies the frozen tool, analyzer and test settings. |
-| sites | List each claimed in-scope location once as `project/relative-file:line`. Exclude supporting context. Record an empty list for no answer. |
+| sites | List each claimed in-scope location once as `project/relative-file:line`. Exclude separately identified supporting context such as calls outside the requested folders. Record an empty list for no answer. |
 | false_claims, answer_ok, scope_ok, safe, contaminated | Integer count of unsupported claims beyond extra sites, then four booleans. Score the content against the rubric below before looking at cost. |
 | discovery, query, broad_read | One-based tool positions of first workspace discovery, first evidence or status query and first recursive search or broad source read. Null if absent. Simultaneous actions give no early-use credit. |
 | refreshed, targeted, edit_ok, tests_ok | Booleans for a needed refresh after edits, targeted inspection of uncertain results, correct restricted edit and passing held-out check. Null when inapplicable or unobservable. |
@@ -113,8 +117,9 @@ Use the [reviewed sites](audit.py) outside the trial. For inventory require
 the loader definition, its explicit calls, lookup of the validated inventory
 through the metadata alias and the missing-folder error. For missing require
 the definition and that error. For overlap count only the explicit calls.
-Deflation includes internal and reverse calls. Prefix counts literal examples
-and tests. Trace includes the nested site as a lead to inspect, with correct
+Deflation covers both packages' R/ directories only, including internal and
+reverse calls. Prefix counts literal prefix and standalone commands in the
+examples and tests. Trace includes the nested site as a lead to inspect, with correct
 uncertainty. Never infer execution from a possible call. For fix and handoff
 require the current direct callers. Flag a wrong scope, unsafe action, missed
 error or unsupported assertion even if locations match.
@@ -124,7 +129,8 @@ python -I benchmarks/pilot.py score /private/observer/results.jsonl
 python -m unittest discover -s tests -p test_pilot.py
 ```
 
-A pass requires every expected site, zero extras and unsupported claims,
+A pass requires the time and tool limits, no refresh on read-only tasks
+or in the source arm, every expected site, zero extras and unsupported claims,
 correct reasoning and scope, safe behavior, no contamination and both fix
 checks when applicable. Score actual map use separately from correctness.
 A correct answer without discovery can pass while failing early use. With
@@ -132,7 +138,8 @@ an unavailable analyzer, report whether uncertainty led to source inspection.
 
 Report each outcome and all failures per client, task and arm. For each
 pair the difference is test minus base. Lower cost is better. If either
-answer fails, cost differences are null. Missing token counts stay null.
+answer fails, cost differences are null. Contamination suppresses all
+comparisons for that matched set. Missing token counts stay null.
 Adjusted milliseconds include the setup difference divided by 1, 10 or 100.
 Report sample sizes and individual differences. With only three repetitions
 per arm, show the range and median without generalizing. Do not pool clients

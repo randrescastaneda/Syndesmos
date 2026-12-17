@@ -33,13 +33,13 @@ class Pilot(unittest.TestCase):
                     arm != "source",
                 )
                 self.assertEqual(
-                    (dest / "projects/survey/AGENTS.md").exists(), arm == "project"
+                    (dest / "projects/orders/AGENTS.md").exists(), arm == "project"
                 )
                 self.assertEqual((dest / "home/.syndesmos").exists(), arm != "source")
                 self.assertNotIn(str(root), str(row))
                 self.assertFalse(list(dest.rglob("pip-sites.csv")))
                 self.assertNotIn("tests/test_trace.py", str(row))
-                self.assertTrue((dest / "projects/survey/late.py").is_file())
+                self.assertTrue((dest / "projects/orders/late.py").is_file())
                 with self.assertRaises(FileExistsError):
                     pilot.prepare(dest, "codex", "handoff", 1, arm)
             self.assertEqual(len({r["inputs"] for r in records}), 1)
@@ -51,11 +51,11 @@ class Pilot(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             dest = Path(folder).resolve() / "run"
             pilot.prepare(dest, "claude", "fix", 2, "project")
-            project = dest / "projects/survey"
+            project = dest / "projects/orders"
             self.assertTrue((project / "CLAUDE.md").exists())
-            path = project / "survey.py"
+            path = project / "invoice.py"
             self.assertFalse(pilot.verify(path))
-            path.write_bytes(pilot.SURVEY.read_bytes())
+            path.write_bytes(pilot.FIXTURE.read_bytes())
             self.assertTrue(pilot.verify(path))
             path.write_bytes(path.read_bytes() + b"\nraise Exception()\n")
             self.assertFalse(pilot.verify(path))
@@ -163,3 +163,42 @@ class Pilot(unittest.TestCase):
         self.assertFalse(pilot.outcome(row)["passed"])
         row["tests_ok"] = True
         self.assertTrue(pilot.outcome(row)["passed"])
+
+    def test_budget_and_readonly_violations_are_failures(self):
+        for change in ({"tools": 41}, {"ms": 900001}, {"refreshed": True}):
+            rows = self.records()
+            next(row for row in rows if row["arm"] == "skill").update(change)
+            report = pilot.score(rows, smoke=True)
+            self.assertFalse(report["comparisons"][0]["eligible"])
+            self.assertEqual(report["n"], 3)
+
+    def test_contamination_invalidates_whole_set(self):
+        rows = self.records()
+        rows[0]["contaminated"] = True
+        report = pilot.score(rows, smoke=True)
+        for pair in report["comparisons"]:
+            self.assertFalse(pair["eligible"])
+            self.assertIsNone(pair["delta"]["tools"])
+
+    def test_reject_unsafe_submissions(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder).resolve()
+            path = root / "invoice.py"
+            self.assertFalse(pilot.verify(path))
+            for data in (
+                b"def broken(",
+                b"\xff",
+                pilot.FIXTURE.read_bytes() + b" " * 20000,
+            ):
+                path.write_bytes(data)
+                self.assertFalse(pilot.verify(path))
+            path.write_bytes(pilot.FIXTURE.read_bytes())
+            alias = root / "alias.py"
+            alias.hardlink_to(path)
+            self.assertFalse(pilot.verify(path))
+            path.unlink()
+            try:
+                path.symlink_to(alias)
+            except OSError:
+                return
+            self.assertFalse(pilot.verify(path))

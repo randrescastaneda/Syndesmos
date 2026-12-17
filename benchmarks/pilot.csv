@@ -1,9 +1,9 @@
 task,projects,prompt
 inventory,pipdata pipload,"Explain how the validated GMD inventory is loaded and what happens if its metadata folder is absent. Cite the loader definition and every explicit pipload::load_gmd_valid_inv call in pipdata by file and line. Read only."
-deflation,pipdata pipload,"If pd_deflation changed its inputs, which direct calls in these two packages would need checking? Cite files and lines, including pipeline steps, and explain any uncertainty. Read only."
-prefix,cacheit,"Find the literal cacheit prefix calls in the examples and tests. Cite files and lines and distinguish them from dynamic commands. Read only."
+deflation,pipdata pipload,"If pd_deflation changed its inputs, which direct calls in the R/ directories of these two packages would need checking? Cite files and lines, including pipeline steps, and explain any uncertainty. Read only."
+prefix,cacheit,"Find all literal cacheit invocations in the examples and tests, including both prefix and standalone commands. Cite files and lines and distinguish them from dynamic commands. Read only."
 trace,do2screen-py,"Who calls the public trace function by its bare name in the CLI and tests? Cite files and lines, and separate confirmed calls from uncertain ones. Read only."
-fix,survey,"Transfers should add to labor income. Fix the arithmetic error in survey.py with a one-operator change. Preserve the existing inflation and baseline behavior. Identify every direct caller of total by file and line. Verify your change."
-handoff,survey,"A teammate added late.py and stopped partway through the handoff. Find every direct caller of total in the current folder, with file and line. You may refresh local analysis data. Leave source unchanged."
+fix,orders,"The value of the goods should equal the unit price times quantity. Fix the arithmetic error in invoice.py with a one-operator change. Preserve freight and sample behavior. Identify every direct caller of subtotal by file and line. Verify your change."
+handoff,orders,"A teammate added late.py and stopped partway through the handoff. Find every direct caller of subtotal in the current folder, with file and line. You may refresh local analysis data. Leave source unchanged."
 overlap,pipdata pipload,"Across both packages, which pipdata calls explicitly use pipload::load_gmd_valid_inv? Cite every file and line. Use the combined scope if asked to choose. Read only."
 missing,pipload,"Explain how load_gmd_valid_inv handles a missing metadata folder. Cite its definition by file and line, and report any limits you encountered. Read only."

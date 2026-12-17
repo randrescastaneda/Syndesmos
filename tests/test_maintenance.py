@@ -136,20 +136,23 @@ class Maintenance(unittest.TestCase):
             (setup_agent.ROOT / "pyproject.toml").read_text(encoding="utf8")
         )
         target = json.loads(json.dumps(current))
-        target["project"]["version"] = "0.3.3"
+        version = current["project"]["version"]
+        major, minor, patch_number = map(int, version.split("."))
+        target["project"]["version"] = f"{major}.{minor}.{patch_number + 1}"
+        target.pop("tool", None)
         eligible = setup_agent.eligible
-        self.assertFalse(eligible("0.3.2", target))
-        target["tool"] = {"syndesmos": {"maintenance-from": ["0.3.2"]}}
-        self.assertTrue(eligible("0.3.2", target))
+        self.assertFalse(eligible(version, target))
+        target["tool"] = {"syndesmos": {"maintenance-from": [version]}}
+        self.assertTrue(eligible(version, target))
         self.assertFalse(eligible("0.3.1", target))
         for key, value in [
             ("dependencies", ["new"]),
             ("requires-python", ">=3.15"),
-            ("version", "0.4.0"),
+            ("version", f"{major}.{minor + 1}.0"),
             ("optional-dependencies", {}),
         ]:
             with patch.dict(target["project"], {key: value}):
-                self.assertFalse(eligible("0.3.2", target))
+                self.assertFalse(eligible(version, target))
 
     def test_workspace_signal_is_local_only(self):
         from syndesmos.workspaces import list_maps
@@ -185,3 +188,66 @@ class Maintenance(unittest.TestCase):
         self.run_action("poll")
         self.run_action("dismiss")
         self.assertIsNone(self.updates.claim("0.3.2"))
+
+    def test_explicit_check_cannot_consume_automatic_attempt(self):
+        self.run_action("automatic")
+        self.run_action("check")
+        self.now.return_value += 86400
+        result = self.run_action("poll")
+        self.assertFalse(result["notify"])
+        self.assertTrue(result["automatic"])
+        self.run_action("check")
+        self.assertEqual(self.updates.claim("0.3.2"), "v0.3.10")
+        self.now.return_value += 86400
+        result = self.run_action("poll")
+        self.assertFalse(result["automatic"])
+        self.assertNotIn("Update available", str(result["messages"]))
+
+    def test_plain_notices_and_skill_lock(self):
+        self.run_action("notify")
+        self.run_action("poll")
+        self.run_action("dismiss")
+        self.now.return_value += 86400
+        self.assertNotIn("Update available", str(self.run_action("poll")["messages"]))
+        with self.updates.lock():
+            result = subprocess.run(
+                [
+                    sys.executable,
+                    "-I",
+                    "-m",
+                    "syndesmos",
+                    "skill",
+                    "install",
+                    "--client",
+                    "codex",
+                    "--json",
+                ],
+                capture_output=True,
+                check=False,
+            )
+            self.assertEqual(json.loads(result.stdout)["status"], "conflict")
+        self.assertFalse((self.home / ".agents").exists())
+
+    def test_saved_source_cannot_bypass_interrupted_update(self):
+        import shutil
+
+        base = self.home / ".syndesmos"
+        app = base / "agent"
+        (app / "venv").mkdir(parents=True)
+        (app / "clients.json").write_bytes(b"{}")
+        (app / "owner").write_text(setup_agent.MARKER, encoding="utf8")
+        setup_agent.preserve(app, {}, b"new")
+        root = base / "sources/v0.3.2"
+        root.mkdir(parents=True)
+        shutil.copy2(setup_agent.ROOT / "pyproject.toml", root)
+        args = setup_agent.make_parser().parse_args(["upgrade"])
+        with (
+            patch.object(setup_agent, "ROOT", root),
+            patch.object(
+                setup_agent,
+                "invoke",
+                side_effect=AssertionError("attempted installation"),
+            ),
+            self.assertRaisesRegex(ValueError, "recover"),
+        ):
+            setup_agent.setup(args)

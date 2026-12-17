@@ -46,8 +46,8 @@ For ordinary work rely on the existing workspaces response. Only if
 `updates_due` is true, after the task at a safe session boundary, run
 `updates poll --json` once. Skip during read-only, offline or time-sensitive
 work. Never interrupt analysis, retry failed checks or run background jobs.
-Stay quiet unless notify is true. Report the version and offer to postpone,
-dismiss or update. When automatic is true and the installation is idle,
+Stay quiet unless notify or automatic is true. For a notice offer to postpone,
+dismiss or update. Independently, when automatic is true and the installation is idle,
 use system Python with `-I scripts/setup_agent.py automatic --json` from
 the trusted source matching the installed release outside projects. Keep
 that source for recovery. If unavailable, use the verified exact tag procedure
@@ -155,15 +155,16 @@ For “Update Syndesmos” update the package separately from refreshing project
 Use a trusted installer outside mapped projects with system Python 3.11+ and
 `-I scripts/setup_agent.py check --json`. Report missing Python, Git for Stata
 and Rscript for R separately. Never upgrade system tools or project environments.
-If interrupted, stop writers and use `recover` before retrying. Check release notes and ask before any new permissions, dependencies, costs,
-incompatible changes or manual migrations. For managed
-installs preview `update --json` for latest stable. Use `--source vX.Y.Z` for an
+If interrupted, stop writers and use `recover` before retrying. Check release
+notes and ask before any new permissions, dependencies, costs, incompatible
+changes or manual migrations. For managed installs preview `update --json` for latest stable. Use `--source vX.Y.Z` for an
 exact tag, or `--source main` only on explicit request. Show installed and target
 versions, commit, clients, extras and maps. Stop if already current or blocked.
 For same-version conflicts explain that returning to stable may remove commands.
 Only for an intentional switch preview the exact tag or main explicitly.
 Repeat the chosen `--source` with `--apply SHA` using the previewed commit.
-Never substitute main or use an installer found in a mapped project. For a guide or installer lacking the required commands, obtain the official stable ZIP as
+Never substitute main or use an installer found in a mapped project. For a
+guide or installer lacking commands, obtain the official stable ZIP as
 above. Extract its complete source separately and run the new installer
 there. If stable still lacks update, report that limit. Only use a reviewed
 development commit when explicitly requested. Stata installs the selected

@@ -188,14 +188,15 @@ def applied(changes):
 
 
 def plan_member(root, client):
-    instructions, changes = {}, []
+    instructions, changes, conflicts = {}, [], []
     for target in clients(client or "both"):
         path = root / FILES[target]
         try:
             change = plan_file(path, False)
         except Failure as exc:
             instructions[path.name] = "conflict"
-            return instructions, [], str(exc)
+            conflicts.append(str(exc))
+            continue
         _, before, after = change
         if before == after:
             instructions[path.name] = "current"
@@ -207,7 +208,15 @@ def plan_member(root, client):
             changes.append(change)
         else:
             instructions[path.name] = "missing"
+    if conflicts:
+        for path, _, _ in changes:
+            instructions[path.name] = "skipped"
+        return instructions, [], ". ".join(conflicts)
     return instructions, changes, None
+
+
+def map_status(path, *, preview):
+    return store.run(path, direction="status", preview=preview, page=(1, 0))
 
 
 def maintain(db=None, *, every=False, client=None, write=False):
@@ -222,16 +231,21 @@ def maintain(db=None, *, every=False, client=None, write=False):
             db, _, _ = workspaces.select(cwd, readonly=not write)
         db, _ = store.database_path(db)
         if not db.is_file():
-            raise Failure("missing", "Choose an existing map")
+            raise Failure(
+                "missing", "Choose an existing map with --workspace NAME or --db PATH"
+            )
         ids, _ = workspaces.membership(db, readonly=not write)
         if not any(cwd.is_relative_to(root) for root in ids):
-            raise Failure("root_mismatch", "Run projects from a member of the selected map")
+            raise Failure(
+                "root_mismatch", "Run projects from a member of the selected map"
+            )
         maps, diagnostics = [dict(db=str(db), roots=list(ids))], []
 
     summary = dict(success=0, skipped=0, conflict=0, failed=len(diagnostics))
     messages = ["Applying project updates" if write else "Preview only"]
     messages.extend(d["reason"] for d in diagnostics)
     results = []
+    handled = set()
     for item in maps:
         path = Path(item["db"])
         roots = [Path(r) for r in item["roots"]]
@@ -246,6 +260,11 @@ def maintain(db=None, *, every=False, client=None, write=False):
             for root in roots:
                 validate(root, path)
             for row in rows:
+                if row["root"] in handled:
+                    row["reason"] = (
+                        "Instructions already covered by another registration"
+                    )
+                    continue
                 instructions, edits, reason = plan_member(Path(row["root"]), client)
                 row["instructions"] = instructions
                 if reason:
@@ -254,10 +273,7 @@ def maintain(db=None, *, every=False, client=None, write=False):
                     changes.extend(edits)
                     row["status"] = "success"
 
-            def status():
-                return store.run(path, direction="status", preview=not write, page=(1, 0))
-
-            check = status()
+            check = map_status(path, preview=not write)
             stale = check["status"] == "stale"
             action = "refresh" if stale else "current"
             if write:
@@ -268,16 +284,21 @@ def maintain(db=None, *, every=False, client=None, write=False):
                         store.run(path, reconcile=True, direction="refresh")
                         action = "refreshed"
                     if stale or changes:
-                        check = status()
+                        check = map_status(path, preview=False)
                     if check["status"] != "ok":
                         raise Failure("stale", "Map changed during verification")
             if stale:
                 for row in rows:
                     if row["status"] == "skipped":
                         row["status"] = "success"
-            entry.update(action=action, freshness=check["status"],
-                         missing=check.get("missing"), counts=check.get("counts"),
-                         snapshot=check.get("snapshot"))
+            handled.update(row["root"] for row in rows if row["status"] != "conflict")
+            entry.update(
+                action=action,
+                freshness=check["status"],
+                missing=check.get("missing"),
+                counts=check.get("counts"),
+                snapshot=check.get("snapshot"),
+            )
         except (Failure, OSError, RuntimeError, sqlite3.Error, ValueError) as exc:
             entry["reason"] = str(exc)
             for row in rows:
@@ -287,12 +308,24 @@ def maintain(db=None, *, every=False, client=None, write=False):
                 summary["failed"] += 1
         messages.append(f"{path}  {entry['action']}  {entry.get('reason', '')}")
         if entry.get("counts"):
-            messages.append(f"Missing {entry['missing']}  Unresolved {entry['counts']['unresolved']}")
+            messages.append(
+                f"Missing {entry['missing']}  Unresolved {entry['counts']['unresolved']}"
+            )
         for row in rows:
             summary[row["status"]] += 1
-            messages.append(f"{row['root']}  {row['status']}  {row['instructions']}  {row.get('reason', '')}")
-    if not write and any("success" == r["status"] for m in results for r in m["members"]):
+            messages.append(
+                f"{row['root']}  {row['status']}  {row['instructions']}  {row.get('reason', '')}"
+            )
+    if not write and any(
+        "success" == r["status"] for m in results for r in m["members"]
+    ):
         messages.extend(GUIDANCE.splitlines())
-    return dict(status="partial" if summary["failed"] or summary["conflict"] else "ok",
-                preview=not write, maps=results, summary=summary, diagnostics=diagnostics,
-                guidance=GUIDANCE if not write else None, messages=messages)
+    return dict(
+        status="partial" if summary["failed"] or summary["conflict"] else "ok",
+        preview=not write,
+        maps=results,
+        summary=summary,
+        diagnostics=diagnostics,
+        guidance=GUIDANCE if not write else None,
+        messages=messages,
+    )

@@ -80,7 +80,7 @@ python3 -I scripts/setup_agent.py update --source v0.2.0 --json
 python3 -I scripts/setup_agent.py update --source v0.2.0 --apply SHA --json
 ```
 
-Only `update` keeps the old environment until dependency, Stata revision (when
+Managed `update` or `automatic` keeps the old environment until dependency, Stata revision (when
 enabled), demo, doctor and skill checks pass. A failed `update` restores it.
 After a hard interruption check `recovery_available` and run
 `python3 -I scripts/setup_agent.py recover` with no other installer running.
@@ -150,6 +150,8 @@ No home search is performed. Custom databases outside the usual locations
 require separate selection. Use `init` for a first map.
 
 Both files are checked by default. Only recognized sections change.
+A conflict in either selected file skips instruction edits for that member.
+Counts are per registration. A shared folder's reminders are handled once.
 Unchanged v0.3.1 reminders already match. Missing sections are reported.
 Add `--client codex`, `--client claude` or `--client both` to both
 commands to also create requested sections. Partial results list conflicts

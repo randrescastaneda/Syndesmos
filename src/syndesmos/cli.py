@@ -323,7 +323,7 @@ def main():
             detail["reason"] = detail["reason"].replace(
                 "Run index", "Run syndesmos refresh" + selector
             )
-    if result["status"] == "missing":
+    if result["status"] == "missing" and command != "projects":
         reason = (
             f"Check syndesmos workspaces or run syndesmos register {workspace} PATH"
             if workspace

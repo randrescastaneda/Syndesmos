@@ -5,11 +5,11 @@ import contextlib
 import io
 import json
 import os
-from pathlib import Path
 import subprocess
 import sys
 import tempfile
 import tomllib
+from pathlib import Path
 from unittest.mock import patch
 
 from scripts import setup_agent as setup
@@ -41,7 +41,11 @@ def exercise(home, previous, target, published, stata):
 
     def run(*args, allowed=("ok",)):
         proc = subprocess.run(
-            [*args, "--json"], cwd=workspace, capture_output=True, timeout=1000
+            [*args, "--json"],
+            cwd=workspace,
+            capture_output=True,
+            check=False,
+            timeout=1000,
         )
         result = json.loads(proc.stdout)
         assert result["status"] in allowed, result

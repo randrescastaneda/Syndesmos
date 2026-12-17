@@ -415,8 +415,14 @@ class Update(unittest.TestCase):
         new = ".".join(map(str, parts))
         tag = "v" + new
         args = SimpleNamespace(action="automatic", source=tag, apply=None)
-        report = dict(version=version, installed=True, provenance={}, stata_requested=False,
-                      executable="exe", status="ok")
+        report = dict(
+            version=version,
+            installed=True,
+            provenance={},
+            stata_requested=False,
+            executable="exe",
+            status="ok",
+        )
         declaration = ""
 
         def stage(archive, source, sha):
@@ -425,7 +431,8 @@ class Update(unittest.TestCase):
             (source / "src/syndesmos").mkdir(parents=True)
             (source / "src/syndesmos/SKILL.md").write_bytes(b"changed")
             (source / "pyproject.toml").write_text(
-                baseline.replace(f'version = "{version}"', f'version = "{new}"') + declaration,
+                baseline.replace(f'version = "{version}"', f'version = "{new}"')
+                + declaration,
                 encoding="utf8",
             )
 
@@ -434,6 +441,7 @@ class Update(unittest.TestCase):
             return json.dumps({"version": new})
 
         with (
+            patch.object(setup, "github") as release,
             patch.object(setup, "resolve_source", return_value=(tag, self.sha)),
             patch.object(setup, "download", return_value=b""),
             patch.object(setup, "unpack", stage),
@@ -441,9 +449,19 @@ class Update(unittest.TestCase):
             patch.object(setup, "runtime_version", return_value=new),
             patch.object(setup, "verify_install", return_value={}),
         ):
+
             def run():
                 return setup.update(args, app, {}, report.copy(), app / "venv/python")
 
+            release.return_value = dict(
+                tag_name=tag,
+                draft=False,
+                prerelease=True,
+                published_at="2026-12-17T00:00:00Z",
+            )
+            with self.assertRaises(ValueError):
+                run()
+            release.return_value["prerelease"] = False
             self.assertEqual(run()["status"], "blocked")
             installer.assert_not_called()
             declaration = f'\n[tool.syndesmos]\nmaintenance-from = ["{version}"]\n'

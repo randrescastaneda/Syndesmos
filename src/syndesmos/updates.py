@@ -110,10 +110,10 @@ def read():
     data = json.loads(path.read_bytes())
     if not isinstance(data, dict) or data.get("mode") not in MODES:
         raise ValueError("Check update preferences")
-    for field in ("last_check", "resume"):
+    for field in ("last_check", "resume", "pending_since"):
         if type(data.get(field, 0)) is not int:
             raise ValueError("Invalid update time")
-    for field in ("release", "pending", "seen", "dismissed", "later"):
+    for field in ("release", "pending", "seen", "dismissed", "later", "attempted"):
         if field in data:
             numbers(data[field])
     if ("later" in data) != ("resume" in data):
@@ -151,14 +151,18 @@ def claim(installed):
     tag = data.pop("pending", None)
     if not tag:
         return None
-    save(data)
+    started = data.pop("pending_since", 0)
     if (
         data["mode"] == "automatic"
         and tag == data.get("release")
-        and 0 <= int(time.time()) - data.get("last_check", 0) < DAY
+        and tag not in (data.get("attempted"), data.get("dismissed"), data.get("later"))
+        and 0 <= int(time.time()) - started < DAY
         and patch_release(installed, tag)
     ):
+        data["attempted"] = tag
+        save(data)
         return tag
+    save(data)
 
 
 def manage(action, installed):
@@ -172,10 +176,16 @@ def manage(action, installed):
         tag = data.get("release")
         available = bool(tag and numbers(tag) > numbers("v" + installed))
         message = f"Installed {installed}. Updates {data['mode']}. {outcome}."
-        if tag:
+        if tag and (action in ("status", "check") or result["notify"]):
             message += f" Last known stable {tag}."
             if available:
                 message += " Update available."
+        if (
+            action == "poll"
+            and not result["notify"]
+            and outcome == "newer stable release"
+        ):
+            message = "Release check complete."
         if result["automatic"]:
             message += " Run automatic with the matching trusted installer."
         return dict(
@@ -206,7 +216,9 @@ def manage(action, installed):
             data = read()
             if action == "poll" and skip():
                 return report(skip())
-            data.pop("pending", None)
+            if action in ("off", "notify", "postpone", "dismiss"):
+                data.pop("pending", None)
+                data.pop("pending_since", None)
             if action in MODES:
                 data["mode"] = action
                 save(data)
@@ -235,23 +247,24 @@ def manage(action, installed):
                 tag = latest()
             except (ValueError, OSError, subprocess.SubprocessError):
                 return report("unavailable")
+            if data.get("pending") != tag:
+                data.pop("pending", None)
+                data.pop("pending_since", None)
             data["release"] = tag
             newer = numbers(tag) > numbers("v" + installed)
             if tag == data.get("later") and now >= data["resume"]:
                 del data["later"], data["resume"]
-            if newer and tag not in (
-                data.get("seen"),
-                data.get("dismissed"),
-                data.get("later"),
-            ):
-                data["seen"] = tag
-                result["notify"] = action == "poll"
+            if newer and tag not in (data.get("dismissed"), data.get("later")):
+                if data.get("seen") != tag:
+                    data["seen"] = tag
+                    result["notify"] = action == "poll"
                 if (
-                    result["notify"]
+                    action == "poll"
                     and data["mode"] == "automatic"
+                    and data.get("attempted") != tag
                     and patch_release(installed, tag)
                 ):
-                    data["pending"] = tag
+                    data.update(pending=tag, pending_since=now)
                     result["automatic"] = True
             save(data)
             return report(

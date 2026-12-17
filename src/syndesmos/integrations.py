@@ -128,6 +128,20 @@ def forget(client):
 
 
 def skill(client, action):
+    if action == "status":
+        return _skill(client, action)
+    from .updates import lock
+
+    try:
+        with lock():
+            if (Path.home() / ".syndesmos/agent-rollback").exists():
+                raise Failure("conflict", "Recover the interrupted update first")
+            return _skill(client, action)
+    except ValueError as exc:
+        raise Failure("conflict", str(exc)) from exc
+
+
+def _skill(client, action):
     if action != "status":
         check_skill_paths(clients(client))
     content = SKILL.read_bytes()

@@ -508,6 +508,11 @@ def update(args, app, records, report, python):
             "A managed installation is required. Keep standalone upgrades in the original environment"
         )
     skills = list(skill_files(records))
+    automatic = getattr(args, "action", None) == "automatic"
+    if automatic:
+        # Discovery may be hours old. A tag alone can outlive a withdrawn release.
+        if policy().stable(github("releases/tags/" + args.source)) != args.source:
+            raise ValueError("Published release changed. Check again")
     selector, sha = resolve_source("latest" if args.source is None else args.source)
     if args.apply and args.apply != sha:
         raise ValueError("The source changed. Preview again")
@@ -594,7 +599,7 @@ def update(args, app, records, report, python):
             if report["stata_requested"]
             else [],
         )
-        if getattr(args, "action", None) == "automatic":
+        if automatic:
             if (not report["installed"] or previous.get("selector") == "main"
                     or current != report["version"] or not eligible(current, metadata)):
                 return dict(report, status="blocked", plan="Confirmation required",
@@ -640,6 +645,18 @@ def update(args, app, records, report, python):
             raise
         discard_backup(base / "agent-rollback")
         return report
+
+
+def staged_upgrade(args, base):
+    # Also recognize the staging layout used by the v0.3.0 and v0.3.1 installers.
+    return (
+        args.action == "upgrade"
+        and ROOT.parent.parent == base
+        and ROOT.parent.name.startswith("tmp")
+        and ROOT.name == "source"
+        and (base / "agent-rollback/venv").is_dir()
+        and not (base / "agent/venv").exists()
+    )
 
 
 def setup(args):
@@ -691,9 +708,7 @@ def setup(args):
         restore(app)
         args.action = "check"
     # Only the verified staged child is allowed to populate an empty environment during update.
-    staged = (
-        args.action == "upgrade" and ROOT.parent.parent == base and not env.exists()
-    )
+    staged = staged_upgrade(args, base)
     if (base / "agent-rollback").exists() and args.action != "check" and not staged:
         raise ValueError(
             "Interrupted update. Inspect the rollback folder and use recover first"
@@ -1065,10 +1080,11 @@ def main():
             base = Path.home().resolve() / ".syndesmos"
             # A verified upgrade runs in a separate process while its parent
             # owns the maintenance lock. Recovery must also exclude an orphan.
-            child = (args.action == "upgrade" and ROOT.parent.parent == base
-                     and ROOT.name == "source" and (base / "agent-rollback").exists())
+            child = staged_upgrade(args, base)
             if child or args.action == "recover":
                 stack.enter_context(policy().lock("staged.lock"))
+                if child and not staged_upgrade(args, base):
+                    raise ValueError("Staged upgrade interrupted. Check recovery")
             if not child and args.action != "check":
                 stack.enter_context(policy().lock())
             result = setup(args)

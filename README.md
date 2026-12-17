@@ -39,7 +39,7 @@ cloud machine has its own copy. Copy any request below.
 - “Postpone this notice for one day.” Or “Dismiss this version.”
 - “Allow Automatic for approved maintenance updates only.” Or “Turn off automatic checks.”
 - “Recover my interrupted Syndesmos update and verify the previous version.”
-- “Use the [portable guide](src/syndesmos/SKILL.md) with your terminal. Install Syndesmos from the official stable release without adding a client skill.”
+- “Use your terminal to install Syndesmos from the latest stable release of https://github.com/randrescastaneda/Syndesmos. Verify the download and follow src/syndesmos/SKILL.md from that release without adding a client skill.”
 
 Off is the default, including after an upgrade. We recommend Notify. It lets
 your agent check GitHub at most daily when you use Syndesmos. Automatic also

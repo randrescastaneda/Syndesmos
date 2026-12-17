@@ -222,7 +222,7 @@ Use the managed command so future repairs honor your choice. Modified files are 
 Install once per computer and user environment. Codex and Claude Code can share the same program and maps. Any agent with terminal access can use the <a href="@@repo/blob/main/src/syndesmos/SKILL.md">portable guide</a>.
 
 :::Agent
-Use the official Syndesmos guide through your terminal. Install the latest stable release without adding a skill.
+Use your terminal to install the latest stable release of https://github.com/randrescastaneda/Syndesmos. Verify the download and follow the packaged guide without adding a skill.
 
 Off is the default. Notify is recommended. Your agent checks GitHub at most once a day when you use the tool. No service runs between sessions. Ordinary analysis stays offline. Explicit checks work at any time.
 
@@ -288,7 +288,7 @@ python3 -I scripts/setup_agent.py update --json
 
 ### Upgrade from a downloaded release
 
-Download the <a href="@@repo/releases/latest">new release ZIP</a>, extract it and open its folder before running upgrade. The installer uses the local source. An offline wheel must match that version. Back up first. Direct upgrade clears the recorded commit and requires manual recovery if it fails. Only update can restore the previous installation automatically.
+Download the <a href="@@repo/releases/latest">new release ZIP</a>, extract it and open its folder before running upgrade. The installer uses the local source. An offline wheel must match that version. Back up first. Direct upgrade clears the recorded commit and requires manual recovery if it fails. Managed update and automatic can restore the previous installation after failure.
 
 :::Agent
 Upgrade Syndesmos to the latest stable release. Verify the version and my maps.

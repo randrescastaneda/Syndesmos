@@ -6,7 +6,7 @@ from contextlib import closing
 from pathlib import Path
 
 from . import git_versions
-from .store import database_path, member_id, open_snapshot
+from .store import database_path, member_id, open_snapshot, preview_mode
 from .sources import Failure
 
 
@@ -30,11 +30,7 @@ def named(name):
 
 def membership(path, listing=False, *, readonly=False):
     path, expected = database_path(path)
-    # Even mode=ro may create temporary files for a write-ahead log.
-    # Preview reads only settled membership, never an active journal.
-    if readonly and any(Path(str(path) + suffix).exists() for suffix in ("-journal", "-wal")):
-        raise Failure("conflict", "Close active map writers before preview")
-    mode = "ro&immutable=1" if readonly else "rw"
+    mode = preview_mode(path) if readonly else "rw"
     with closing(
         sqlite3.connect(path.as_uri() + "?mode=" + mode, uri=True, timeout=0.5)
     ) as db:
@@ -120,6 +116,8 @@ def select(root, projects=(), *, readonly=False):
 
 
 def list_maps():
+    from .updates import due
+
     cwd = Path.cwd().resolve()
     maps, diagnostics = discover(cwd, listing=True)
     messages = [d["reason"] for d in diagnostics]
@@ -143,6 +141,7 @@ def list_maps():
         diagnostics=diagnostics,
         project=str(project) if len(active) <= 1 else None,
         workspaces=maps,
+        **({"updates_due": True} if due() else {}),
         messages=messages
         or [f"Try syndesmos index . or syndesmos register research . in {project}"],
     )

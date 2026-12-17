@@ -61,6 +61,8 @@ def launcher_options():
             '</select></label>')
 
 PROMPTS = {
+    "updates": "Check whether Syndesmos is up to date.",
+    "projects": "Preview updates to my registered Syndesmos projects.",
     "context": "What could break if I change NAME? Show the nearest calls, tests and gaps.",
     "search": "Where do we adjust household income for inflation? Check the matching source.",
     "graph": "Show a diagram of callers and dependencies of NAME.",

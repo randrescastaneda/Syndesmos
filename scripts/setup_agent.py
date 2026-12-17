@@ -4,6 +4,7 @@ import argparse
 import base64
 import csv
 import hashlib
+import importlib.util
 import json
 import os
 import re
@@ -11,7 +12,9 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from contextlib import ExitStack
 from email.parser import BytesParser
+from functools import cache
 from importlib.metadata import distributions
 from pathlib import Path
 from zipfile import BadZipFile, ZipFile
@@ -196,6 +199,37 @@ def integrations(python, args):
 REPO = "randrescastaneda/Syndesmos"
 
 
+@cache
+def policy():
+    # Load only the trusted installer's sibling, never a module from the project.
+    spec = importlib.util.spec_from_file_location(
+        "release_policy", ROOT / "src/syndesmos/updates.py"
+    )
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def eligible(installed, target):
+    """Publisher attests this exact path is maintenance-only. Fail closed."""
+    import tomllib
+
+    baseline = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf8"))
+    allowed = target.get("tool", {}).get("syndesmos", {}).get("maintenance-from")
+    project = target["project"]
+    return (
+        installed == baseline["project"]["version"]
+        and isinstance(allowed, list)
+        and installed in allowed
+        and policy().patch_release(installed, "v" + project["version"])
+        and target.get("build-system") == baseline["build-system"]
+        and all(
+            project.get(key) == baseline["project"].get(key)
+            for key in ("requires-python", "dependencies", "optional-dependencies", "dynamic")
+        )
+    )
+
+
 def download(url):
     from urllib.parse import urlsplit
     from urllib.request import urlopen
@@ -219,12 +253,7 @@ def github(path):
 
 def resolve_source(selector):
     if selector == "latest":
-        release = github("releases/latest")
-        if release.get("draft") or release.get("prerelease"):
-            raise ValueError("Expected a stable release")
-        selector = release["tag_name"]
-        if selector == "main":
-            raise ValueError("A release must point to a version tag")
+        selector = policy().stable(github("releases/latest"))
     if selector != "main" and not re.fullmatch(r"v\d+\.\d+\.\d+", selector):
         raise ValueError("Choose latest, an exact vX.Y.Z tag or explicit main")
     ref = "heads/main" if selector == "main" else "tags/" + selector
@@ -519,9 +548,8 @@ def update(args, app, records, report, python):
         source = Path(tmp) / "source"
         archive.write_bytes(download(f"https://codeload.github.com/{REPO}/zip/{sha}"))
         unpack(archive, source, sha)
-        project = tomllib.loads((source / "pyproject.toml").read_text(encoding="utf8"))[
-            "project"
-        ]
+        metadata = tomllib.loads((source / "pyproject.toml").read_text(encoding="utf8"))
+        project = metadata["project"]
         version = project["version"]
         if project["name"] != "syndesmos" or (
             selector != "main" and selector != "v" + version
@@ -566,6 +594,12 @@ def update(args, app, records, report, python):
             if report["stata_requested"]
             else [],
         )
+        if getattr(args, "action", None) == "automatic":
+            if (not report["installed"] or previous.get("selector") == "main"
+                    or current != report["version"] or not eligible(current, metadata)):
+                return dict(report, status="blocked", plan="Confirmation required",
+                            next="Review release changes and preview a manual update.")
+            args.apply = sha
         if not args.apply:
             return report
         preserve(app, records, new_skill)
@@ -703,7 +737,13 @@ def setup(args):
             "With the old executable run disconnect --workspace NAME --client CLIENT "
             "for each legacy connection listed by check. See docs/MIGRATION.md"
         )
-    if args.action == "update":
+    if args.action == "automatic":
+        if not version:
+            raise ValueError("Automatic updates require a healthy managed installation")
+        args.source = policy().claim(version)
+        if not args.source:
+            raise ValueError("No authorized maintenance update pending")
+    if args.action in ("update", "automatic"):
         return update(args, app, records, report, python)
     if args.action == "uninstall":
         if app.exists() and set(app.iterdir()) - {
@@ -728,6 +768,8 @@ def setup(args):
                 raise ValueError(f"Review extra files left in {app}")
             marker.unlink()
             app.rmdir()
+            if policy().local("updates.json").exists():
+                policy().save({"mode": "off"})
         report.update(
             installed=False,
             version=None,
@@ -760,7 +802,6 @@ def setup(args):
             raise ValueError(
                 "Use a trusted core wheel only for installations without Stata"
             )
-        verify_wheel(wheel, expected)
     if stata and not tools["git"]:
         raise ValueError("Install Git for Stata support or omit --stata")
     if args.sample:
@@ -832,6 +873,11 @@ def setup(args):
     report.update(
         installed=True, version=version, demo="passed", optional=doctor["optional"]
     )
+    if args.action == "install":
+        report["update_choice"] = (
+            "Keep existing preferences (default Off), or choose updates notify "
+            "(recommended). Automatic requires explicit standing permission."
+        )
     if args.project:
         paths = [path.expanduser().resolve() for path in args.project]
         data = json.loads(
@@ -858,6 +904,8 @@ def display(report):
     if "error" in report:
         print("Setup stopped.", report["error"])
         return
+    if "update_choice" in report:
+        print(report["update_choice"])
     if "plan" in report:
         previous = report["previous"]
         print(
@@ -948,6 +996,7 @@ def make_parser():
             "uninstall",
             "update",
             "recover",
+            "automatic",
         ),
     )
     parser.add_argument(
@@ -999,7 +1048,7 @@ def main():
             )
         if args.action != "update" and (args.source or args.apply):
             raise ValueError("--source and --apply require update")
-        if args.action in ("check", "uninstall", "update", "recover") and any(
+        if args.action in ("check", "uninstall", "update", "recover", "automatic") and any(
             (args.client, args.workspace, args.project, args.wheel, args.stata)
         ):
             raise ValueError("Use setup options with install, upgrade or repair")
@@ -1007,13 +1056,29 @@ def main():
             raise ValueError("Provide --workspace NAME with --project")
         if args.workspace and not (args.project or args.sample):
             raise ValueError("Choose --sample or --project for this workspace")
-        result = setup(args)
+        if args.wheel:
+            import tomllib
+
+            metadata = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf8"))
+            verify_wheel(args.wheel.expanduser().resolve(), metadata["project"]["version"])
+        with ExitStack() as stack:
+            base = Path.home().resolve() / ".syndesmos"
+            # A verified upgrade runs in a separate process while its parent
+            # owns the maintenance lock. Recovery must also exclude an orphan.
+            child = (args.action == "upgrade" and ROOT.parent.parent == base
+                     and ROOT.name == "source" and (base / "agent-rollback").exists())
+            if child or args.action == "recover":
+                stack.enter_context(policy().lock("staged.lock"))
+            if not child and args.action != "check":
+                stack.enter_context(policy().lock())
+            result = setup(args)
     except (
         OSError,
         ValueError,
         RuntimeError,
         IndexError,
         BadZipFile,
+        AttributeError,
         KeyError,
         TypeError,
     ) as exc:

@@ -30,6 +30,7 @@
 | SYN-039 · v0.3.0 release | [Notes and publication gates](docs/RELEASE.md), [upgrade selection and recovery](docs/MIGRATION.md#managed-updates-after-v020), [same-version safeguards](tests/test_update.py) |
 | SYN-040 · Focused agent guidance | [Read-only verification and stopping rule](src/syndesmos/SKILL.md), [installed skill](tests/test_integrations.py), [project reminder and v0.3.0 compatibility](tests/test_init.py) |
 | SYN-041 · v0.3.1 release | [Release notes](docs/RELEASE.md#v031-release-notes), [updating project reminders](docs/MIGRATION.md#managed-updates-after-v020) |
+| SYN-042 · v0.3.2 maintenance | [Shared policy](tests/test_maintenance.py), [installer](tests/test_update.py), [registered projects](tests/test_init.py), [three upgrade paths](scripts/check_upgrade.py), [publication](docs/RELEASE.md#v032-release-notes) |
 
 ## Release verification
 

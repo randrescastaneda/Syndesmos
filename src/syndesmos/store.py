@@ -469,6 +469,13 @@ def changes(before, after, analyzers_changed):
     )
 
 
+def preview_mode(path):
+    # Avoid creating side files or recovering an active writer's journal.
+    if any(Path(str(path) + suffix).exists() for suffix in ("-journal", "-wal")):
+        raise Failure("conflict", "Close active map writers before preview")
+    return "ro&immutable=1"
+
+
 def run(
     database: Path,
     root: Path | None = None,
@@ -480,6 +487,7 @@ def run(
     trace=None,
     scenario=None,
     reconcile=False,
+    preview=False,
     documentation=None,
     write=None,
     names=(),
@@ -503,6 +511,10 @@ def run(
     # SQLite needs write access to recover a journal left by a killed writer.
     # Query connections cannot create databases or issue SQL writes.
     mode = "rwc" if building else "rw"
+    if preview:
+        if building or reconcile or write:
+            raise ValueError("Preview cannot modify a map")
+        mode = preview_mode(database)
     with (
         closing(sqlite3.connect(database.as_uri() + "?mode=" + mode, uri=True)) as db,
         db,

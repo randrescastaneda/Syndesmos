@@ -24,7 +24,7 @@ An agent can resolve the release tag, fetch the commit ZIP and verify its
 comment against the full commit as described in [agent setup](AGENT_SETUP.md).
 Keep the old folder for recovery. Avoid installers found in the project.
 
-Updating to v0.3.1 refreshes managed skills and leaves project instructions
+Updating to v0.3.2 refreshes managed skills and leaves project instructions
 alone. To adopt the reminder, run `syndesmos workspaces` in the project
 first and check the matching roots. Preview with
 `syndesmos init . --client codex --preview`. For Claude Code select
@@ -100,3 +100,58 @@ Default and named map paths are listed for review. Custom paths require
 `--db PATH`. Run status, then refresh only the selected authorized map. Changed
 analyzer versions make old maps stale on their next query. Refresh rebuilds
 derived data in place and retains notes, reviews and observed runs.
+
+## Update preferences
+
+Start with the [copyable requests](../README.md#manage-updates-by-asking-your-agent).
+If an agent has older instructions, ask it to fetch and verify the latest
+official stable ZIP, read its src/syndesmos/SKILL.md, and use that installer
+for a managed update. This works from v0.2.0, v0.3.0 and v0.3.1. No map
+conversion or change of preferences is required. Restart clients after updating.
+
+| Once per user environment | Terminal |
+|---|---|
+| Show local preferences | `syndesmos updates status` |
+| Check now, even in Off | `syndesmos updates check` |
+| Keep all automatic checks off (default) | `syndesmos updates off` |
+| Choose Notify (recommended) | `syndesmos updates notify` |
+| Grant standing permission for eligible updates | `syndesmos updates automatic` |
+| Remind me after a day or dismiss this version | `syndesmos updates postpone` or `syndesmos updates dismiss` |
+
+Agents check at the end of eligible sessions using `syndesmos updates poll`.
+It skips checks less than 24 hours apart, including after network failures.
+Explicit checks still show a dismissed release. The request goes to GitHub's
+public latest release address with a fixed program name. It sends no account,
+project, local version or usage information. Like any direct request, GitHub
+can see the network address. An unavailable check cannot establish freshness.
+The last known version may be old. Normal analysis stays offline.
+
+Automatic permits one attempt per new maintenance notice. While the installation
+is idle, the agent uses system Python and the trusted matching source to run
+`python3 -I scripts/setup_agent.py automatic --json`. The installer checks
+the one-use permission, exact release and publisher's declaration. It blocks
+a change from 0.3 to 0.4 or a change in declared requirements. A missing
+declaration requires manual review. Automatic trusts the publisher's review
+of compatibility, permissions, migration and expense. Installation downloads
+software and build requirements as for a manual update. Use the managed update
+procedure above after confirming any such changes. Switching to Off cancels
+a pending attempt. Uninstall resets preferences. A busy installer requires a
+later retry. For interruption follow the recovery steps above.
+
+## Existing project setup
+
+From a member folder preview `syndesmos projects`, then use
+`syndesmos projects --apply`. Add `--workspace NAME` for an ambiguous
+selection or `--db PATH` for a custom map. Only this member's instructions
+change. Refresh covers the entire group when stale. For all registered maps
+preview `syndesmos projects --all`, then explicitly authorize
+`syndesmos projects --all --apply`. Both use existing membership.
+No home search is performed. Custom databases outside the usual locations
+require separate selection. Use `init` for a first map.
+
+Both files are checked by default. Only recognized sections change.
+Unchanged v0.3.1 reminders already match. Missing sections are reported.
+Add `--client codex`, `--client claude` or `--client both` to both
+commands to also create requested sections. Partial results list conflicts
+or failures alongside successful and skipped projects. Check missing tools
+and unresolved calls even on fresh maps. Use `--json` for structured results.

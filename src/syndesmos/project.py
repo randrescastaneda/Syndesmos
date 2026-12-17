@@ -1,5 +1,7 @@
 """Explicit project setup. Only the marked instruction block is portable."""
 
+import sqlite3
+from contextlib import contextmanager
 from pathlib import Path
 
 from . import store, workspaces
@@ -152,16 +154,24 @@ def initialize(root, client, db=None, *, preview=False, remove=False):
         messages.extend(guidance.splitlines())
         return result
 
-    undo = []
-    try:
-        for path, before, after in changes:
-            if apply([(path, before, after)], preserve_mode=True):
-                undo.append((path, after, before))
+    with applied(changes) as undo:
         if not remove:
             # Include the new guidance in the saved Git change flag.
             result.update(store.run(db, root, projects=peers))
             if result["missing"]:
                 messages.append("Check missing coverage with syndesmos status --json")
+    result["changed"] = bool(undo)
+    return result
+
+
+@contextmanager
+def applied(changes):
+    undo = []
+    try:
+        for path, before, after in changes:
+            if apply([(path, before, after)], preserve_mode=True):
+                undo.append((path, after, before))
+        yield undo
     except (Exception, KeyboardInterrupt):
         conflicts = []
         for change in reversed(undo):
@@ -175,5 +185,114 @@ def initialize(root, client, db=None, *, preview=False, remove=False):
                 "Setup failed. Check unrestored files " + ", ".join(conflicts),
             )
         raise
-    result["changed"] = bool(undo)
-    return result
+
+
+def plan_member(root, client):
+    instructions, changes = {}, []
+    for target in clients(client or "both"):
+        path = root / FILES[target]
+        try:
+            change = plan_file(path, False)
+        except Failure as exc:
+            instructions[path.name] = "conflict"
+            return instructions, [], str(exc)
+        _, before, after = change
+        if before == after:
+            instructions[path.name] = "current"
+        elif before and MARKER in before:
+            instructions[path.name] = "update"
+            changes.append(change)
+        elif client:
+            instructions[path.name] = "add"
+            changes.append(change)
+        else:
+            instructions[path.name] = "missing"
+    return instructions, changes, None
+
+
+def maintain(db=None, *, every=False, client=None, write=False):
+    """Update existing registrations only. Process each database as one group."""
+    cwd = Path.cwd().resolve()
+    if every:
+        if db is not None:
+            raise Failure("usage", "Choose --all or one workspace")
+        maps, diagnostics = workspaces.discover(cwd, listing=True, readonly=not write)
+    else:
+        if db is None:
+            db, _, _ = workspaces.select(cwd, readonly=not write)
+        db, _ = store.database_path(db)
+        if not db.is_file():
+            raise Failure("missing", "Choose an existing map")
+        ids, _ = workspaces.membership(db, readonly=not write)
+        if not any(cwd.is_relative_to(root) for root in ids):
+            raise Failure("root_mismatch", "Run projects from a member of the selected map")
+        maps, diagnostics = [dict(db=str(db), roots=list(ids))], []
+
+    summary = dict(success=0, skipped=0, conflict=0, failed=len(diagnostics))
+    messages = ["Applying project updates" if write else "Preview only"]
+    messages.extend(d["reason"] for d in diagnostics)
+    results = []
+    for item in maps:
+        path = Path(item["db"])
+        roots = [Path(r) for r in item["roots"]]
+        rows = []
+        entry = dict(db=str(path), members=rows, action="failed")
+        results.append(entry)
+        changes = []
+        try:
+            for root in roots:
+                if every or cwd.is_relative_to(root):
+                    rows.append(dict(root=str(root), instructions={}, status="skipped"))
+            for root in roots:
+                validate(root, path)
+            for row in rows:
+                instructions, edits, reason = plan_member(Path(row["root"]), client)
+                row["instructions"] = instructions
+                if reason:
+                    row.update(status="conflict", reason=reason)
+                elif edits:
+                    changes.extend(edits)
+                    row["status"] = "success"
+
+            def status():
+                return store.run(path, direction="status", preview=not write, page=(1, 0))
+
+            check = status()
+            stale = check["status"] == "stale"
+            action = "refresh" if stale else "current"
+            if write:
+                with applied(changes):
+                    if any(original(p) != after for p, _, after in changes):
+                        raise Failure("conflict", "Instruction verification failed")
+                    if stale:
+                        store.run(path, reconcile=True, direction="refresh")
+                        action = "refreshed"
+                    if stale or changes:
+                        check = status()
+                    if check["status"] != "ok":
+                        raise Failure("stale", "Map changed during verification")
+            if stale:
+                for row in rows:
+                    if row["status"] == "skipped":
+                        row["status"] = "success"
+            entry.update(action=action, freshness=check["status"],
+                         missing=check.get("missing"), counts=check.get("counts"),
+                         snapshot=check.get("snapshot"))
+        except (Failure, OSError, RuntimeError, sqlite3.Error, ValueError) as exc:
+            entry["reason"] = str(exc)
+            for row in rows:
+                if row["status"] != "conflict":
+                    row.update(status="failed", reason=str(exc))
+            if not rows or all(r["status"] == "conflict" for r in rows):
+                summary["failed"] += 1
+        messages.append(f"{path}  {entry['action']}  {entry.get('reason', '')}")
+        if entry.get("counts"):
+            messages.append(f"Missing {entry['missing']}  Unresolved {entry['counts']['unresolved']}")
+        for row in rows:
+            summary[row["status"]] += 1
+            messages.append(f"{row['root']}  {row['status']}  {row['instructions']}  {row.get('reason', '')}")
+    if not write and any("success" == r["status"] for m in results for r in m["members"]):
+        messages.extend(GUIDANCE.splitlines())
+    return dict(status="partial" if summary["failed"] or summary["conflict"] else "ok",
+                preview=not write, maps=results, summary=summary, diagnostics=diagnostics,
+                guidance=GUIDANCE if not write else None, messages=messages)

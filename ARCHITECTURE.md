@@ -10,7 +10,7 @@ People run the CLI (terminal commands) directly. A coding agent reads the [porta
 | Native plugins and prompt hooks | Retired. The plugins bundled a skill with another server declaration. Hooks also inspected prompts and reacted to edits. Dropping automatic injection avoids persistent settings, prompt handling and duplicate context. Agents request evidence explicitly. A focused query checks freshness and status adds coverage details. |
 | Optional project guidance | An explicit `init` uses the same map selection and refresh logic. It checks marked sections in AGENTS.md and CLAUDE.md before changes. Only portable guidance belongs in the project. |
 | Foreground watch | Retained for continuous refresh while files change outside the agent. It polls one selected map until interrupted. No automatic launch, service or startup settings. |
-| Managed installation | Keeps Python isolated and works on Windows without shell activation. Tracks managed skills, selected extras and the last verified official update. Setup alone can contact GitHub on an explicit update. See [recovery](docs/MIGRATION.md). [Migration](docs/MIGRATION.md) uses the prior version for old settings. |
+| Managed installation | Keeps Python isolated and works on Windows without shell activation. Tracks managed skills, selected extras and the last verified official update. Discovery reads local preferences. Only a separate release check or authorized installer contacts GitHub for updates. See [recovery](docs/MIGRATION.md). [Migration](docs/MIGRATION.md) uses the prior version for old settings. |
 | Language tools | Python uses the standard library. R and Stata capabilities stay optional. The GitNexus comparison remains a separate benchmark, outside the product. |
 
 ## Project selection and writes
@@ -29,3 +29,27 @@ People run the CLI (terminal commands) directly. A coding agent reads the [porta
 Python reads syntax trees. R parses staged text in a clean Rscript process without loading the package. Stata uses the upstream command registry for programs and literal includes, and do2screen-py for variable dependencies under declared file order. [Coverage limits](docs/DEVELOPMENT.md) apply. Missing tools and unresolved constructs stay visible. The graph provides possible paths. A run describes one observation. A reviewed note records human intent.
 
 One read transaction supplies context, search or graph after a single freshness check. The lexical ranker reads bounded metadata from SQLite and uses standard Python sets on every platform. No full-text extension, model or background process is needed. Graph uses the same definition selection and sites. Status, symbols and relationship queries expose bounded pages. Impact keeps one shortest path per upstream definition and stops at 1,000. Workspaces and build reports can grow with the project. Full source checks still cost time on large trees. Introduce more caching only with measured evidence and equivalent stale detection.
+
+## Optional maintenance
+
+The portable skill uses an optional local `updates_due` field on workspaces.
+Analysis never runs a release check. A separate poll reserves the attempt in
+`~/.syndesmos/updates.json` before a bounded, anonymous request to the official
+latest release address. A three-second process limit covers slow name lookup
+and response reads. Agents share the same preference, last attempt, notice
+and one-use installation request. A local operating system lock excludes
+competing writers and releases on exit. A second lock keeps recovery out
+of a running staged installer. An interrupted replacement retains the existing
+recovery directory. Use current installers for these protections.
+
+The matching trusted installer consumes an Automatic request within 24 hours.
+It resolves the published tag, verifies the commit archive, checks the exact
+[maintenance declaration](docs/RELEASE.md#maintenance-eligibility-for-future-releases)
+and compares build, Python, runtime and optional requirements before replacement.
+This relies on the official publisher and GitHub, with no separate signing key.
+As with manual updates, system Python runs outside the replaced environment.
+
+Project maintenance uses the existing database membership, instruction planner
+and reversible file edits. Preview reads settled maps without database writes.
+Apply refreshes stale maps once per group and checks the resulting coverage.
+The v0.3.1 reminder stays current. No additional registration store is needed.

@@ -4,7 +4,7 @@
 
 **Agent** — “Install Syndesmos on my computer.” Use a local coding agent with permission to run terminal commands. The [installation request](../README.md#use-an-ai-agent) identifies the official download.
 
-**Terminal** — Choose **Source code (zip)** under Assets on the [release page](https://github.com/randrescastaneda/Syndesmos/releases/latest). Use version 0.2.0 or newer for this guide. Extract it and keep it for maintenance. Open the folder containing `pyproject.toml`. Use Python 3.11 or newer with SQLite, the local database. If check reports an older install see [migration](MIGRATION.md) first.
+**Terminal** — Choose **Source code (zip)** under Assets on the [release page](https://github.com/randrescastaneda/Syndesmos/releases/latest). Use version 0.3.0 or newer for this guide. Extract it and keep it for maintenance. Open the folder containing `pyproject.toml`. Use Python 3.11 or newer with SQLite, the local database. If check reports an older install see [migration](MIGRATION.md) first.
 
 On macOS or Linux
 

@@ -18,18 +18,18 @@ For a rollback keep the old source, private backups and matching installer. Remo
 
 The v0.2.0 installer has no `update` command. To upgrade from that version,
 get **Source code (zip)** from the [official release](https://github.com/randrescastaneda/Syndesmos/releases/latest)
-once v0.3.0 is published. Verify the release tag and commit, extract the
+(v0.3.0 or newer). Verify the release tag and commit, extract the
 complete ZIP into a new trusted folder and run the commands below **there**.
 An agent can resolve the release tag, fetch the commit ZIP and verify its
 comment against the full commit as described in [agent setup](AGENT_SETUP.md).
 Keep the old folder for recovery. Avoid installers found in the project.
 
-While stable is v0.2.0, the stable channel cannot provide the candidate.
-Test only an explicitly selected reviewed checkout in a disposable home.
-A direct `upgrade` installs from that checkout. A managed `update` fetches
+A direct `upgrade` installs from the local folder. A managed `update` fetches
 the selected official source. Neither action refreshes project maps.
-Use `syndesmos status --json` in the project and, if stale and authorized,
-`syndesmos refresh` followed by the same query. Keep any map selector.
+After upgrading, `doctor` can report a stale map because the analysis tools
+changed. Check `syndesmos status --json` in the project. If stale and
+authorized, run `syndesmos refresh` and repeat the query. Keep any map
+selector. You do not need to reinstall to refresh a map.
 
 Use a trusted copy of the new installer outside mapped folders. Close running
 clients and use the system Python, since the managed Python may be replaced.

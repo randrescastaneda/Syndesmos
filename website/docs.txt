@@ -2,7 +2,7 @@ Start with your project
 Syndesmos reads your code and maps where calculations connect. It never runs the project. Use an agent with terminal access or type the commands yourself.
 
 ## agent-install Install and verify
-This guide covers v@@version. Until publication, v@@version is a release candidate and the stable download installs v0.2.0. Check the installed version before trying the new commands. See the <a href="@@repo/blob/main/docs/RELEASE.md">candidate notes</a>. For an older installation, see <a href="@@repo/blob/main/docs/MIGRATION.md">moving from v0.1</a> first.
+This guide covers <a href="@@repo/releases/tag/v@@version">Syndesmos v@@version</a>. The download below selects the latest stable release. Check the installed version before trying new commands. For an older installation, read the <a href="@@repo/blob/main/docs/MIGRATION.md">migration guide</a> first.
 
 [installer]
 
@@ -229,7 +229,7 @@ python3 -I scripts/setup_agent.py check
 
 ### Preview a managed update
 
-The v0.2.0 installer lacks update. Once v@@version is released, download and extract the complete official ZIP outside your project. Run the new installer from that folder. The preview resolves the official stable release. To choose an exact published tag, use --source v@@version on both commands. Choose --source main only for an explicit development update. Repeat with --apply and the displayed commit to proceed. A healthy repeat skips installation. If interrupted, check recovery_available and follow the migration guide before retrying. Keep any modified skills.
+The v0.2.0 installer lacks update. Download and extract the complete official ZIP for v@@version or newer outside your project. Run the new installer from that folder. The preview resolves the official stable release. To choose an exact published tag, use --source v@@version on both commands. Choose --source main only for an explicit development update. Repeat with --apply and the displayed commit to proceed. A healthy repeat skips installation. If interrupted, check recovery_available and follow the migration guide before retrying. Keep any modified skills.
 
 :::Setup
 python3 -I scripts/setup_agent.py update --json

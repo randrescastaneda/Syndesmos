@@ -1,11 +1,13 @@
 # Release checklist
 
-## v0.3.0 candidate notes
+## v0.3.0 release notes
 
-The candidate identifies itself as 0.3.0 in the package, CLI and generated
-reference. The public stable release remains v0.2.0 until publication.
-Install from the official stable release by default. For candidate testing
-use the exact reviewed revision in a separate environment.
+[Version 0.3.0](https://github.com/randrescastaneda/Syndesmos/releases/tag/v0.3.0)
+was published on 17 December 2026 from the reviewed commit
+[`b39565e`](https://github.com/randrescastaneda/Syndesmos/commit/b39565e8e732c0b20ce2fed2fd4b58ff28e749e3).
+The public download matched all 132 reviewed files. A clean install and
+two upgrades from v0.2.0 passed. Repeating the update left both installations
+unchanged. Refresh preserved the reviewed note and all three historical events.
 
 - Ask focused questions with `context`, `search`, `symbols NAME` and `graph`.
   Inspect uncertain callers and page through omitted evidence. Use
@@ -27,7 +29,7 @@ use the exact reviewed revision in a separate environment.
   See [migration](MIGRATION.md) for older connections, edited skills and maps.
 
 The core works offline. R analysis needs Rscript. The optional Stata install
-uses Git and the selected release's exact requirements. For this candidate
+uses Git and the selected release's exact requirements. For v0.3.0
 they are [stata-registry 0.6.0](https://github.com/randrescastaneda/stata-command-registry/commit/7d3d6a979b73d257f52a8e4fcbaa8fed6b7a20e2)
 and [do2screen-py 1.1.0](https://github.com/randrescastaneda/do2screen-py/commit/4b53197dc69e45299aad4b618e89cf7400d6a2c2).
 Check the installed package records against both hashes and run
@@ -54,13 +56,13 @@ from live downloads, client sessions and public verification.
 
 ## Publication requires separate approval
 
-After authorization, tag only the reviewed commit as v0.3.0 and publish the
-release with the notes above. Never move an existing tag. Check both tag
+After authorization, tag only the reviewed commit with the new version and
+publish the matching release notes. Never move an existing tag. Check both tag
 and release workflows, including the extended platform tests. Verify the
 latest release and official ZIP resolve to the intended commit. Test a clean
 stable install, a stable update from v0.2.0 and a same-version repeat.
 Confirm the public site, download and installed help agree. Record public
-verification in issue 34 before closing it.
+verification in the release issue before closing it.
 
 ## Checks for every release
 

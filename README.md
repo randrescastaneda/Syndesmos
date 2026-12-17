@@ -4,10 +4,8 @@ See which reports depend on a calculation, trace a Stata variable to its inputs 
 
 [Website](https://randrescastaneda.github.io/Syndesmos/) · [First project](docs/GETTING_STARTED.md) · [Working across projects](docs/DEVELOPMENT.md) · [Evidence](docs/EVIDENCE.md) · [Migration from v0.1](docs/MIGRATION.md)
 
-**This guide covers v0.3.0.** Until publication, v0.3.0 is a release candidate
-and the installation steps below provide v0.2.0. Check the
-[latest stable release](https://github.com/randrescastaneda/Syndesmos/releases/latest)
-before installing. See [what changed](docs/RELEASE.md)
+**[Syndesmos v0.3.0](https://github.com/randrescastaneda/Syndesmos/releases/tag/v0.3.0) is available.**
+The steps below install the [latest stable release](https://github.com/randrescastaneda/Syndesmos/releases/latest). See [what changed](docs/RELEASE.md)
 and [how to upgrade](docs/MIGRATION.md#managed-updates-after-v020).
 For v0.1.0, check existing connections before upgrading.
 
@@ -18,7 +16,7 @@ In local Codex or Claude Code with terminal access, ask “Install Syndesmos on 
 <!-- install-prompt -->
 ```text
 Install Syndesmos on my computer from https://github.com/randrescastaneda/Syndesmos.
-Use the latest stable release (v0.2.0 or newer). Never substitute main.
+Use the latest stable release (v0.3.0 or newer). Never substitute main.
 Verify the release and follow its packaged skill. Install the skill for this agent.
 Report the installed version, run the demo and check which commands are available.
 Stop if unavailable. Leave my projects and other settings alone.

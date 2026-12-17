@@ -480,3 +480,34 @@ covers encoding the answer. The instrumented process also collects query
 plans and counts, so use the separate warm samples for lookup comparisons.
 Empty timing fields mean the step did not run. Sizes and read volumes are
 in bytes. The `parses` field counts Python files and `r_files` counts R files.
+
+## Paired client pilot
+
+The [protocol and result schema](benchmarks/pilot.md) cover eight
+[ordinary requests](benchmarks/pilot.csv). The [offline observer tool](benchmarks/pilot.py)
+prepares one session at a time. Its [smoke tests](tests/test_pilot.py)
+exercise matching, withholding efficiency credit and detection of contamination.
+
+**Live results on 16 December 2026.** Both disposable profiles reported
+no login. No isolated client credentials were available. No client was asked
+to perform a task. All eight tasks in all three conditions remain outstanding
+for both clients. Each requires three independent repetitions.
+
+| Client build | Source | Skill and map | Plus project instructions |
+|---|---:|---:|---:|
+| Codex 0.177.4 | 0/24 | 0/24 | 0/24 |
+| Claude Code 2.1.347 | 0/24 | 0/24 | 0/24 |
+
+Live compliance, correctness, token use, tool counts, latency and savings
+are unknown. Installation and login checks cannot establish any of these.
+The offline preparation on `cea2c10` matched source fingerprints across
+all three conditions for each of the eight tasks, using the pinned public
+copies and the invoice example. This includes a missing R analyzer,
+overlapping maps and a stale handoff.
+
+For comparison, running `benchmarks/questions.py --tokens` against a fresh
+installation of `3f7cc3d` with tiktoken 0.14.0 measured 30,069 versus 6,920
+tokens of returned evidence for resolve and 10,413 versus 1,577 for inflation.
+Both approaches found the three and one expected sites respectively. The
+map totals vary slightly across temporary paths and generated identifiers.
+These are simulated retrieval costs only.

@@ -79,10 +79,12 @@ assert "survey.py:13" in pages["examples.html"].raw and "survey.py:20" in pages[
 assert f'<code>{escape(prompt, quote=False)}</code>' in pages['index.html'].raw
 assert 'setup-agent' in pages['reference.html'].ids
 reference = pages["reference.html"]
-candidate = "v" + version("syndesmos")
-assert candidate + " guide</span> Install stable" in pages["index.html"].raw
-assert candidate + " is a release candidate" in docs.raw
-assert candidate in reference.raw
+release = "v" + version("syndesmos")
+assert release + " guide</span> Install stable" in pages["index.html"].raw
+assert repo + "/releases/tag/" + release in docs.links
+assert "release candidate" not in docs.raw and "Until publication" not in source
+assert release + " or newer" in prompt
+assert release in reference.raw
 assert {"cmd-init", "cmd-context", "cmd-search", "cmd-graph"} <= reference.ids
 expected = {"cmd-" + name: ["-m", "syndesmos", name] for name in COMMANDS}
 expected["setup-agent"] = ["scripts/setup_agent.py"]

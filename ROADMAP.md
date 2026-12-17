@@ -27,7 +27,7 @@
 | SYN-036 · Git versions | [Saved versions and separate worktree maps](docs/DEVELOPMENT.md#compare-two-versions-of-a-project), [switches and recovery](tests/test_git_versions.py) |
 | SYN-037 · Optional project guidance | [Two sessions and removal](docs/DEVELOPMENT.md#optional-project-guidance), [fresh checkout, interrupted edit and recovery](tests/test_init.py) |
 | SYN-038 · Paired client evaluation | [Protocol, tasks and scoring](benchmarks/pilot.md), [offline checks](tests/test_pilot.py), [live measurements outstanding](BENCHMARKS.md#paired-client-pilot) |
-| SYN-039 · v0.3.0 candidate | [Notes and publication gates](docs/RELEASE.md), [upgrade selection and recovery](docs/MIGRATION.md#managed-updates-after-v020), [same-version safeguards](tests/test_update.py) |
+| SYN-039 · v0.3.0 release | [Notes and publication gates](docs/RELEASE.md), [upgrade selection and recovery](docs/MIGRATION.md#managed-updates-after-v020), [same-version safeguards](tests/test_update.py) |
 
 ## Release verification
 
@@ -37,4 +37,4 @@ Follow the [release checklist](docs/RELEASE.md) for each version. Keep natural-l
 
 ## Next priorities
 
-Run authorized client trials when available and finish public verification after separate release approval. Keep ordinary search until broader evidence justifies a change.
+Run the prepared client pilot in isolated sessions when account access is available. Keep ordinary search until broader evidence justifies a change.

@@ -2,7 +2,7 @@ Start with your project
 Syndesmos reads your code and maps where calculations connect. It never runs the project. Use an agent with terminal access or type the commands yourself.
 
 ## agent-install Install and verify
-This guide covers the v@@version release candidate. The stable download still installs v0.2.0. Check the installed version before trying the new commands. See the <a href="@@repo/blob/main/docs/RELEASE.md">candidate notes</a>. For an older installation, see <a href="@@repo/blob/main/docs/MIGRATION.md">moving from v0.1</a> first.
+This guide covers v@@version. Until publication, v@@version is a release candidate and the stable download installs v0.2.0. Check the installed version before trying the new commands. See the <a href="@@repo/blob/main/docs/RELEASE.md">candidate notes</a>. For an older installation, see <a href="@@repo/blob/main/docs/MIGRATION.md">moving from v0.1</a> first.
 
 [installer]
 
@@ -236,7 +236,7 @@ python3 -I scripts/setup_agent.py update --json
 
 ### Upgrade from a downloaded release
 
-Download the <a href="@@repo/releases/latest">new release ZIP</a>, extract it and open its folder before running upgrade. The installer uses the local source. An offline wheel must match that version.
+Download the <a href="@@repo/releases/latest">new release ZIP</a>, extract it and open its folder before running upgrade. The installer uses the local source. An offline wheel must match that version. Back up first. Direct upgrade clears the recorded commit and requires manual recovery if it fails. Only update can restore the previous installation automatically.
 
 :::Agent
 Upgrade Syndesmos to the latest stable release. Verify the version and my maps.

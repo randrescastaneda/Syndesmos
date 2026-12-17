@@ -1,8 +1,8 @@
 # Map-first review checklist
 
-The stable v0.2.0 release is `787b21a642d0bf2c680cbae13f2f407505b24ddb`.
+The v0.2.0 release is `787b21a642d0bf2c680cbae13f2f407505b24ddb`.
 The original comparison below predates the [follow-up audit](../BENCHMARKS.md#recheck-93-public-call-sites).
-Use the [v0.3.0 candidate](RELEASE.md) for the new commands.
+Use the [v0.3.0](RELEASE.md) for the new commands.
 
 | Requirement | Behavior and evidence |
 |---|---|

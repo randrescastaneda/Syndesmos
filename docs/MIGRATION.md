@@ -68,8 +68,8 @@ python3 -I scripts/setup_agent.py update --source v0.2.0 --json
 python3 -I scripts/setup_agent.py update --source v0.2.0 --apply SHA --json
 ```
 
-The updater keeps the old environment until dependency, Stata revision (when
-enabled), demo, doctor and skill checks pass. A failed upgrade restores it.
+Only `update` keeps the old environment until dependency, Stata revision (when
+enabled), demo, doctor and skill checks pass. A failed `update` restores it.
 After a hard interruption check `recovery_available` and run
 `python3 -I scripts/setup_agent.py recover` with no other installer running.
 Recovery restores the previous Python environment first. It checks saved
@@ -79,10 +79,10 @@ paths and retry recovery once the original locations are available.
 If the interruption happened before replacement began, recovery simply
 clears the pending backup. Run check again before retrying the update.
 
-The direct `upgrade --wheel PATH` route remains available for
-trusted offline core wheels. It does not establish a GitHub commit or use the
-online updater's rollback. Standalone installations stay in their original
-environment. Old connections still need the v0.1 procedure above.
+Direct `upgrade` from a local folder and `upgrade --wheel PATH` with a
+trusted offline core wheel both reinstall in place and clear the recorded
+GitHub commit. Back up first and keep the old installer for manual recovery.
+Standalone installations stay in their original environment. Old connections still need the v0.1 procedure above.
 
 Default and named map paths are listed for review. Custom paths require
 `--db PATH`. Run status, then refresh only the selected authorized map. Changed

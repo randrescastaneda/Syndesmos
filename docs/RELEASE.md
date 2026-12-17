@@ -13,8 +13,9 @@ use the exact reviewed revision in a separate environment.
 - Use `init . --preview` for optional project guidance. Separate worktree
   maps identify the saved Git branch, commit and local changes when available.
   New sessions still need authorization to build or refresh a map.
-- Refresh reuses unchanged Python, R and Stata analysis. It still checks
-  source contents, relinks a changed map and respects declared Stata order.
+- Refresh reuses analysis of unchanged Python files, ordinary R files and
+  Stata programs. It checks source contents and relinks changed maps.
+  R pipelines and ordered Stata variable histories still need fresh analysis.
   The [public audit](../BENCHMARKS.md#recheck-93-public-call-sites) covers
   53 qualified R calls, three additional R calls, ten literal Stata calls
   and 27 Python uses. Of those Python uses, 26 resolve and one nested call
@@ -57,9 +58,9 @@ After authorization, tag only the reviewed commit as v0.3.0 and publish the
 release with the notes above. Never move an existing tag. Check both tag
 and release workflows, including the extended platform tests. Verify the
 latest release and official ZIP resolve to the intended commit. Test a clean
-stable install, a stable update from v0.2.0 and a same-version repeat. Update
-candidate labels and confirm the public site, download and installed help
-agree. Record public verification in issue 34 before closing it.
+stable install, a stable update from v0.2.0 and a same-version repeat.
+Confirm the public site, download and installed help agree. Record public
+verification in issue 34 before closing it.
 
 ## Checks for every release
 

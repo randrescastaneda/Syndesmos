@@ -4,8 +4,10 @@ See which reports depend on a calculation, trace a Stata variable to its inputs 
 
 [Website](https://randrescastaneda.github.io/Syndesmos/) · [First project](docs/GETTING_STARTED.md) · [Working across projects](docs/DEVELOPMENT.md) · [Evidence](docs/EVIDENCE.md) · [Migration from v0.1](docs/MIGRATION.md)
 
-**v0.3.0 is a release candidate.** The [latest stable release](https://github.com/randrescastaneda/Syndesmos/releases/latest)
-is v0.2.0. The installation steps below use stable. See [what changed](docs/RELEASE.md)
+**This guide covers v0.3.0.** Until publication, v0.3.0 is a release candidate
+and the installation steps below provide v0.2.0. Check the
+[latest stable release](https://github.com/randrescastaneda/Syndesmos/releases/latest)
+before installing. See [what changed](docs/RELEASE.md)
 and [how to upgrade](docs/MIGRATION.md#managed-updates-after-v020).
 For v0.1.0, check existing connections before upgrading.
 
@@ -32,7 +34,7 @@ With a current map, try “What breaks if I change resolve?” or “Where do we
 adjust household income for inflation?” The v0.3.0 skill asks agents
 to check for a matching map first. To save that guidance for later sessions,
 ask “Set up this project with Syndesmos for Codex” or use
-`syndesmos init . --preview` and then `syndesmos init .` with the candidate. For Claude Code add `--client claude`. See [project setup and
+`syndesmos init . --preview` and then `syndesmos init .` with v0.3.0. For Claude Code add `--client claude`. See [project setup and
 removal](docs/DEVELOPMENT.md#optional-project-guidance).
 Only this explicit setup edits project instructions. Clients decide whether
 to follow them. Each checkout needs its own local map outside the project.

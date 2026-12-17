@@ -28,6 +28,7 @@
 | SYN-037 · Optional project guidance | [Two sessions and removal](docs/DEVELOPMENT.md#optional-project-guidance), [fresh checkout, interrupted edit and recovery](tests/test_init.py) |
 | SYN-038 · Paired client evaluation | [Protocol, tasks and scoring](benchmarks/pilot.md), [offline checks](tests/test_pilot.py), [live measurements outstanding](BENCHMARKS.md#paired-client-pilot) |
 | SYN-039 · v0.3.0 release | [Notes and publication gates](docs/RELEASE.md), [upgrade selection and recovery](docs/MIGRATION.md#managed-updates-after-v020), [same-version safeguards](tests/test_update.py) |
+| SYN-040 · Focused agent guidance | [Read-only verification and stopping rule](src/syndesmos/SKILL.md), [installed skill](tests/test_integrations.py), [project reminder and v0.3.0 compatibility](tests/test_init.py) |
 
 ## Release verification
 

@@ -7,7 +7,9 @@ Syndesmos is a local, source-linked map for Python, R and Stata projects. These 
 For ordinary coding, debugging, refactoring, explanations and review, use one
 trusted installed Syndesmos executable. Run `workspaces --json` before broad
 inspection. Honor an explicit selector, reuse a unique match and ask on ambiguity.
-Check freshness with a focused query first. Open cited files, tests and gaps.
+Use the Syndesmos skill when available. Check freshness with a focused query
+first. Verify cited lines and investigate gaps. For read-only questions stop
+when the evidence covers the request. Check affected tests for edits and review.
 Report stale, missing or incomplete evidence and broaden as needed. Zero resolved
 callers cannot rule out consumers. Respect read-only requests. Refresh only
 when authorized and recheck the snapshot after edits. Never scan home or create

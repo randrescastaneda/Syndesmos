@@ -30,7 +30,9 @@ A skill is a guide an agent follows. Other agents with terminal access can read 
 
 With a current map, try “What breaks if I change resolve?” or “Where do we
 adjust household income for inflation?” The v0.3.0 skill asks agents
-to check for a matching map first. To save that guidance for later sessions,
+to check for a matching map first. The skill explains how to use the map.
+Project instructions remind the agent when to consult it. To save that
+reminder for later sessions,
 ask “Set up this project with Syndesmos for Codex” or use
 `syndesmos init . --preview` and then `syndesmos init .` with v0.3.0. For Claude Code add `--client claude`. See [project setup and
 removal](docs/DEVELOPMENT.md#optional-project-guidance).

@@ -33,6 +33,14 @@ syndesmos status --json
 no machine paths. Share those instructions in version control if desired.
 Installation and ordinary `index` leave these files alone.
 
+The development version keeps the procedure in the [packaged skill](../src/syndesmos/SKILL.md).
+The project reminder asks agents to load it when available and check the
+matching map before broad searches. Project setup does not install a skill.
+A checkout with an unchanged v0.3.0 block shows `update` in the setup preview.
+Applying setup replaces only that block. Edited or duplicate blocks stop setup.
+An older client may report a conflict with the new block. Use the newer client
+to manage or remove it.
+
 Preview reads the map's membership and instruction files without applying
 changes or testing the source. Finish any active map writes first.
 Setup creates a missing map outside the folder
@@ -53,8 +61,15 @@ tests cover it.” The request can omit the product name.
 
 ```sh
 syndesmos workspaces --json
-syndesmos callers total --json
+syndesmos context total --depth 2 --limit 10 --json
 ```
+
+For a read-only question check the cited lines and any relevant omissions.
+Follow `next_offset` for more callers or uncertain matches. For every explicit
+use, search each requested folder once for the name. Reuse matching lines
+for citations. Stop when all claims and the requested scope are covered.
+Widen the search if a result is missing, ambiguous, truncated or inconsistent.
+Check affected tests and dependencies before editing or reviewing a change.
 
 If an earlier session ended after an edit, the second command can report
 `stale` and withhold callers. When authorized, run `syndesmos refresh`

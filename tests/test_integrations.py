@@ -102,5 +102,9 @@ class Integrations(unittest.TestCase):
     def test_discovery_policy(self):
         self.cli("skill", "install", "--client", "codex")
         guide = (self.home / ".agents/skills/syndesmos/SKILL.md").read_text(encoding="utf8")
-        for phrase in ("ordinary coding", "before broad", "code question", "after edits"):
+        for phrase in (
+            "ordinary coding", "before broad", "code question", "after edits",
+            "context NAME --depth 2 --limit 10 --json", "uncertain_callers",
+            "search the source files once", "Stop when", "next_offset",
+        ):
             self.assertIn(phrase, guide)

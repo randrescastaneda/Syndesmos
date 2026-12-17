@@ -2,7 +2,7 @@ Start with your project
 Syndesmos reads your code and maps where calculations connect. It never runs the project. Use an agent with terminal access or type the commands yourself.
 
 ## agent-install Install and verify
-The stable installer covers version @@version. The new question commands and managed update preview require a development build after v0.2.0. For an older installation, see <a href="@@repo/blob/main/docs/MIGRATION.md">moving from v0.1</a> first.
+This guide covers the v@@version release candidate. The stable download still installs v0.2.0. Check the installed version before trying the new commands. See the <a href="@@repo/blob/main/docs/RELEASE.md">candidate notes</a>. For an older installation, see <a href="@@repo/blob/main/docs/MIGRATION.md">moving from v0.1</a> first.
 
 [installer]
 
@@ -39,8 +39,21 @@ syndesmos callees NAME
 
 Look for the file and line of each definition and the names it uses. Check the surrounding source to see when those calls can happen.
 
+## guidance Save instructions for later sessions
+With v@@version, choose a project root and preview the instructions. The default is Codex. Add --client claude for Claude Code or --client both for both. Only the marked section belongs in the project. A new session can consult the local map without a reminder. Agent behavior is voluntary.
+
+:::Agent
+Set up this project with Syndesmos for Codex and verify the map.
+
+:::Terminal
+syndesmos init . --preview
+syndesmos init .
+syndesmos status
+
+Use --remove to remove the unchanged section and keep the map.
+
 ## navigation Start with a question
-The commands in this section require a development build after v0.2.0. The skill asks the agent to check the map first. A new checkout or cloud session needs its own map. A code question alone does not request indexing.
+These commands require v@@version. On v0.2.0, start with callers, callees or impact. The skill asks the agent to check the map first. A new checkout or cloud session needs its own map. A code question alone does not request indexing.
 
 :::Agent
 Where do we adjust household income for inflation? Check the map, cite the calculation and show what might depend on it.
@@ -216,7 +229,7 @@ python3 -I scripts/setup_agent.py check
 
 ### Preview a managed update
 
-Use a trusted development installer outside your project. The preview resolves the official stable release. Repeat with --apply and the displayed commit to proceed. A healthy repeat skips installation. If interrupted, check recovery_available and follow the migration guide before retrying. Keep any modified skills.
+The v0.2.0 installer lacks update. Once v@@version is released, download and extract the complete official ZIP outside your project. Run the new installer from that folder. The preview resolves the official stable release. To choose an exact published tag, use --source v@@version on both commands. Choose --source main only for an explicit development update. Repeat with --apply and the displayed commit to proceed. A healthy repeat skips installation. If interrupted, check recovery_available and follow the migration guide before retrying. Keep any modified skills.
 
 :::Setup
 python3 -I scripts/setup_agent.py update --json

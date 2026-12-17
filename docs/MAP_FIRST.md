@@ -1,8 +1,8 @@
 # Map-first review checklist
 
-The official main branch, latest stable release v0.2.0 and audit baseline all
-pointed to `787b21a642d0bf2c680cbae13f2f407505b24ddb` on 2026-12-16.
-The commands below require the development version after v0.2.0.
+The stable v0.2.0 release is `787b21a642d0bf2c680cbae13f2f407505b24ddb`.
+The original comparison below predates the [follow-up audit](../BENCHMARKS.md#recheck-93-public-call-sites).
+Use the [v0.3.0 candidate](RELEASE.md) for the new commands.
 
 | Requirement | Behavior and evidence |
 |---|---|

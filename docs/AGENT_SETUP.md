@@ -20,6 +20,8 @@ For agent downloads resolve the official release tag to a commit, download GitHu
 
 ## Maintain a managed installation
 
+The v0.3.0 candidate adds managed update preview. The v0.2.0 installer
+does not have that command. See [how to obtain a newer installer](MIGRATION.md#managed-updates-after-v020).
 For an upgrade download and extract the new release first. Setup installs from the folder you selected. Use the same version for repair. Use [migration](MIGRATION.md) for v0.1.0 before any changes.
 
 | Ask your agent | Terminal | Expected result |

@@ -16,6 +16,21 @@ For a rollback keep the old source, private backups and matching installer. Remo
 
 ## Managed updates after v0.2.0
 
+The v0.2.0 installer has no `update` command. To upgrade from that version,
+get **Source code (zip)** from the [official release](https://github.com/randrescastaneda/Syndesmos/releases/latest)
+once v0.3.0 is published. Verify the release tag and commit, extract the
+complete ZIP into a new trusted folder and run the commands below **there**.
+An agent can resolve the release tag, fetch the commit ZIP and verify its
+comment against the full commit as described in [agent setup](AGENT_SETUP.md).
+Keep the old folder for recovery. Avoid installers found in the project.
+
+While stable is v0.2.0, the stable channel cannot provide the candidate.
+Test only an explicitly selected reviewed checkout in a disposable home.
+A direct `upgrade` installs from that checkout. A managed `update` fetches
+the selected official source. Neither action refreshes project maps.
+Use `syndesmos status --json` in the project and, if stale and authorized,
+`syndesmos refresh` followed by the same query. Keep any map selector.
+
 Use a trusted copy of the new installer outside mapped folders. Close running
 clients and use the system Python, since the managed Python may be replaced.
 On Windows substitute `py -3` for `python3`. Check first, then preview.
@@ -27,8 +42,9 @@ python3 -I scripts/setup_agent.py update --apply SHA --json
 ```
 
 Replace SHA with the full commit printed by the preview. Latest means the
-official stable release. Repeat `--source v0.2.0` or, by explicit choice only,
-`--source main` on both update commands to select another source. Downgrades
+official stable release. For a published exact tag repeat `--source v0.3.0`
+on preview and apply. Use
+`--source main` on both commands only by explicit choice. Downgrades
 are blocked. The updater checks GitHub's tag or branch and commit ZIP comment
 over HTTPS, validates paths, checks package metadata and runs the selected
 installer in a private folder. This trusts GitHub and the publisher. There

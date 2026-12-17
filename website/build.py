@@ -100,7 +100,7 @@ def reference():
         sections.append(("cmd-"+cmd, "syndesmos "+cmd,
                          f"<p>{esc(summary)}.</p>" + block(prompt, "Agent")
                          + block(help_text, f"syndesmos {cmd} --help", False)))
-    return "Reference", "Find a request to give your agent or see the exact options from the installed program.", sections
+    return "Reference", "This reference describes the release candidate. Check your installed version before using these options.", sections
 
 def guide(name, values):
     source = read(HERE / (name + ".txt"))

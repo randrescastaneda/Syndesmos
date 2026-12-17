@@ -27,23 +27,28 @@ def original(path):
     return path.read_bytes() if path.exists() else None
 
 
-def apply(changes):
+def apply(changes, *, preserve_mode=False):
     changed = False
     for path, before, after in changes:
         if before == after:
             continue
+        if preserve_mode and before is not None and not path.stat().st_mode & 0o222:
+            raise Failure("conflict", f"Preserving read-only file {path.name}")
         if after is None:
             if original(path) != before:
                 raise Failure("conflict", f"File changed during removal {path}")
             path.unlink()
         else:
             path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-            with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as stream:
-                staged = Path(stream.name)
-                stream.write(after)
+            stream = tempfile.NamedTemporaryFile(dir=path.parent, delete=False)
+            staged = Path(stream.name)
             try:
+                with stream:
+                    stream.write(after)
                 if original(path) != before:
                     raise Failure("conflict", f"File changed during update {path}")
+                if preserve_mode and before is not None:
+                    staged.chmod(path.stat().st_mode & 0o777)
                 staged.replace(path)
             finally:
                 staged.unlink(missing_ok=True)

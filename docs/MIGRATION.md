@@ -25,10 +25,13 @@ comment against the full commit as described in [agent setup](AGENT_SETUP.md).
 Keep the old folder for recovery. Avoid installers found in the project.
 
 Updating to v0.3.1 refreshes managed skills and leaves project instructions
-alone. To adopt the new reminder in a project, run
-`syndesmos init . --client codex --preview` there. For Claude Code select
-`--client claude`. Check the selected map and the proposed changes, then
-repeat without `--preview`. An unchanged v0.3.0 section shows `update`.
+alone. To adopt the reminder, run `syndesmos workspaces` in the project
+first and check the matching roots. Preview with
+`syndesmos init . --client codex --preview`. For Claude Code select
+`--client claude`. If several maps match, add `--workspace NAME`. For a
+custom map use `--db PATH`. The preview shows the map action. Check the
+proposed changes, then repeat without `--preview`, keeping the same map
+selection. An unchanged v0.3.0 section shows `update`.
 Setup stops for edited or duplicate sections. Use v0.3.1 or newer to
 manage the new reminder. [Project setup and removal](DEVELOPMENT.md#optional-project-guidance)
 describe how to keep the map when removing instructions.

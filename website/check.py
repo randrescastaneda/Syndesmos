@@ -8,6 +8,7 @@ import subprocess
 import sys
 from hashlib import sha256
 from pathlib import Path
+from importlib.metadata import version
 from html import escape, unescape
 from html.parser import HTMLParser
 from urllib.parse import urlsplit
@@ -78,6 +79,11 @@ assert "survey.py:13" in pages["examples.html"].raw and "survey.py:20" in pages[
 assert f'<code>{escape(prompt, quote=False)}</code>' in pages['index.html'].raw
 assert 'setup-agent' in pages['reference.html'].ids
 reference = pages["reference.html"]
+candidate = "v" + version("syndesmos")
+assert candidate + " guide</span> Install stable" in pages["index.html"].raw
+assert candidate + " is a release candidate" in docs.raw
+assert candidate in reference.raw
+assert {"cmd-init", "cmd-context", "cmd-search", "cmd-graph"} <= reference.ids
 expected = {"cmd-" + name: ["-m", "syndesmos", name] for name in COMMANDS}
 expected["setup-agent"] = ["scripts/setup_agent.py"]
 assert set(expected) == {k for k in reference.ids if k.startswith("cmd-") or k == "setup-agent"}
